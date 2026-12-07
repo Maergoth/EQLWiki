@@ -6,14 +6,14 @@ const path = require( 'node:path' );
 const { JSDOM } = require( 'jsdom' );
 const source = fs.readFileSync( path.join( __dirname, '../extensions/EQLClientData/resources/drop-database.js' ), 'utf8' );
 const css = fs.readFileSync( path.join( __dirname, '../extensions/EQLClientData/resources/drop-database.css' ), 'utf8' );
-const row = ( extra = {} ) => ( { zone: 'Mist Valley', zoneTitle: 'Mist Valley', npc: 'A test creature', npcTitle: 'A test creature', item: 'Test Blade', itemTitle: 'Test Blade', instance: 'unknown', reports: 40, totalReports: 200, reportShare: 20, ...extra } );
+const row = ( extra = {} ) => ( { npc: 'A test creature', npcTitle: 'A test creature', item: 'Test Blade', itemTitle: 'Test Blade', reports: 40, totalReports: 200, reportShare: 20, ...extra } );
 const turn = () => new Promise( resolve => setImmediate( resolve ) );
 function fixture( get, options = {} ) {
     const dom = new JSDOM( '<head><style>' + css + '</style></head><body><div class="eql-mobpage"><div class="eql-mobpage-hero-loot"><h2>Known Loot</h2><ul><li id="manual"><span class="hbdiv"><a href="/wiki/Test_Blade" title="Displayed alias">My manual label</a><span class="hb"><div class="itemtopbg">Tooltip title</div><div class="itembg"><div class="itemdata">WT:0.5 Class:ALL<div class="ils-slider-container">Rank slider</div></div></div></span></span> <span class="drare">(Common)</span> <span class="ddb">[1] 4x</span></li><li id="no-report"><a href="/wiki/Other_Item">Other item</a><span class="ddb">[9] 40%</span><div class="itembg">Unwanted inline stats</div></li><li id="case"><a href="/wiki/Test_blade">Case-distinct item</a></li><li id="query"><a href="/index.php?title=Query_Item&amp;action=edit&amp;redlink=1">A redlink label</a> (Rare)</li></ul></div><div class="eql-mobpage-common-loot"><ul><li id="common"><a href="/wiki/Common_Item">Common item</a> (notes)</li></ul></div></div></body>', { url: 'https://wiki.example/wiki/A_test_creature', runScripts: 'outside-only' } );
     const window = dom.window, document = window.document, calls = [], hooks = [];
     if ( options.html ) { document.body.innerHTML = options.html; }
     const config = { wgPageName: 'A_test_creature', wgArticlePath: '/wiki/$1', wgIsArticle: true, wgAction: 'view' };
-    window.mw = { config: { get: key => config[ key ] }, util: { getUrl: options.getUrl || ( title => '/wiki/' + encodeURIComponent( title.replace( / /g, '_' ) ) ) }, hook: () => ( { add: fn => hooks.push( fn ) } ), Api: function () { this.get = ( params, options ) => { calls.push( { params, options } );return get ? get() : Promise.resolve( { eqldrops: { rows: [] } } ); }; } };
+    window.mw = { config: { get: key => config[ key ] }, util: { getUrl: options.getUrl || ( title => '/wiki/' + encodeURIComponent( title.replace( / /g, '_' ) ) ) }, hook: () => ( { add: fn => hooks.push( fn ) } ), Api: function () { this.get = ( params, options ) => { calls.push( { params, options } );return get ? get( params ) : Promise.resolve( { eqldrops: { pool: 'npc', rows: [] } } ); }; } };
     window.eval( source );document.dispatchEvent( new window.Event( 'DOMContentLoaded' ) );
     const root = document.querySelector( '.eql-mobpage' );
     return { dom, window, document, root, calls, hooks, render: rows => window.EQLDropDatabase.render( root, rows ), close: () => window.close() };
@@ -23,19 +23,16 @@ function fixture( get, options = {} ) {
     const manual = f.document.querySelector( '#manual' ), label = manual.querySelector( 'a' );
     const originalNodes = [ ...manual.childNodes ], hover = manual.querySelector( '.hb' ), rarity = manual.querySelector( '.drare' ), authoredRates = manual.querySelector( '.ddb' );
     const hoverHtml = hover.innerHTML, sourceRates = authoredRates.textContent;
-    const rows = [ row(), row( { item: 'New & unseen <item>', itemTitle: null, reports: 2 } ), row( { instance: 'raid', reports: 20, totalReports: 50 } ), row( { zone: 'Other Valley', zoneTitle: 'Other Valley', reports: 30 } ), row( { item: 'Query Item', itemTitle: 'Query Item' } ), row( { item: 'Common Item', itemTitle: 'Common Item' } ) ];
+    const rows = [ row(), row( { item: 'New & unseen <item>', itemTitle: null, reports: 2 } ), row( { item: 'Query Item', itemTitle: 'Query Item' } ), row( { item: 'Common Item', itemTitle: 'Common Item' } ) ];
     f.render( rows );
     assert.equal( label.textContent, 'My manual label', 'The authored label stays byte-for-byte unchanged.' );
     assert.equal( label.getAttribute( 'title' ), 'Displayed alias', 'Matching uses the href destination, not display/tooltip text.' );
     assert.deepEqual( [ ...manual.childNodes ].filter( node => !node.classList?.contains( 'eql-drop-generated' ) ), originalNodes, 'Authored rarity notes and their DOM identities remain untouched.' );
-    assert.equal( manual.querySelectorAll( '.eql-drop-observed' ).length, 1, 'Only the selected exact context annotates a manual item.' );
+    assert.equal( manual.querySelectorAll( '.eql-drop-observed' ).length, 1, 'The pooled item annotates the manual row once.' );
     assert.equal( manual.querySelector( '.eql-drop-observed' ).textContent, ' (20%)', 'The literal beside-item badge stays compact.' );
     assert.equal( label.nextSibling, manual.querySelector( '.eql-drop-observed' ), 'The badge appears immediately beside the native transcluded link, before (Common).' );
-    const selector = () => f.root.querySelector( '.eql-drop-source-select' );
-    assert.equal( f.root.querySelectorAll( '.eql-drop-observations' ).length, 1, 'Multiple sources keep one source-control wrapper.' );
-    assert.equal( selector().options.length, 3, 'Zone/instance contexts remain separate selectable sources.' );
-    assert.match( selector().selectedOptions[ 0 ].textContent, /Mist Valley.*instance unknown/ );
-    assert.match( manual.querySelector( '.eql-drop-observed' ).title, /reported 40 times out of 200 recorded loot events/ );
+    assert.equal( f.root.querySelector( 'select, .eql-drop-observations' ), null, 'The pooled list adds no selector or empty control wrapper.' );
+    assert.match( manual.querySelector( '.eql-drop-observed' ).title, /reported 40 times out of 200 recorded loot events for this NPC/ );
     assert.doesNotMatch( manual.querySelector( '.eql-drop-observed' ).title, /tier|server|contributor|5 items/i );
     assert.equal( f.window.getComputedStyle( authoredRates ).display, 'none', 'Count-only source blocks stay out of the visible loot list.' );
     assert.equal( authoredRates.textContent, sourceRates, 'The underlying authored percentages remain untouched.' );
@@ -54,26 +51,15 @@ function fixture( get, options = {} ) {
     assert.equal( appended.parentNode, manual.parentNode, 'Unmatched evidence appends to the same existing Known Loot list.' );
     assert.equal( appended, manual.parentNode.lastElementChild );
     assert.equal( f.root.querySelectorAll( 'script,img' ).length, 0, 'Untrusted evidence remains text.' );
-    assert.equal( f.root.querySelectorAll( '.eql-drop-info, .eql-drop-legend, .eql-drop-database-link' ).length, 0, 'The disclosure, explanation and database link are absent even when the source selector is shown.' );
+    assert.equal( f.root.querySelectorAll( '.eql-drop-info, .eql-drop-legend, .eql-drop-database-link' ).length, 0, 'The disclosure, explanation and database link stay out of the inline list.' );
     assert.doesNotMatch( f.root.textContent, /Share of reported drops|Browse the drop database/ );
     f.render( [ row( { reports: 19, totalReports: 125, reportShare: 15.2 } ) ] );
     assert.equal( manual.querySelector( '.eql-drop-observed' ).textContent, ' (15.2%)', 'Removing the disclosure preserves the existing numeric share and compact badge.' );
     f.render( rows );
     const count = f.root.querySelectorAll( '.eql-drop-observed' ).length;
     f.render( rows );assert.equal( f.root.querySelectorAll( '.eql-drop-observed' ).length, count, 'Refreshing the rendered evidence does not duplicate annotations.' );
-    selector().value = [ ...selector().options ].find( option => /Raid/.test( option.textContent ) ).value;
-    selector().dispatchEvent( new f.window.Event( 'change' ) );
-    assert.equal( manual.querySelector( '.eql-drop-observed' ).textContent, ' (40%)' );
-    assert.equal( manual.querySelectorAll( '.eql-drop-observed' ).length, 1, 'A source change replaces rather than combines counts.' );
-    assert.equal( f.root.querySelectorAll( '.eql-drop-observed-item' ).length, 0, 'Prior context additions disappear on source change.' );
-    assert.equal( f.document.activeElement, selector(), 'Changing context preserves native keyboard focus.' );
-    selector().value = [ ...selector().options ].find( option => /Other Valley/.test( option.textContent ) ).value;
-    selector().dispatchEvent( new f.window.Event( 'change' ) );
-    assert.equal( manual.querySelector( '.eql-drop-observed' ).textContent, ' (15%)' );
     f.render( [ row(), row() ] );
     assert.deepEqual( [ ...manual.querySelectorAll( '.eql-drop-observed' ) ].map( node => node.textContent ), [ ' (20%)' ], 'One item never receives duplicate displayed percentages.' );
-    assert.equal( selector(), null, 'A single source does not add a redundant selector.' );
-    assert.equal( f.root.querySelector( '.eql-drop-observations' ), null, 'A single source adds no empty control wrapper or its margins.' );
     f.render( [ row( { itemTitle: null } ) ] );
     assert.equal( manual.querySelectorAll( '.eql-drop-observed' ).length, 1, 'An exact raw item name matches a link destination when no canonical title was supplied.' );
     assert.equal( f.root.querySelectorAll( '.eql-drop-observed-item' ).length, 0 );
@@ -95,14 +81,47 @@ function fixture( get, options = {} ) {
         row( { reports: 1, totalReports: 0 } ), row( { reports: 1, totalReports: 0.5 } ), row( { npcTitle: 'Other NPC' } ) ] );
     assert.equal( f.root.querySelectorAll( '.eql-drop-generated' ).length, 0, 'Zero, negative, fractional, malformed and other-NPC rows cannot annotate the article.' );
     f.close();
-    const normal = fixture();await turn();await turn();normal.root.dataset.dropInstance = 'normal';
-    normal.render( [ row(), row( { instance: 'normal', reports: 20 } ), row( { instance: 'raid', reports: 30 } ) ] );
-    assert.match( normal.root.querySelector( '.eql-drop-source-select' ).selectedOptions[ 0 ].textContent, /Normal/ );
-    assert.equal( normal.root.querySelector( '#manual .eql-drop-observed' ).textContent, ' (10%)', 'An explicitly scoped card prefers its matching source even if another scope has more reports.' );normal.close();
-    const live = fixture( () => Promise.resolve( { eqldrops: { rows: [ row() ] } } ) );await turn();await turn();
-    assert.equal( live.calls.length, 1 );assert.equal( live.calls[ 0 ].params.npc, 'A test creature' );assert.equal( live.calls[ 0 ].options.timeout, 10000 );
+    const split = fixture( () => Promise.resolve( { eqldrops: { pool: 'npc', rows: [
+        row( { reports: 10, totalReports: 12 } ),
+        row( { item: 'Castle Ring', itemTitle: 'Castle Ring', reports: 1, totalReports: 12 } ),
+        row( { item: 'Castle Wand', itemTitle: 'Castle Wand', reports: 1, totalReports: 12 } )
+    ] } } ), { html: '<div class="mw-parser-output"><h2>Raid Instance</h2>' +
+        '<div class="eql-mobpage" id="raid"><div class="eql-mobpage-loot"><h2>Known Loot</h2><ul><li><a href="/wiki/Raid_Relic">Authored Raid Relic</a> (12%)</li></ul></div></div>' +
+        '<h2>Normal Instance</h2><div class="eql-mobpage" id="ordinary"><div class="eql-mobpage-loot"><h2>Known Loot</h2><ul><li><a href="/wiki/Test_Blade">Authored Test Blade</a></li></ul></div></div></div>' } );
+    await turn();await turn();
+    assert.equal( split.calls.length, 1, 'Multiple cards for the same NPC request one pool.' );
+    assert.equal( split.document.querySelector( '#raid li' ).textContent, 'Authored Raid Relic (12%)' );
+    assert.equal( split.document.querySelector( '#raid .eql-drop-generated' ), null, 'Observed rows are kept out of a separate manually authored raid card.' );
+    assert.equal( split.document.querySelector( '#ordinary .eql-drop-observed' ).textContent, ' (83.3%)', 'Display uses the approved pooled counts, including singleton items.' );
+    assert.deepEqual( [ ...split.document.querySelectorAll( '#ordinary .eql-drop-observed-item' ) ].map( li => li.textContent ), [ 'Castle Ring', 'Castle Wand' ] );
+    assert.equal( split.document.querySelector( 'select' ), null, 'All observed items are immediately visible inline.' );split.close();
+    const live = fixture( () => Promise.resolve( { eqldrops: { pool: 'npc', rows: [ row() ] } } ) );await turn();await turn();
+    assert.equal( live.calls.length, 1 );assert.equal( live.calls[ 0 ].params.npc, 'A test creature' );assert.equal( live.calls[ 0 ].params.pool, 'npc' );assert.equal( live.calls[ 0 ].options.timeout, 10000 );
     live.hooks[ 0 ]( live.document );await turn();assert.equal( live.calls.length, 1, 'Dynamic hooks do not fan out duplicate requests.' );
     assert.equal( live.root.querySelectorAll( '#manual .eql-drop-observed' ).length, 1 );live.close();
+    const pageOne = Array.from( { length: 500 }, ( _, i ) => row( {
+        item: 'Pooled Relic ' + i, itemTitle: 'Pooled Relic ' + i, reports: 1, totalReports: 501
+    } ) );
+    const pageTwo = [ pageOne[ 499 ], row( { item: 'Final Relic', itemTitle: 'Final Relic', reports: 1, totalReports: 501 } ) ];
+    const paged = fixture( ( { offset } ) => Promise.resolve( { eqldrops: {
+        pool: 'npc', offset, totalRows: 502, rows: offset === 0 ? pageOne : pageTwo
+    } } ) );await turn();await turn();
+    assert.deepEqual( paged.calls.map( call => call.params.offset ), [ 0, 500 ] );
+    assert.equal( paged.root.querySelectorAll( '.eql-drop-observed-item' ).length, 501, 'All API pages join the same list with overlaps deduplicated.' );
+    assert.equal( paged.root.querySelector( '.eql-drop-observed-item:last-child' ).textContent, 'Final Relic' );paged.close();
+    for ( const nextPage of [
+        () => Promise.resolve( { eqldrops: { pool: 'npc', offset: 0, totalRows: 25, rows: [ pageTwo[ 1 ] ] } } ),
+        () => Promise.resolve( { eqldrops: { pool: 'npc', offset: 1, totalRows: 25, rows: [ pageOne[ 0 ] ] } } ),
+        () => Promise.resolve( { eqldrops: { pool: 'npc', offset: 1, totalRows: 25, rows: [] } } ),
+        () => Promise.reject( new Error( 'timeout on next page' ) )
+    ] ) {
+        const stalled = fixture( ( { offset } ) => offset ? nextPage() : Promise.resolve( { eqldrops: {
+            pool: 'npc', offset: 0, totalRows: 25, rows: [ pageOne[ 0 ] ]
+        } } ) );await turn();await turn();
+        assert.deepEqual( stalled.calls.map( call => call.params.offset ), [ 0, 1 ], 'An invalid, incomplete or repeated page cannot trigger more requests.' );
+        assert.equal( stalled.root.querySelectorAll( '.eql-drop-observed-item' ).length, 1, 'A failed follow-up preserves the first usable page.' );
+        assert.equal( stalled.root.querySelector( '.eql-drop-observed-item' ).textContent, 'Pooled Relic 0' );stalled.close();
+    }
     const offline = fixture( () => Promise.reject( new Error( 'timeout' ) ) );await turn();await turn();
     assert.equal( offline.document.querySelector( '#manual a' ).textContent, 'My manual label' );
     assert.equal( offline.window.getComputedStyle( offline.document.querySelector( '#manual .ddb' ) ).display, 'none' );
@@ -310,39 +329,25 @@ function fixture( get, options = {} ) {
     assert.equal( boundaryManual.querySelector( '.eql-drop-observed' ).textContent, ' (50%)', 'The qualifying item keeps all low-sample items in its denominator: ten out of twenty, not ten out of ten.' );
     assert.equal( boundary.root.querySelectorAll( '.eql-drop-observed-item' ).length, 2 );
     assert.equal( boundary.root.querySelectorAll( '.eql-drop-observed-item .eql-drop-observed' ).length, 0 );
-    boundary.render( [ row( { reports: 9, totalReports: 9, reportShare: 100 } ),
-        row( { zone: 'Other Valley', zoneTitle: 'Other Valley', reports: 9, totalReports: 9, reportShare: 100 } ) ] );
-    const sourceSelector = boundary.root.querySelector( '.eql-drop-source-select' );
-    assert.equal( sourceSelector.options.length, 2 );assert.equal( boundaryManual.querySelector( '.eql-drop-observed' ), null );
-    sourceSelector.value = [ ...sourceSelector.options ].find( option => /Other Valley/.test( option.textContent ) ).value;
-    sourceSelector.dispatchEvent( new boundary.window.Event( 'change' ) );
-    assert.equal( boundaryManual.querySelector( '.eql-drop-observed' ), null, 'Counts from different zone/instance contexts never combine to unlock a percentage.' );
-    boundary.render( [ row( { reports: 9, totalReports: 20, reportShare: 45 } ),
-        row( { item: 'Popular Valley Relic', itemTitle: 'Popular Valley Relic', reports: 11, totalReports: 20, reportShare: 55 } ),
-        row( { zone: 'Other Valley', zoneTitle: 'Other Valley', reports: 10, totalReports: 20, reportShare: 50 } ),
-        row( { zone: 'Other Valley', zoneTitle: 'Other Valley', item: 'Nine Report Ring', itemTitle: 'Nine Report Ring', reports: 9, totalReports: 20, reportShare: 45 } ),
-        row( { zone: 'Other Valley', zoneTitle: 'Other Valley', item: 'One Report Gem', itemTitle: 'One Report Gem', reports: 1, totalReports: 20, reportShare: 5 } ) ] );
-    let switcher = boundary.root.querySelector( '.eql-drop-source-select' );
-    switcher.value = [ ...switcher.options ].find( option => /Mist Valley/.test( option.textContent ) ).value;switcher.dispatchEvent( new boundary.window.Event( 'change' ) );
-    assert.equal( boundaryManual.querySelector( '.eql-drop-observed' ), null, 'The selected nine-report source hides this item’s percentage even when another source qualifies.' );
-    switcher = boundary.root.querySelector( '.eql-drop-source-select' );
-    switcher.value = [ ...switcher.options ].find( option => /Other Valley/.test( option.textContent ) ).value;switcher.dispatchEvent( new boundary.window.Event( 'change' ) );
-    assert.equal( boundaryManual.querySelector( '.eql-drop-observed' ).textContent, ' (50%)', 'Switching to this item’s ten-report source uses its full denominator including the nine/one-report items.' );
-    assert.equal( boundary.root.querySelectorAll( '.eql-drop-observed-item' ).length, 2 );
-    assert.equal( boundary.root.querySelectorAll( '.eql-drop-observed-item .eql-drop-observed' ).length, 0 );
+    boundary.render( [ row( { reports: 9, totalReports: 9, reportShare: 100 } ), row( { reports: 9, totalReports: 9, reportShare: 100 } ) ] );
+    assert.equal( boundaryManual.querySelector( '.eql-drop-observed' ), null, 'Duplicate response rows must not add to the server’s pooled count.' );
     boundary.render( [ row( { reports: 1, totalReports: 100, reportShare: 1 } ), row( { item: 'Popular Relic', itemTitle: 'Popular Relic', reports: 99, totalReports: 100, reportShare: 99 } ) ] );
-    assert.equal( boundaryManual.querySelector( '.eql-drop-observed' ), null, 'A large source total or another item reaching the floor cannot unlock a one-report item.' );
+    assert.equal( boundaryManual.querySelector( '.eql-drop-observed' ), null, 'A large pool total or another item reaching the floor cannot unlock a one-report item.' );
     assert.equal( boundary.root.querySelector( '.eql-drop-observed-item .eql-drop-observed' ).textContent, ' (99%)' );
     boundary.render( [ row( { reports: '10' } ), row( { reports: 9.5 } ), row( { reports: NaN } ), row( { reports: Infinity } ),
         row( { reports: 10, totalReports: 9 } ), row( { reports: 10, totalReports: '100' } ), row( { reports: 10, totalReports: NaN } ), row( { reports: 10, totalReports: Infinity } ) ] );
     assert.equal( boundary.root.querySelectorAll( '.eql-drop-generated' ).length, 0, 'Malformed counts cannot bypass the floor or produce invalid percentages.' );boundary.close();
 
-    const oldReply = { minimumReports: 1, rows: [ row( { reports: 1, totalReports: 1, reportShare: 100 } ),
+    const oldReply = { rows: [ row( { reports: 40, zone: 'Mist Valley', instance: 'raid' } ) ] };
+    const oldCache = fixture( () => Promise.resolve( { eqldrops: oldReply } ) );await turn();await turn();
+    assert.equal( oldCache.root.querySelectorAll( '.eql-drop-generated' ).length, 0, 'A response without the NPC pool marker leaves authored loot usable and never applies source-scoped counts.' );
+    assert.equal( oldCache.root.querySelector( '#manual a' ).textContent, 'My manual label' );oldCache.close();
+    const lowSamplePool = { pool: 'npc', minimumReports: 1, rows: [ row( { reports: 1, totalReports: 1, reportShare: 100 } ),
         row( { item: 'Old Cached Relic', itemTitle: 'Old Cached Relic', reports: 9, totalReports: 9, reportShare: 100 } ) ] };
-    const cached = fixture( () => Promise.resolve( { eqldrops: oldReply } ) );await turn();await turn();
-    assert.equal( cached.root.querySelectorAll( '.eql-drop-observed' ).length, 0, 'Old cached API responses with numeric percentages and no new metadata still obey the fixed local floor.' );
+    const cached = fixture( () => Promise.resolve( { eqldrops: lowSamplePool } ) );await turn();await turn();
+    assert.equal( cached.root.querySelectorAll( '.eql-drop-observed' ).length, 0, 'Pooled API responses with numeric percentages still obey the fixed local floor.' );
     assert.equal( cached.root.querySelector( '#manual a' ).textContent, 'My manual label' );
     assert.equal( cached.root.querySelector( '.eql-drop-observed-item a' ).textContent, 'Old Cached Relic' );
-    assert.equal( oldReply.rows[ 0 ].reportShare, 100 );assert.equal( oldReply.rows[ 1 ].reportShare, 100, 'The full database/API percentage remains intact.' );cached.close();
-    console.log( 'Drop overlay passed: first-report names, NPC-only ten-report percentage floor, exact authored-rate priority, tooltip/stat isolation, full denominators, source/manual/Mote preservation and idempotent safe rendering.' );
+    assert.equal( lowSamplePool.rows[ 0 ].reportShare, 100 );assert.equal( lowSamplePool.rows[ 1 ].reportShare, 100, 'The full database/API percentage remains intact.' );cached.close();
+    console.log( 'Drop overlay passed: one inline NPC pool, first-report names, ten-report percentage floor, authored-rate priority, tooltip/stat isolation, full denominators, authored raid cards, Mote preservation and idempotent safe rendering.' );
 } )().catch( error => { console.error( error );process.exitCode = 1; } );

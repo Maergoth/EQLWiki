@@ -2,8 +2,9 @@
 ( function () {
     'use strict';
 
-    var mounted = new WeakSet(), selectedSources = new WeakMap(), requests = Object.create( null );
+    var mounted = new WeakSet(), requests = Object.create( null );
     var ROOTS = '.eql-mobpage';
+    const POOL_PAGE_SIZE = 500;
     const MIN_NPC_PERCENTAGE_REPORTS = 10;
     var RATE_EXCLUSIONS = '.eql-drop-generated, .eql-recorded-loot-item, .hb, .itemtopbg, .itembg, .itembotbg, .itemdata, .ils-slider-container, .ils-stat';
 
@@ -40,7 +41,6 @@
         return row && typeof row === 'object' &&
             Number.isSafeInteger( row.reports ) && row.reports >= 1 &&
             Number.isSafeInteger( row.totalReports ) && row.totalReports >= row.reports &&
-            [ 'normal', 'raid', 'unknown' ].indexOf( row.instance ) !== -1 &&
             ( text( row.item ) || cleanTitle( row.itemTitle ) );
     }
     function badge( row ) {
@@ -48,7 +48,7 @@
         var node = element( 'span', 'eql-drop-generated eql-drop-observed',
             ' (' + percent + '%)' );
         node.title = percent + '% share of reported loot; reported ' + row.reports + ' times out of ' + row.totalReports +
-            ' recorded loot events; ' + scopeLabel( row ) + '. This is not a drop chance per kill.';
+            ' recorded loot events for this NPC. This is not a drop chance per kill.';
         node.setAttribute( 'aria-label', node.title );
         node.tabIndex = 0;
         return node;
@@ -213,36 +213,34 @@
         } catch ( error ) { /* Invalid links cannot establish an item identity. */ }
         return '';
     }
-    function scopeKey( row ) {
-        return JSON.stringify( [ row.zoneTitle || row.zone, row.npcTitle || row.npc, row.instance ] );
+    function npcTitle( root ) {
+        return titleKey( root.dataset.dropNpc || mw.config.get( 'wgPageName' ) );
     }
-    function scopeLabel( row ) {
-        var instance = row.instance === 'unknown' ? 'instance unknown' : row.instance === 'raid' ? 'Raid' : 'Normal';
-        return [ text( row.zoneTitle || row.zone ) || 'Zone unknown', instance ].join( ' · ' );
-    }
-    function preferredInstance( root ) {
-        if ( [ 'normal', 'raid' ].indexOf( root.dataset.dropInstance ) !== -1 ) { return root.dataset.dropInstance; }
-        var article = root.closest( '.mw-parser-output' );
-        if ( !article ) { return ''; }
-        var last = '', foundPartition = false;
-        Array.prototype.forEach.call( article.querySelectorAll( 'h2' ), function ( heading ) {
-            if ( root.contains( heading ) ) { return; }
-            var label = heading.textContent.trim().replace( /[ _]+/g, ' ' ).toLowerCase();
-            var instance = label === 'raid instance' || label === 'raid zone' ? 'raid' :
-                label === 'normal instance' || label === 'normal zone' ? 'normal' : '';
-            if ( instance ) { foundPartition = true; }
-            if ( heading.compareDocumentPosition( root ) & 4 ) { last = instance; }
+    function raidCard( root, article ) {
+        var instance = root.dataset.dropInstance;
+        if ( instance === 'raid' || instance === 'normal' ) { return instance === 'raid'; }
+        var heading = Array.prototype.slice.call( article.querySelectorAll( 'h2' ) ).reverse().find( function ( candidate ) {
+            return !candidate.closest( ROOTS ) && ( candidate.compareDocumentPosition( root ) & Node.DOCUMENT_POSITION_FOLLOWING );
         } );
-        // Only an explicit enclosing heading proves the card's preferred context.
-        return foundPartition ? last : '';
+        return !!heading && /^raid[ _]+(?:instance|zone)$/i.test( heading.textContent.trim() );
+    }
+    function poolRoot( root, npc ) {
+        var article = root.closest( '.mw-parser-output' );
+        if ( !article ) { return root; }
+        var cards = Array.prototype.filter.call( article.querySelectorAll( ROOTS ), function ( card ) {
+            return npcTitle( card ) === npc;
+        } );
+        // Keep the pooled list in one card, leaving any separate authored raid card alone.
+        return cards.find( function ( card ) { return !raidCard( card, article ); } ) || cards[ 0 ] || root;
     }
     function render( root, rows ) {
         Array.prototype.forEach.call( root.querySelectorAll( '.eql-drop-generated' ), function ( node ) { node.remove(); } );
         var manual = manualItems( root );
-        var npc = titleKey( root.dataset.dropNpc || mw.config.get( 'wgPageName' ) );
+        var npc = npcTitle( root );
+        if ( !npc || poolRoot( root, npc ) !== root ) { return; }
         rows = Array.isArray( rows ) ? rows.filter( function ( row ) {
-            return validRow( row ) && ( !npc || titleKey( row.npcTitle || row.npc ) === npc );
-        } ).slice( 0, 500 ) : [];
+            return validRow( row ) && titleKey( row.npcTitle || row.npc ) === npc;
+        } ) : [];
         var aliases = rawAliases( rows );
         rows = rows.filter( function ( row ) {
             if ( !moteRow( row ) ) { return true; }
@@ -255,44 +253,13 @@
             return authored;
         } );
         if ( !rows.length ) { return; }
-        var groups = Object.create( null ), seen = Object.create( null );
+        var seen = new Set();
         var panel = root.querySelector( '.eql-mobpage-hero-loot, .eql-mobpage-loot' ) || root;
-        rows.forEach( function ( row ) {
-            var key = scopeKey( row );
-            var itemKey = JSON.stringify( [ key, titleKey( row.itemTitle || row.item ) ] );
-            if ( seen[ itemKey ] ) { return; }seen[ itemKey ] = true;
-            if ( !groups[ key ] ) { groups[ key ] = { key: key, row: row, reports: 0, rows: [] }; }
-            groups[ key ].reports += row.reports;groups[ key ].rows.push( row );
-        } );
-        var contexts = Object.keys( groups ).map( function ( key ) { return groups[ key ]; } );
-        contexts.sort( function ( a, b ) { return b.reports - a.reports || ( a.key < b.key ? -1 : a.key > b.key ? 1 : 0 ); } );
-        var selected = selectedSources.get( root );
-        if ( !groups[ selected ] ) {
-            var preferred = preferredInstance( root );
-            var candidate = contexts.find( function ( context ) { return context.row.instance === preferred; } );
-            selected = ( candidate || contexts[ 0 ] ).key;selectedSources.set( root, selected );
-        }
-        if ( contexts.length > 1 ) {
-            var controls = element( 'div', 'eql-drop-generated eql-drop-observations' );
-            var label = element( 'label', 'eql-drop-source-label', 'Source ' );
-            var selector = element( 'select', 'eql-drop-source-select' );
-            selector.setAttribute( 'aria-label', 'Observation source: zone and instance' );
-            contexts.forEach( function ( context ) {
-                var option = element( 'option', '', scopeLabel( context.row ) );option.value = context.key;
-                option.selected = context.key === selected;selector.appendChild( option );
-            } );
-            selector.addEventListener( 'change', function () {
-                selectedSources.set( root, selector.value );render( root, rows );
-                var replacement = root.querySelector( '.eql-drop-source-select' );if ( replacement ) { replacement.focus(); }
-            } );
-            label.appendChild( selector );controls.appendChild( label );
-            var heading = panel.querySelector( 'h2, h3' );
-            if ( heading && heading.parentNode === panel ) { heading.after( controls ); }
-            else { panel.insertBefore( controls, panel.firstChild ); }
-        }
-        var selectedRows = groups[ selected ].rows;
         var appendList = panel.querySelector( 'ul:not(.eql-drop-generated-list)' );
-        selectedRows.forEach( function ( row ) {
+        rows.forEach( function ( row ) {
+            var item = titleKey( row.itemTitle || row.item );
+            if ( seen.has( item ) ) { return; }
+            seen.add( item );
             var target = manualTarget( row, manual, aliases );
             if ( target.length ) {
                 if ( row.reports < MIN_NPC_PERCENTAGE_REPORTS ) { return; }
@@ -308,26 +275,46 @@
             if ( !appendList ) {
                 appendList = element( 'ul', 'eql-drop-generated eql-drop-generated-list' );panel.appendChild( appendList );
             }
-            var item = element( 'li', 'eql-drop-observed-item' );
-            item.classList.add( 'eql-drop-generated' );
-            item.appendChild( link( row ) );
-            if ( row.reports >= MIN_NPC_PERCENTAGE_REPORTS ) { item.appendChild( badge( row ) ); }
-            appendList.appendChild( item );
+            var itemRow = element( 'li', 'eql-drop-observed-item eql-drop-generated' );
+            itemRow.appendChild( link( row ) );
+            if ( row.reports >= MIN_NPC_PERCENTAGE_REPORTS ) { itemRow.appendChild( badge( row ) ); }
+            appendList.appendChild( itemRow );
         } );
+    }
+    async function requestPool( npc ) {
+        var api = new mw.Api(), rows = [], seen = new Set();
+        var offset = 0, totalRows = Infinity;
+        while ( offset < totalRows ) {
+            var response;
+            try {
+                response = await api.get( {
+                    action: 'eqldrops', npc: npc, pool: 'npc', offset: offset, limit: POOL_PAGE_SIZE, formatversion: 2
+                }, { timeout: 10000 } );
+            } catch ( error ) { break; }
+            var page = response && response.eqldrops;
+            if ( !page || page.pool !== 'npc' || !Array.isArray( page.rows ) || !page.rows.length ||
+                page.rows.length > POOL_PAGE_SIZE || ( page.offset ?? 0 ) !== offset ) { break; }
+            var previousLength = rows.length;
+            page.rows.forEach( function ( row ) {
+                if ( !validRow( row ) || titleKey( row.npcTitle || row.npc ) !== npc ) { return; }
+                var item = titleKey( row.itemTitle || row.item );
+                if ( seen.has( item ) ) { return; }
+                seen.add( item );rows.push( row );
+            } );
+            if ( rows.length === previousLength ) { break; }
+            offset += page.rows.length;
+            totalRows = Number.isSafeInteger( page.totalRows ) ? Math.min( totalRows, page.totalRows ) : 0;
+        }
+        return rows;
     }
     function load( root ) {
         if ( mounted.has( root ) ) { return; }
         mounted.add( root );
         manualItems( root );
-        var npc = titleKey( root.dataset.dropNpc || mw.config.get( 'wgPageName' ) );
-        if ( !npc || !mw.config.get( 'wgIsArticle' ) || mw.config.get( 'wgAction' ) !== 'view' ) { return; }
-        if ( !requests[ npc ] ) {
-            requests[ npc ] = Promise.resolve().then( function () { return new mw.Api().get( {
-                action: 'eqldrops', npc: npc, limit: 500, formatversion: 2
-            }, { timeout: 10000 } ); } ).then( function ( response ) {
-                return response && response.eqldrops && response.eqldrops.rows || [];
-            } ).catch( function () { return []; } );
-        }
+        var npc = npcTitle( root );
+        if ( !npc || !mw.config.get( 'wgIsArticle' ) || mw.config.get( 'wgAction' ) !== 'view' ||
+            poolRoot( root, npc ) !== root ) { return; }
+        if ( !requests[ npc ] ) { requests[ npc ] = requestPool( npc ).catch( function () { return []; } ); }
         requests[ npc ].then( function ( rows ) { if ( root.isConnected ) { render( root, rows ); } } );
     }
     function mount( content ) {

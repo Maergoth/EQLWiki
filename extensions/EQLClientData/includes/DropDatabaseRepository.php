@@ -27,6 +27,59 @@ final class DropDatabaseRepository {
 		return $this->summary( self::filters( $filters ) );
 	}
 
+	/** Inline NPC loot uses one report pool regardless of zone or instance. */
+	public function getNpcPool( array $filters ): array {
+		if ( array_diff( array_keys( $filters ), [ 'npc', 'offset', 'limit' ] ) ) {
+			throw new InvalidArgumentException( 'badvalue' );
+		}
+		$filters = self::filters( $filters );
+		$npc = $filters['npc'];
+		if ( $npc === '' ) { throw new InvalidArgumentException( 'badvalue' ); }
+		$offset = $filters['offset'];
+		$limit = $filters['limit'];
+		$metadata = [ 'pool' => 'npc', 'snapshot' => null, 'detailsAvailable' => false ];
+
+		$db = $this->dbProvider->getPrimaryDatabase();
+		$cumulative = CumulativeDropStore::state( $db );
+		if ( $cumulative && $cumulative->dps_ready ) {
+			$metadata += [ 'historyMode' => 'cumulative', 'cumulativeStatus' => 'ready', 'windowLimit' => null, 'windowed' => false ];
+			$page = ( new CumulativeDropReader( $this->cache ) )->npcPool( $db, $npc, $offset, $limit );
+		} else {
+			$snapshot = $this->snapshot();
+			if ( !$snapshot['available'] ) { return $metadata + self::unavailable( $filters ); }
+			$metadata += [ 'historyMode' => 'recent-window', 'cumulativeStatus' => $cumulative ? 'backfilling' : 'not-installed',
+				'windowLimit' => self::WINDOW_LIMIT, 'windowed' => $snapshot['windowed'] ];
+			$page = self::recentNpcPool( $snapshot['rows'], $npc, $offset, $limit );
+		}
+
+		return $metadata + $page + [ 'available' => true, 'offset' => $offset, 'limit' => $limit,
+			'hasMore' => $offset + count( $page['rows'] ) < $page['totalRows'] ];
+	}
+
+	private static function recentNpcPool( array $sourceRows, string $npc, int $offset, int $limit ): array {
+		$items = [];
+		$totalReports = 0;
+		foreach ( $sourceRows as $row ) {
+			if ( $row['npc'] !== $npc ) { continue; }
+			$item = $row['item'];
+			$items[$item] ??= [
+				'npc' => $npc, 'npcTitle' => null, 'item' => $item, 'itemTitle' => null, 'reports' => 0, 'quantity' => 0
+			];
+			$items[$item]['npcTitle'] ??= $row['npcTitle'];
+			$items[$item]['itemTitle'] ??= $row['itemTitle'];
+			$items[$item]['reports'] += $row['reports'];
+			$items[$item]['quantity'] += $row['quantity'];
+			// Each eligible report is in exactly one source/item row, including singletons.
+			$totalReports += $row['reports'];
+		}
+		ksort( $items, SORT_STRING );
+		$rows = [];
+		foreach ( array_slice( $items, $offset, $limit ) as $item ) {
+			$rows[] = $item + [ 'totalReports' => $totalReports, 'reportShare' => 100.0 * $item['reports'] / $totalReports ];
+		}
+		return [ 'rows' => $rows, 'totalRows' => count( $items ) ];
+	}
+
 	/** Browser fields search within each subject; API identity filters stay exact. */
 	public function searchSummary( array $filters = [] ): array {
 		$filters = self::filters( $filters );$contains = [];
