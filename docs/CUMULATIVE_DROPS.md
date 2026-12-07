@@ -13,12 +13,12 @@ Existing cumulative tables already contain single-report entries and every
 eligible report in their scope totals, so this publication change needs no DDL,
 backfill or raw-data changes. Percentages retain the same full reported-loot
 denominator. The database and API keep numeric percentages for every public
-entry. Only an automatic NPC percentage waits for ten reports of that item in
-the same zone/NPC/instance; the item itself remains visible from its first
-report. An authored loot-rate annotation always stays as written and suppresses
-the automatic percentage, regardless of sample count. This display floor does
-not change counts, history, stored projections or snapshots, and does not
-establish statistical confidence or distinct kill coverage. Recent-window read
+entry. NPC articles pool counts for each exact NPC across every recorded zone,
+difficulty and instance. An automatic percentage waits for ten pooled reports
+of that item. The item itself is visible from its first report, and an authored
+loot-rate annotation takes precedence at every sample size. The NPC total
+includes all eligible reports before paging. Scoped browser counts, history
+and snapshots continue to read the existing projections. Recent-window read
 caches include the publication
 minimum to avoid reusing minimum-two results; new snapshot tokens include it
 too. Existing cumulative detail snapshots retain their namespace and

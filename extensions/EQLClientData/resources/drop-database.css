@@ -15,13 +15,6 @@
     outline-offset: 3px;
     border-radius: 2px;
 }
-.eql-drop-observations {
-    margin: 0.5rem 0 0.8rem;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.3rem 0.8rem;
-}
 /* Authored entries win over reciprocal/observed additions; retain their source and hover DOM. */
 .eql-mobpage .eql-drop-suppressed-item { display: none !important; }
 /* Preserve authored labels and rates; suppress only count-only blocks and inline item cards. */
@@ -47,29 +40,6 @@
 .eql-mobpage .eql-drop-clean-item .hbdiv:hover > .hb,
 .eql-mobpage .eql-drop-clean-item .hbdiv:focus-within > .hb {
     display: block;
-}
-.eql-drop-source-label {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.9em;
-}
-.eql-drop-source-select {
-    max-width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-    padding: 0.35rem 0.45rem;
-    color: #e2e7ee;
-    background: #111c2c;
-    border: 1px solid #596675;
-    border-radius: 4px;
-    font: inherit;
-}
-.eql-drop-observations h3,
-.eql-drop-observations h4 {
-    margin: 0.4rem 0;
-    font-size: 1em;
 }
 .eql-drop-observed-group {
     margin-top: 0.9rem;

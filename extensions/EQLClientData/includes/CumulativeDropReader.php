@@ -2,6 +2,8 @@
 declare( strict_types = 1 );
 namespace EQLClientData;
 
+use Wikimedia\Rdbms\Subquery;
+
 /** Indexed aggregate pages and bounded submission reads; no raw history or member-list cache. */
 final class CumulativeDropReader {
 	public const SNAPSHOT_TTL = 300;
@@ -46,6 +48,35 @@ final class CumulativeDropReader {
 			'detailsAvailable' => (bool)$saved,
 			'windowLimit' => null, 'windowed' => false, 'rows' => $rows, 'totalRows' => $total,
 			'offset' => $filters['offset'], 'limit' => $filters['limit'], 'hasMore' => $filters['offset'] + count( $rows ) < $total ];
+	}
+
+	public function npcPool( $db, string $npc, int $offset, int $limit ): array {
+		$conditions = [ 'den_npc' => $npc ];
+		// Read both aggregates in a single snapshot. Each eligible report belongs to
+		// one item row, so summing those counts includes every scope exactly once.
+		$totals = new Subquery( $db->selectSQLText( 'eql_drop_entries', [
+			'total_reports' => 'SUM(den_reports)', 'item_count' => 'COUNT(DISTINCT den_item)'
+		], $conditions, __METHOD__ ) );
+		$items = new Subquery( $db->selectSQLText( 'eql_drop_entries', [
+			'den_item', 'npc_title' => 'MAX(den_npc_title)', 'item_title' => 'MAX(den_item_title)',
+			'reports' => 'SUM(den_reports)', 'quantity' => 'SUM(den_quantity)'
+		], $conditions, __METHOD__, [
+			'GROUP BY' => 'den_item', 'ORDER BY' => 'den_item', 'LIMIT' => $limit, 'OFFSET' => $offset
+		] ) );
+		$records = $db->select( [ 'totals' => $totals, 'items' => $items ], [ 'totals.*', 'items.*' ],
+			[], __METHOD__, [ 'ORDER BY' => 'items.den_item' ], [ 'items' => [ 'LEFT JOIN', '1=1' ] ] );
+		$rows = [];
+		$total = 0;
+		foreach ( $records as $record ) {
+			$total = (int)$record->item_count;
+			if ( $record->den_item === null ) { continue; } // Retain the item count when the page is empty.
+			$reports = (int)$record->reports;
+			$totalReports = (int)$record->total_reports;
+			$rows[] = [ 'npc' => $npc, 'npcTitle' => $record->npc_title, 'item' => $record->den_item,
+				'itemTitle' => $record->item_title, 'reports' => $reports, 'quantity' => (int)$record->quantity,
+				'totalReports' => $totalReports, 'reportShare' => 100.0 * $reports / $totalReports ];
+		}
+		return [ 'rows' => $rows, 'totalRows' => $total ];
 	}
 
 	public function detail( $db, string $entryId, string $token, int $offset, int $limit ): array {
