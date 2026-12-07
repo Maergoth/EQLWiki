@@ -329,14 +329,12 @@ character attribution). Start with `extension.json`, `includes/Hooks.php`,
 - `Special:DropDatabase` and GET `action=eqldrops` expose explicit-corpse
   loot aggregates through `DropDatabaseRepository`/`DropObservationSummary`.
   The conditional `ext.eqlDropDatabase` module appends unlisted NPC loot from its
-  first eligible report. Grey percentages beside matching or appended items
-  require ten reports of that item in the same zone/NPC/instance and no explicit
-  authored loot rate. Authored rate annotations stay as written and always
-  override an automatic percentage, including below ten reports. Database/API
-  percentages remain available from one report, and all eligible reports remain
-  in every source denominator. This is a display floor, not statistical confidence
-  or distinct kills. The loot table has no share-explanation
-  disclosure; its source selector remains when multiple contexts exist.
+  first eligible report. `eqldrops&pool=npc` combines every recorded zone,
+  difficulty and instance for the exact NPC and adds each observed item once
+  to that NPC's loot. The ten-report percentage floor uses the pooled item
+  count and the share uses all eligible reports for that NPC. Authored rate
+  annotations always take precedence. The scoped report browser and its
+  submission history use the original report provenance.
   The browser combines server/tier and expands individual submissions with UTC
   observed/received times, quantity and an optional explicitly consented character
   name; private actor/account/event identifiers are never public. Invalid area-rule

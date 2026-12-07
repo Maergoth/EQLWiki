@@ -221,6 +221,37 @@ namespace {
 		'API documents the metric and unknown coverage alongside the rows.' );
 	check( $main->data['eqldrops']['schemaVersion'] === 2 && !isset( $api->getAllowedParams()['server'] ), 'Schema two combines server and tier dimensions.' );
 	check( $main->data['eqldrops']['minimumReports'] === 1, 'The public API advertises first-report publication without changing its metric.' );
+	$poolDb = new DropFixtureDB( array_merge( $records, [
+		record( 301, [ 'zone' => 'Fixture zone 4 (Refined)', 'zoneTitle' => null, 'instance' => 'unknown',
+			'item' => 'Blade alias', 'quantity' => 3 ] ),
+		record( 302, [ 'zoneTitle' => 'The Fixture zone', 'item' => 'Another item', 'itemTitle' => null ] ),
+		record( 303, [ 'zoneTitle' => 'The Fixture zone', 'quantity' => 2 ] ),
+		record( 304, [ 'npcTitle' => 'A Fixture guardian' ] )
+	] ) );
+	$poolRepository = new DropDatabaseRepository( new DropFixtureProvider( $poolDb ), new WANObjectCache() );
+	$poolApi = new ApiDrops( $main, 'eqldrops', $poolRepository );
+	$poolApi->params = [ 'pool' => 'npc', 'npc' => 'A fixture guardian', 'limit' => 1, 'offset' => 1 ];
+	$poolApi->execute();
+	$pool = $main->data['eqldrops'];
+	check( $pool['pool'] === 'npc' && $pool['historyMode'] === 'recent-window' && $pool['totalRows'] === 3 && $pool['hasMore'] &&
+		str_contains( $pool['denominator'], 'across all zones, instances' ), 'The pooled API advertises an exact-NPC denominator and paginates after grouping.' );
+	$pooledBlade = $pool['rows'][0];
+	check( $pooledBlade['item'] === 'Fixture blade' && $pooledBlade['reports'] === 10 && $pooledBlade['quantity'] === 14 &&
+		$pooledBlade['totalReports'] === 12 && abs( $pooledBlade['reportShare'] - 1000 / 12 ) < 0.00001,
+		'The recent view pools zone spellings, difficulty and instances and includes off-page singleton reports in the denominator.' );
+	check( !isset( $pool['snapshot'], $pooledBlade['entryId'] ) && !$pool['detailsAvailable'] &&
+		!array_intersect( array_keys( $pooledBlade ), [ 'zone', 'instance', 'contributors' ] ),
+		'The pooled row has no invented scope, contributor count or detail identifier.' );
+	check( $poolRepository->getNpcPool( [ 'npc' => 'A Fixture guardian' ] )['rows'][0]['totalReports'] === 1 &&
+		$poolRepository->getNpcPool( [ 'npc' => 'A FIXTURE guardian' ] )['totalRows'] === 0, 'NPC pooling matches exact identities without folding internal title case.' );
+	$poolEnd = $poolRepository->getNpcPool( [ 'npc' => 'A fixture guardian', 'offset' => PHP_INT_MAX ] );
+	check( $poolEnd['totalRows'] === 3 && $poolEnd['rows'] === [] && !$poolEnd['hasMore'], 'Recent rows honor the bounded offset after grouping.' );
+	foreach ( [ [ 'npc' => '' ], [ 'npc' => 'A fixture guardian', 'zone' => 'Fixture zone' ],
+		[ 'npc' => 'A fixture guardian', 'instance' => 'raid' ], [ 'npc' => 'A fixture guardian', 'item' => 'Fixture blade' ],
+		[ 'npc' => 'A fixture guardian', 'q' => 'blade' ], [ 'detail' => $entryId, 'snapshot' => $token ] ] as $badPool ) {
+		$poolApi->params = [ 'pool' => 'npc' ] + $badPool;
+		invalid( static fn () => $poolApi->execute() );
+	}
 	$api->params = [ 'detail' => $entryId, 'snapshot' => $token, 'limit' => 2, 'offset' => 0 ];
 	$api->execute();
 	check( isset( $main->data['eqldrops']['detail']['rows'] ) && !isset( $main->data['eqldrops']['rows'] ), 'API detail has its own bounded response shape.' );

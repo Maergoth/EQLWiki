@@ -20,6 +20,7 @@ namespace MediaWiki\Maintenance {
 }
 namespace {
 use EQLClientData\CumulativeDropStore as Store;
+require __DIR__ . '/../includes/libs/rdbms/encasing/Subquery.php';
 require __DIR__ . '/../extensions/EQLClientData/includes/ObservationPayload.php';
 require __DIR__ . '/../extensions/EQLClientData/includes/DropObservationSummary.php';
 require __DIR__ . '/../extensions/EQLClientData/includes/CumulativeDropStore.php';
@@ -65,19 +66,27 @@ class SQLFixture {
 			else { $parts[] = $key . '=' . $this->addQuotes( $value ); }
 		}return $parts ? ' WHERE ' . implode( ' AND ', $parts ) : '';
 	}
-	public function select( $tables, $fields, $conditions, $caller, $options = [], $joins = [] ) {
+	public function selectSQLText( $tables, $fields, $conditions, $caller, $options = [], $joins = [] ): string {
 		if ( !is_array( $tables ) ) { $tables = [ $tables ]; }
 		$from = '';foreach ( $tables as $alias => $table ) {
 			$name = is_int( $alias ) ? $table : $table . ' ' . $alias;
 			if ( !$from ) { $from = $name; }else { $join = $joins[$alias];$from .= ' ' . $join[0] . ' ' . $name . ' ON ' . $join[1]; }
 		}
-		$sql = 'SELECT ' . ( is_array( $fields ) ? implode( ',', $fields ) : $fields ) . ' FROM ' . $from . $this->where( $conditions );
+		if ( is_array( $fields ) ) {
+			$fields = implode( ',', array_map( static fn ( $field, $alias ) => is_int( $alias ) ? $field : $field . ' AS ' . $alias,
+				$fields, array_keys( $fields ) ) );
+		}
+		$sql = 'SELECT ' . $fields . ' FROM ' . $from . $this->where( $conditions );
+		if ( isset( $options['GROUP BY'] ) ) { $sql .= ' GROUP BY ' . $options['GROUP BY']; }
 		if ( isset( $options['ORDER BY'] ) ) { $sql .= ' ORDER BY ' . $options['ORDER BY']; }
 		if ( isset( $options['LIMIT'] ) ) { $sql .= ' LIMIT ' . (int)$options['LIMIT']; }
 		if ( isset( $options['OFFSET'] ) ) { $sql .= ' OFFSET ' . (int)$options['OFFSET']; }
 		if ( $this->mysql && in_array( 'FOR UPDATE', $options, true ) ) { $sql .= ' FOR UPDATE'; }
-		if ( $this->recordSelects ) { $this->selects[] = [ 'tables' => $tables, 'fields' => $fields, 'options' => $options ]; }
-		return $this->pdo->query( $sql, \PDO::FETCH_OBJ );
+		return $sql;
+	}
+	public function select( $tables, $fields, $conditions, $caller, $options = [], $joins = [] ) {
+		if ( $this->recordSelects ) { $this->selects[] = [ 'tables' => (array)$tables, 'fields' => $fields, 'options' => $options ]; }
+		return $this->pdo->query( $this->selectSQLText( $tables, $fields, $conditions, $caller, $options, $joins ), \PDO::FETCH_OBJ );
 	}
 	public function selectRow( $table, $fields, $conditions, $caller, $options = [] ) { return $this->select( $table, $fields, $conditions, $caller, $options )->fetch(); }
 	public function selectField( $table, $field, $conditions, $caller, $options = [], $joins = [] ) { return $this->select( $table, $field, $conditions, $caller, $options, $joins )->fetchColumn(); }
@@ -281,6 +290,35 @@ $searchPage = $repository->searchSummary( [ 'item' => 'flask', 'offset' => 2, 'l
 check( count( $searchPage['rows'] ) === 2 && $searchPage['totalRows'] === 5 && $searchPage['hasMore'], 'Cumulative contains search retains bounded pagination and matching totals.' );
 $searchDetail = $repository->getDetail( $water['rows'][0]['entryId'], $water['snapshot'] );
 check( $searchDetail['totalRows'] === 1 && count( $searchDetail['rows'] ) === 1, 'A browser-search snapshot supports the ordinary one-report history contract.' );
+$poolNpc = [ 'npc' => 'A pooled guardian', 'npcTitle' => 'A pooled guardian' ];
+$poolRecords = [
+	raw( $db, 800000, [ 'zone' => 'Pooled Vale', 'item' => 'Pool blade', 'quantity' => 2 ] + $poolNpc ),
+	raw( $db, 800001, [ 'zone' => 'The Pooled Vale', 'item' => 'Pool blade', 'instance' => 'raid' ] + $poolNpc ),
+	raw( $db, 800002, [ 'zone' => 'Pooled Vale 4 (Refined)', 'item' => 'Pool blade alias', 'itemTitle' => 'Pool blade', 'quantity' => 3, 'instance' => 'unknown' ] + $poolNpc ),
+	raw( $db, 800003, [ 'zone' => 'Pooled Vale 4 (Refined)', 'item' => 'Ancient token', 'instance' => 'unknown' ] + $poolNpc ),
+	raw( $db, 800004, [ 'zone' => 'Pooled Vale 4 (Refined)', 'item' => 'Pool charm', 'instance' => 'raid' ] + $poolNpc ),
+	raw( $db, 800005, [ 'zone' => 'Pooled Vale', 'npc' => 'A Pooled guardian', 'item' => 'Pool blade' ] ),
+	raw( $db, 800006, [ 'zone' => 'an area where binding is forbidden', 'item' => 'Pool blade' ] + $poolNpc ),
+	raw( $db, 800007, [ 'zone' => 'Pooled Vale', 'item' => 'Pool blade', 'sourceKind' => 'recent-kill' ] + $poolNpc )
+];
+$db->startAtomic( __METHOD__, $db::ATOMIC_CANCELABLE );Store::accepted( $db, $poolRecords );$db->endAtomic( __METHOD__ );
+$readsBeforePool = count( $db->selects );
+$cacheBeforePool = $cache->values;
+$pool = $repository->getNpcPool( [ 'npc' => $poolNpc['npc'], 'offset' => 1, 'limit' => 1 ] );
+check( $pool['pool'] === 'npc' && $pool['historyMode'] === 'cumulative' && $pool['totalRows'] === 3 && $pool['hasMore'],
+	'Cumulative NPC pool combines three item identities over all eligible source scopes before pagination.' );
+check( $pool['rows'] === [ [ 'npc' => $poolNpc['npc'], 'npcTitle' => $poolNpc['npcTitle'], 'item' => 'Pool blade',
+	'itemTitle' => 'Pool blade', 'reports' => 3, 'quantity' => 6, 'totalReports' => 5, 'reportShare' => 60.0 ] ],
+	'Cumulative shares combine numbered zones, aliases, raid, normal and unknown without double-counting source denominators.' );
+$emptyPool = $repository->getNpcPool( [ 'npc' => $poolNpc['npc'], 'offset' => PHP_INT_MAX ] );
+check( $emptyPool['rows'] === [] && $emptyPool['totalRows'] === 3 && !$emptyPool['hasMore'],
+	'The bounded SQL page retains the item count even beyond the last pooled row.' );
+check( $repository->getNpcPool( [ 'npc' => 'A Pooled guardian' ] )['rows'][0]['totalReports'] === 1 &&
+	$repository->getNpcPool( [ 'npc' => 'A POOLED guardian' ] )['totalRows'] === 0, 'NPC pooling keeps exact internal case and excludes other mobs.' );
+check( $pool['snapshot'] === null && !$pool['detailsAvailable'] && $cache->values === $cacheBeforePool,
+	'Inline NPC pools have no submission snapshots or history cache.' );
+check( !array_filter( array_slice( $db->selects, $readsBeforePool ),
+	static fn ( $query ) => in_array( 'eql_eoz_observations', $query['tables'], true ) ), 'The cumulative NPC pool never rereads historical raw events.' );
 $beforeDeactivate = $db->pdo->query( 'SELECT SUM(den_reports) FROM eql_drop_entries' )->fetchColumn();
 Store::deactivate( $db );check( Store::state( $db )->dps_ready == 0 && $db->pdo->query( 'SELECT SUM(den_reports) FROM eql_drop_entries' )->fetchColumn() == $beforeDeactivate,
 	'Deactivation changes only readiness and preserves every count.' );
