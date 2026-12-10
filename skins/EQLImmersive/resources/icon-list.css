@@ -3,7 +3,9 @@
 .eql-icon-catalog-toolbar label { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 #eql-icon-catalog input,
 #eql-icon-catalog select,
-#eql-icon-catalog button { font: inherit; color: #e7ebf4; background: #17243a; border: 1px solid #65728b; border-radius: 4px; padding: .5rem .7rem; }
+#eql-icon-catalog button,
+.eql-icon-list-finder-toggle { font: inherit; color: #e7ebf4; background: #17243a; border: 1px solid #65728b; border-radius: 4px; padding: .5rem .7rem; }
+.eql-icon-list-finder-toggle { margin-bottom: .75rem; cursor: pointer; }
 #eql-icon-catalog button:disabled { opacity: .45; cursor: default; }
 #eql-icon-catalog button:not(:disabled) { cursor: pointer; }
 .eql-icon-catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: .75rem; }
