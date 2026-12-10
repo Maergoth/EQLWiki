@@ -52,7 +52,7 @@ or update both producer and consumer when changing database templates.
 | Optional Character screenshots | `includes/CharacterScreenshot.php` registered on ParserFirstCallInit, main-template `#tag:eqlcharacterscreenshot`, Character CSS; native owned File rendering or upload placeholder, no renderer content writes. `CharacterScreenshotOwnership` separately guards File mutations and invalidates bounded same-owner pages after upload. |
 | Spell sections | `checkbox-lists.js` currently performs Category:Spells lazy loading; `spell-lazy-loader.js` stabilizes item hovers |
 | Game-page layouts | `mobpage.css`, `factionpage.css`, `spellpage.css`, `magelo.css`, item/spell/table styles |
-| Icon List | `icon-list.js/css`, database Icon List container, lightweight generated catalog |
+| Icon List | `icon-list.js/css` adds the Icon Finder button above the article and browses the lightweight catalog in the database page's catalog container. Opening the button loads `MediaWiki:IconFinder.js`. |
 | Waypoint copying | `copy-waypoints.js/css`, inline coordinate buttons in rendered articles; copies `/way` commands and refreshes with `wikipage.content` |
 | Upload workflow | `upload-purge.js`, `upload-converter.js`: browser-readable local images convert to PNG/JPEG/WebP/GIF at the current destination name; PNG repair and native upload return/purge tracking retain guarded account-bound storage. Matching JPEG/WebP/GIF bytes remain unchanged. GIF output lazily loads the bundled gifenc package. No preset name keeps native autofill. |
 | Smaller controls | Announcements, Spellblade indicators, missing-image prompts, diagnostics and contribution links |

@@ -601,9 +601,10 @@ fresh private full-page backup plus revision guards for explicit publication.
 It leaves the City and all other blueprints unchanged. The live BlueprintLoader
 needs no script change because it already extracts the section's first pre block.
 
-The active finder is database `MediaWiki:IconFinder.js`, lazy-loaded by
-BlueprintLoader. It does not request/download the icon catalog until an image is
-pasted. Current behavior is algorithm 6, a 64-bit dHash plus 16×16 RGB grid,
+BlueprintLoader in the source editor and the Icon Finder button at the top of
+Icon List both load database `MediaWiki:IconFinder.js` when opened. The finder
+loads its matching index when a reader pastes or drops an image.
+Current behavior is algorithm 6, a 64-bit dHash plus 16×16 RGB grid,
 100 ranked candidates, 12 rendered per batch, 80px source/result images,
 image-click ID copying, and a corner disclosure for other copy formats.
 It never edits the article. Clipboard API failures fall back to a copy prompt.
