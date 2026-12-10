@@ -2,9 +2,52 @@
 ( function () {
 	'use strict';
 	var PAGE_SIZE = 100;
+	function addFinder( article ) {
+		var host = document.createElement( 'div' );
+		host.id = 'eql-icon-list-finder';
+		host.hidden = true;
+		var button = document.createElement( 'button' );
+		button.type = 'button';
+		button.className = 'eql-icon-list-finder-toggle';
+		button.textContent = 'Icon Finder';
+		button.setAttribute( 'aria-controls', host.id );
+		button.setAttribute( 'aria-expanded', 'false' );
+		article.prepend( button, host );
+
+		button.addEventListener( 'click', async function () {
+			if ( !host.hidden ) {
+				host.hidden = true;
+				button.setAttribute( 'aria-expanded', 'false' );
+				button.textContent = 'Icon Finder';
+				return;
+			}
+			button.disabled = true;
+			button.textContent = 'Loading Icon Finder…';
+			try {
+				if ( !window.EQLIconFinder ) {
+					await mw.loader.getScript( mw.util.getUrl( 'MediaWiki:IconFinder.js', {
+						action: 'raw', ctype: 'text/javascript'
+					} ) );
+				}
+				host.hidden = false;
+				await window.EQLIconFinder.init( host );
+				button.setAttribute( 'aria-expanded', 'true' );
+				button.textContent = 'Close Icon Finder';
+			} catch ( error ) {
+				host.hidden = true;
+				button.textContent = 'Retry Icon Finder';
+			} finally {
+				button.disabled = false;
+			}
+		} );
+	}
 	function init( root ) {
 		if ( root.dataset.initialized ) { return; }
 		root.dataset.initialized = '1';
+		var article = root.closest( '.mw-parser-output' );
+		if ( article && mw.config.get( 'wgPageName' ) === 'Icon_List' && mw.config.get( 'wgAction' ) === 'view' ) {
+			addFinder( article );
+		}
 		var icons = [], page = 0, filtered = [];
 		function element( tag, text ) {
 			var node = document.createElement( tag );
