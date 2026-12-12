@@ -171,12 +171,14 @@ namespace {
 	$cache = new WANObjectCache();
 	$oldKey = $cache->makeKey( 'eqldrops', 'summary2-details1', DropDatabaseRepository::WINDOW_LIMIT );
 	$cache->values[$oldKey] = [ 'available' => true, 'snapshot' => str_repeat( 'b', 64 ), 'windowed' => false, 'rows' => [], 'members' => [] ];
+	$splitKey = $cache->makeKey( 'eqldrops', 'summary2-details1', DropDatabaseRepository::WINDOW_LIMIT, 1 );
+	$cache->values[$splitKey] = $cache->values[$oldKey];
 	$repository = new DropDatabaseRepository( new DropFixtureProvider( $db ), $cache );
 	$result = $repository->getSummary( [ 'limit' => 1 ] );
 	check( $result['available'] && !$result['windowed'] && $result['totalRows'] === 3 && $result['hasMore'] && count( $result['rows'] ) === 1,
 		'Filter and paginate the public projection.' );
-	check( $db->reads === 1 && isset( $cache->values[$cache->makeKey( 'eqldrops', 'summary2-details1', DropDatabaseRepository::WINDOW_LIMIT, 1 )] ),
-		'Admission-aware cache keys bypass an existing five-minute minimum-two projection immediately.' );
+	check( $db->reads === 1 && count( $cache->values ) === 3,
+		'The recent cache bypasses both the old minimum-two projection and the one that split item ranks.' );
 	check( $result['rows'][0]['totalReports'] === 7, 'Filtering and paging cannot renormalize the denominator.' );
 	$next = $repository->getSummary( [ 'q' => 'FIXTURE BLADE', 'offset' => 1, 'limit' => 1 ] );
 	check( count( $next['rows'] ) === 1 && $next['totalRows'] === 2 && $db->reads === 1, 'Literal search is case insensitive and all filters share the cached projection.' );
@@ -310,5 +312,50 @@ namespace {
 	$searchApi->params = [ 'item' => 'flask' ];$searchApi->execute();
 	check( $searchApiMain->data['eqldrops']['rows'] === [] && !isset( $searchApi->getAllowedParams()['itemContains'] ), 'HTTP API still routes exact filters and exposes no browser-internal contains parameter.' );
 	$searchApi->params = [ 'itemContains' => 'flask' ];invalid( static fn () => $searchApi->execute() );
+
+	// The recent window must derive one identity from either the raw name or a supplied title.
+	$rankRecords = [
+		record( 400, [ 'item' => 'Fixture blade +1', 'itemTitle' => null, 'quantity' => 2 ] ),
+		record( 401, [ 'item' => 'Blade alias', 'itemTitle' => 'fixture_blade+02', 'quantity' => 3 ], 70002 ),
+		record( 402, [ 'item' => 'Fixture blade +10 (Exaltation)', 'itemTitle' => null, 'quantity' => 4 ], 70002 ),
+		record( 403, [ 'item' => 'Fixture blade +4', 'tier' => 4 ] ),
+		record( 404, [ 'itemTitle' => null, 'quantity' => 5 ] ),
+		record( 405, [ 'item' => 'Fixture charm +4', 'itemTitle' => null ] ),
+		record( 406, [ 'item' => '+1', 'itemTitle' => null ] ),
+		record( 407, [ 'item' => 'Fixture blade +0', 'itemTitle' => null ] ),
+		record( 408, [ 'item' => 'Fixture blade +4 token', 'itemTitle' => null ] ),
+		record( 409, [ 'item' => 'Fixture blade+3', 'itemTitle' => null, 'instance' => 'raid', 'quantity' => 6 ] )
+	];
+	$rankRecords[] = $rankRecords[0];
+	$rankRepo = new DropDatabaseRepository( new DropFixtureProvider( new DropFixtureDB( $rankRecords ) ), new WANObjectCache() );
+	$rankScope = [ 'instance' => 'normal' ];
+	$rankSummary = $rankRepo->getSummary( $rankScope );
+	check( array_column( $rankSummary['rows'], 'item' ) ===
+		[ '+1', 'Fixture blade', 'Fixture blade +4 token', 'Fixture charm' ],
+		'Only terminal numeric ranks with nonempty bases collapse, including +0 and a rank-only item.' );
+	$rankRow = $rankSummary['rows'][1];
+	check( $rankRow['itemTitle'] === 'Fixture blade' && $rankRow['reports'] === 6 && $rankRow['quantity'] === 16 &&
+		$rankRow['contributors'] === 2 && $rankRow['totalReports'] === 9 && abs( $rankRow['reportShare'] - 600 / 9 ) < 0.00001,
+		'Recent counts merge tiers and preserve distinct contributors, quantities and all eligible reports once.' );
+	foreach ( [ 'Fixture blade', 'Fixture blade +0', 'Fixture blade +4', 'Fixture blade+02', 'Fixture blade +10 (Exaltation)' ] as $query ) {
+		check( $rankRepo->getSummary( [ 'item' => $query ] + $rankScope )['rows'] === [ $rankRow ],
+			'The exact API returns the complete base group for ' . $query );
+	}
+	$rankSearch = $rankRepo->searchSummary( [ 'item' => 'TuRe bL', 'limit' => 1 ] + $rankScope );
+	check( $rankSearch['rows'] === [ $rankRow ] && $rankSearch['totalRows'] === 2 && $rankSearch['hasMore'],
+		'Browser contains search pages over the merged rows without changing the source total.' );
+	check( array_column( $rankRepo->getSummary( [ 'q' => '+1' ] + $rankScope )['rows'], 'item' ) === [ '+1' ],
+		'General search matches a literal name without selecting only the +1 or +10 component of a combined group.' );
+	$rankDetail = $rankRepo->getDetail( $rankRow['entryId'], $rankSummary['snapshot'], 1, 3 );
+	check( $rankDetail['totalRows'] === 6 && $rankDetail['hasMore'] && array_column( $rankDetail['rows'], 'quantity' ) === [ 3, 4, 1 ],
+		'Recent history admits the original ranked submissions in their original order.' );
+	$rankApi = new ApiDrops( $main, 'eqldrops', $rankRepo, $lootSets );
+	$rankApi->params = [ 'pool' => 'npc', 'npc' => 'A fixture guardian', 'offset' => 1, 'limit' => 1 ];
+	$rankApi->execute();
+	$rankPool = $main->data['eqldrops'];
+	$rankBlade = $rankPool['rows'][0];
+	check( $rankPool['totalRows'] === 4 && $rankBlade['lootSet'] === 'Fixture Weapons' && $rankBlade['item'] === 'Fixture blade' &&
+		$rankBlade['reports'] === 7 && $rankBlade['quantity'] === 22 && $rankBlade['totalReports'] === 10 && $rankBlade['reportShare'] === 70.0,
+		'NPC pooling merges all ranks across instances before pagination and set lookup.' );
 	echo "Drop database: $checks synthetic checks passed.\n";
 }

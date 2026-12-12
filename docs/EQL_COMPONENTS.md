@@ -334,7 +334,10 @@ character attribution). Start with `extension.json`, `includes/Hooks.php`,
   count and the share uses all eligible reports for that NPC. Authored rate
   annotations always take precedence. The scoped report browser and its
   submission history use the original report provenance.
-  The browser combines server/tier and expands individual submissions with UTC
+  Both readers fold numeric rank suffixes into the base item before paging.
+  They combine quantities and reports, count distinct contributors across ranks
+  and include ranked submissions in the base item's history. The browser combines
+  servers and expands individual submissions with UTC
   observed/received times, quantity and an optional explicitly consented character
   name; private actor/account/event identifiers are never public. Invalid area-rule
   sentences are filtered as zone claims without changing stored data.

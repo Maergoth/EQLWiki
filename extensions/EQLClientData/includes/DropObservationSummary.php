@@ -7,6 +7,25 @@ namespace EQLClientData;
 /** Public counts of explicit corpse reports. Reports are not distinct kills or drop chances. */
 final class DropObservationSummary {
 	public const MIN_REPORTS = 1;
+	// Shared with the cumulative SQL reader. Only a terminal item rank is a tier.
+	public const RANK_SUFFIX = ' *[+][0-9]+( *[(]Exaltation[)])?$';
+
+	public static function baseItem( string $item ): string {
+		$base = preg_replace( '/' . self::RANK_SUFFIX . '/iD', '', $item );
+		return $base !== '' ? $base : $item;
+	}
+
+	/** Group the public view without changing historical storage keys or ingestion hashes. */
+	private static function publicEvent( array $record ): ?array {
+		$event = self::eligibleEvent( $record );
+		if ( $event === null ) { return null; }
+		foreach ( [ 'item', 'itemTitle' ] as $field ) {
+			if ( $event[$field] !== null ) {
+				$event[$field] = self::baseItem( self::titleClaim( $event[$field] ) );
+			}
+		}
+		return $event;
+	}
 
 	/**
 	 * @param iterable $records Private accepted rows with eoo_actor and eoo_payload.
@@ -21,7 +40,7 @@ final class DropObservationSummary {
 		$event = self::eligibleEvent( $record );
 		if ( $event === null ) { return null; }
 		$id = self::entryId( $event );
-		$detail = self::detail( $record, $id );
+		$detail = self::detailFields( $record, $event );
 		if ( $detail === null ) { throw new \RuntimeException( 'Invalid accepted observation receive time.' ); }
 		$zone = self::subject( $event, 'zone' );$npc = self::subject( $event, 'npc' );$item = self::subject( $event, 'item' );
 		return [ 'id' => substr( $id, 5 ),
@@ -39,7 +58,7 @@ final class DropObservationSummary {
 		$members = [];
 		foreach ( $records as $record ) {
 			$record = (array)$record;
-			$event = self::eligibleEvent( $record );
+			$event = self::publicEvent( $record );
 			if ( $event === null ) { continue; }
 			$actor = (int)$record['eoo_actor'];
 			$zone = self::subject( $event, 'zone' );
@@ -91,8 +110,12 @@ final class DropObservationSummary {
 
 	/** Public detail allowlist for a row already admitted through a published group. */
 	public static function detail( array $record, string $entryId ): ?array {
-		$event = self::eligibleEvent( $record );
+		$event = self::publicEvent( $record );
 		if ( $event === null || !hash_equals( self::entryId( $event ), $entryId ) ) { return null; }
+		return self::detailFields( $record, $event );
+	}
+
+	private static function detailFields( array $record, array $event ): ?array {
 		$received = $record['eoo_received'] ?? '';
 		if ( !is_string( $received ) || !preg_match( '/^[0-9]{14}$/D', $received ) ) { return null; }
 		$time = \DateTimeImmutable::createFromFormat( '!YmdHis', $received, new \DateTimeZone( 'UTC' ) );
@@ -126,8 +149,12 @@ final class DropObservationSummary {
 	}
 
 	private static function entryId( array $event ): string {
-		return 'drop_' . hash( 'sha256', json_encode( [ self::subject( $event, 'zone' ), self::subject( $event, 'npc' ),
-			self::subject( $event, 'item' ), $event['instance'] ], JSON_THROW_ON_ERROR ) );
+		return self::itemEntryId( self::subject( $event, 'zone' ), self::subject( $event, 'npc' ),
+			self::subject( $event, 'item' ), $event['instance'] );
+	}
+
+	public static function itemEntryId( string $zone, string $npc, string $item, string $instance ): string {
+		return 'drop_' . hash( 'sha256', json_encode( [ $zone, $npc, $item, $instance ], JSON_THROW_ON_ERROR ) );
 	}
 
 	private static function subject( array $event, string $field ): string {

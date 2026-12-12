@@ -49,13 +49,16 @@ exists.
 
 ## Observed loot display
 
-On NPC loot cards, `ext.eqlDropDatabase` hides whole entries for Motes, items
-with the word `Potential` (including Fragments and Void-Touched Potential) and
-positive rank suffixes such as `+1`, `+4` and `+10 (Exaltation)`. This includes
-recognizable single-item manual and reciprocal rows. A ranked observation alone
-does not create a base drop or raise the base item's report count. Mixed
-editorial lines, the Constructed Potential NPC and the Potential of the Void
-quest are left intact. Filtering changes neither article source nor observations.
+NPC loot cards count every rank toward its base item. For example, seven
+reports of a ring and three of its +4 version qualify the ring for an automatic
+percentage. An item seen only at +4 also appears under its base name.
+The database combines these counts before paging and looking up set membership.
+The overlay also handles older cached responses that still split ranks.
+
+The overlay hides separate ranked manual and reciprocal rows, Motes and items
+with the word `Potential` (including Fragments and Void-Touched Potential).
+It preserves mixed editorial lines, the Constructed Potential NPC and the
+Potential of the Void quest. Article source and saved observations stay intact.
 
 For `action=eqldrops&pool=npc`, [NpcLootSets](../extensions/EQLClientData/includes/NpcLootSets.php)
 checks the reported item titles against [Armor Sets](https://eqlwiki.com/Category:Armor_Sets)
