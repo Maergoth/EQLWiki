@@ -45,9 +45,39 @@ matched into an item identity. Plain names remain readable without JavaScript.
 This is display enrichment, not a new source extractor: an ordinary wikilink
 still establishes the native reciprocal relationship described above, while a
 plain name alone does not. Linking a plain name does not claim that its page
-exists. The overlay also filters generated `Mote of …` rows; explicitly authored
-Motes remain. No stored event, authored source, API/database entry or percentage
-denominator is deleted or changed by this display filter.
+exists.
+
+## Observed loot display
+
+On NPC loot cards, `ext.eqlDropDatabase` hides whole entries for Motes, items
+with the word `Potential` (including Fragments and Void-Touched Potential) and
+positive rank suffixes such as `+1`, `+4` and `+10 (Exaltation)`. This includes
+recognizable single-item manual and reciprocal rows. A ranked observation alone
+does not create a base drop or raise the base item's report count. Mixed
+editorial lines, the Constructed Potential NPC and the Potential of the Void
+quest are left intact. Filtering changes neither article source nor observations.
+
+For `action=eqldrops&pool=npc`, [NpcLootSets](../extensions/EQLClientData/includes/NpcLootSets.php)
+checks the reported item titles against [Armor Sets](https://eqlwiki.com/Category:Armor_Sets)
+(which also contains weapon sets) and the Classic
+[Mid-Tier](https://eqlwiki.com/Classic_Mid-Tier_Treasures),
+[High Tier](https://eqlwiki.com/Classic_High_Tier_Treasures) and
+[Raid Tier](https://eqlwiki.com/Classic_Raid_Tier_Treasures) treasure lists.
+The link and transclusion indexes narrow each API page to at most 32 candidate
+articles of up to 64 KiB each. Only matching, current, anonymously readable
+wikitext revisions supply membership. `EqlNpcLootWikitext::displaySetItems`
+reads explicit Gear Set members, the treasure lists and reviewed legacy lists
+and tables. This includes Splinted Bronze Cloak in Bronze Armor Set and
+keeps Bronze Weapons separate. A new legacy layout needs a parser fixture.
+Missing or unsupported data leaves items ungrouped. These display hints
+cannot establish reciprocal drops or expand an NPC's source list.
+
+After paging, two or more distinct base items with the same `lootSet` produce
+one ordinary article link in place of generated entries. Singletons retain
+their item link or label and usual percentage rules. Set links have no item
+hover or synthetic percentage. The overlay keeps individual editorial entries
+and reuses existing set links, including redirects resolved in one bounded
+title query. Filtering and grouping leave all eligible reports in the denominator.
 
 An explicit authored loot rate always wins: its text stays as written and the
 overlay adds no percentage for that item, even below ten observed reports. This
@@ -56,9 +86,9 @@ applies to ordinary text and rate annotations in any CSS class, including
 whole; the display never guesses which number means drop chance. Native hover
 data stays available while inline item stat cards remain hidden.
 
-Observed items appear from their first eligible report. Where no authored rate
-exists, only the automatic NPC percentage waits for ten reports of that item in
-the same zone/NPC/instance. Below that floor, the item name and authored rarity
+Visible items appear from their first eligible report. Where no authored rate
+exists, only the automatic NPC percentage waits for ten reports of that item
+across the NPC's pooled zones and instances. Below that floor, the item name and authored rarity
 remain visible without an observed percentage. Every eligible item report still
 contributes to the denominator. The database and API keep their percentages for
 all public entries. This is a display floor, not a confidence interval or
