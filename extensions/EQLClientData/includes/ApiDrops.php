@@ -14,7 +14,11 @@ use Wikimedia\ParamValidator\TypeDef\StringDef;
 
 /** Public aggregate claims only. No endpoint returns private observation records. */
 final class ApiDrops extends ApiBase {
-	public function __construct( ApiMain $main, string $action, private readonly DropDatabaseRepository $repository ) {
+	public function __construct(
+		ApiMain $main, string $action,
+		private readonly DropDatabaseRepository $repository,
+		private readonly NpcLootSets $lootSets
+	) {
 		parent::__construct( $main, $action );
 	}
 
@@ -32,6 +36,7 @@ final class ApiDrops extends ApiBase {
 				if ( ( $filters['pool'] ?? null ) === 'npc' ) {
 					unset( $filters['pool'] );
 					$result = $this->repository->getNpcPool( $filters );
+					$result['rows'] = $this->lootSets->annotate( $result['rows'] );
 				} else {
 					$result = $this->repository->getSummary( $filters );
 				}

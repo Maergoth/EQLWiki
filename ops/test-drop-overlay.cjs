@@ -130,6 +130,98 @@ function fixture( get, options = {} ) {
     assert.equal( syncFailure.root.querySelectorAll( '.eql-drop-generated' ).length, 0 );syncFailure.close();
 
     const card = content => '<div class="eql-mobpage"><div class="eql-mobpage-loot"><h2>Known Loot</h2>' + content + '</div></div>';
+    const piece = ( item, lootSet, data ) => row( { item, itemTitle: item, lootSet, ...data } );
+    const armor = 'Bronze Armor Set', weapons = 'Fine Steel Weapons', treasure = 'Classic Mid-Tier Treasures';
+    const drops = [
+        piece( 'Test Blade +1', null, { itemTitle: 'Test Blade' } ),
+        piece( 'Test Blade', null, { reports: 10 } ),
+        piece( 'Bronze Boots', armor ), piece( 'Splinted Bronze Cloak', armor, { reports: 1 } ),
+        piece( 'Fine Steel Dagger', weapons ), piece( 'Fine Steel Rapier', weapons ),
+        piece( 'Amber', treasure ), piece( 'Pearl', treasure, { itemTitle: null } ),
+        piece( 'Black Pearl', 'Classic High Tier Treasures' ), piece( 'Diamond', 'Classic Raid Tier Treasures' ),
+        piece( 'Other item+2', null ), piece( 'Unknown +4', null, { itemTitle: null } ),
+        piece( 'Alias', null, { itemTitle: 'Other_item_+10' } ), piece( 'Relic +3 (Exaltation)', null ),
+        piece( 'Blade +2 of Frost', null ), piece( 'Bronze Lookalike', null ),
+        piece( 'Fragment of Superior Potential', null, { itemTitle: null } ),
+        piece( 'A curious fragment', null, { itemTitle: 'Fragment_of_Potential' } ),
+        piece( 'Void-Touched potential', null, { itemTitle: 'Raid reward' } )
+    ];
+    const groups = fixture( null, { html: card( '<ul><li>Test Blade (Rare)</li></ul>' ) } );
+    await turn();await turn();
+    const generated = f => [ ...f.root.querySelectorAll( '.eql-drop-observed-item' ) ].map( li => li.textContent );
+    const original = JSON.stringify( drops );
+    groups.render( drops );groups.render( drops );
+    assert.equal( groups.root.querySelector( 'li' ).textContent, 'Test Blade (5%) (Rare)', 'Ranked aliases do not consume the base row or increase its share.' );
+    assert.deepEqual( generated( groups ), [ armor, weapons, treasure, 'Black Pearl (20%)', 'Diamond (20%)',
+        'Blade +2 of Frost (20%)', 'Bronze Lookalike (20%)' ], 'Only distinct members in the same set collapse. Rank suffixes and Potential drops disappear entirely.' );
+    assert.deepEqual( [ ...groups.root.querySelectorAll( 'li > a.eql-drop-set' ) ].map( a => a.pathname ),
+        [ '/wiki/Bronze_Armor_Set', '/wiki/Fine_Steel_Weapons', '/wiki/Classic_Mid-Tier_Treasures' ],
+        'Set titles link to their wiki articles without item hover wrappers or invented percentages.' );
+    assert.equal( JSON.stringify( drops ), original );
+    const one = piece( 'Bronze Boots', armor );
+    groups.render( [ one, one, piece( 'Boots alias', armor, { itemTitle: 'Bronze_Boots' } ),
+        piece( 'Bronze Helm +1', armor ), piece( 'Bronze Gloves', armor, { npcTitle: 'Other' } ),
+        piece( 'Invalid', armor, { reports: 0 } ) ] );
+    assert.deepEqual( generated( groups ), [ 'Bronze Boots (20%)' ], 'Duplicates, other mobs, invalid reports and upgrades cannot turn a singleton into a set.' );
+    assert.equal( groups.root.querySelector( '.ih a' ).textContent, 'Bronze Boots' );
+    groups.render( [ piece( 'Only Upgrade +4' ) ] );
+    assert.equal( groups.root.querySelector( '.eql-drop-generated' ), null, 'A ranked observation alone never invents a base drop.' );
+    groups.close();
+
+    const existing = fixture( null, { html: card( '<ul><li><a href="/wiki/Bronze_Armor_Set">Armor pieces</a> (Common)</li>' +
+        '<li class="eql-recorded-loot-item"><a href="/wiki/Bronze_Boots">Boots</a></li>' +
+        '<li class="eql-recorded-loot-item"><a href="/wiki/Boots_%2B4">Boots +4</a></li>' +
+        '<li><a href="/wiki/Splinted_Bronze_Cloak">My cloak</a> (12%)</li></ul>' ) } );
+    await turn();await turn();
+    existing.render( drops.slice( 2, 4 ) );
+    assert.deepEqual( generated( existing ), [], 'An authored set link is never repeated.' );
+    assert.deepEqual( [ ...existing.root.querySelectorAll( 'li:not(.eql-drop-suppressed-item)' ) ].map( li => li.textContent ),
+        [ 'Armor pieces (Common)', 'My cloak (12%)' ], 'Preserve manual notes and rates, suppress matching generated members and upgraded reciprocal rows.' );
+    existing.render( [] );
+    assert.equal( existing.root.querySelectorAll( '.eql-drop-suppressed-item' ).length, 1, 'Refreshing without evidence restores the reciprocal base row.' );
+    existing.close();
+
+    const proseSet = fixture( null, { html: card( '<ul><li>Always drops two pieces of <a href="/wiki/Bronze_Armor_Set">this armor</a>.</li>' +
+        '<li class="eql-recorded-loot-item"><a href="/wiki/Fragment_of_Potential">Upgrade</a></li>' +
+        '<li>Fragment of Superior Potential (Rare)</li></ul>' ) } );
+    await turn();await turn();
+    proseSet.render( [ ...drops.slice( 2, 4 ), piece( 'Fragment of Superior Potential', null ) ] );
+    assert.deepEqual( generated( proseSet ), [], 'The destination of a set link after quantity prose still prevents a duplicate.' );
+    assert.equal( proseSet.root.querySelector( '.eql-drop-suppressed-item' ).textContent, 'Upgrade' );
+    assert.equal( proseSet.root.querySelector( 'li:last-child' ).textContent, 'Fragment of Superior Potential (Rare)' );
+    assert.equal( proseSet.root.querySelectorAll( '.eql-drop-suppressed-item' ).length, 2, 'Hide both authored and reciprocal upgrades without rewriting the text.' );
+    proseSet.close();
+
+    const redirects = fixture( params => Promise.resolve( params.action === 'eqldrops' ?
+        { eqldrops: { pool: 'npc', rows: drops.slice( 2, 4 ) } } :
+        { query: { redirects: [ { from: 'Bronze Armor', to: armor } ] } } ),
+    { html: card( '<ul><li><a class="mw-redirect" href="/wiki/Bronze_Armor">Armor</a> (Rare)</li></ul>' ) } );
+    await turn();await turn();
+    assert.equal( redirects.calls[ 1 ].params.titles, 'Bronze Armor' );
+    assert.deepEqual( generated( redirects ), [], 'An existing redirected set link also covers the observed pieces.' );
+    redirects.close();
+
+    const mixed = fixture( null, { html: card( '<ul><li><a href="/wiki/Mote_of_Potential">Mote</a> and <a href="/wiki/Other">Other</a></li>' +
+        '<li><a href="/wiki/Potential_of_the_Void">Quest</a></li><li><a href="/wiki/Constructed_Potential">NPC</a></li>' +
+        '<li><a href="/wiki/Void-Touched_Potential">An upgrade</a> (Rare)</li><li>Blade +2</li></ul>' ) } );
+    await turn();await turn();
+    assert.deepEqual( [ ...mixed.root.querySelectorAll( 'li:not(.eql-drop-suppressed-item)' ) ].map( li => li.textContent ),
+        [ 'Mote and Other', 'Quest', 'NPC' ], 'Never hide unrelated loot in a mixed line, NPC references or quest links.' );
+    mixed.close();
+
+    const pages = [ [ drops[ 0 ] ], [ drops[ 1 ], drops[ 2 ] ], [ drops[ 3 ] ] ];
+    const acrossPages = fixture( ( { offset } ) => Promise.resolve( { eqldrops: {
+        pool: 'npc', offset, totalRows: 4, rows: pages[ offset === 3 ? 2 : offset ]
+    } } ), { html: card( '' ) } );
+    await turn();await turn();
+    assert.deepEqual( acrossPages.calls.map( call => call.params.offset ), [ 0, 1, 3 ] );
+    assert.deepEqual( generated( acrossPages ), [ 'Test Blade (5%)', armor ], 'Group after paging, even with a first page of ranks sharing a later base title.' );
+    acrossPages.close();
+    const unsafeSet = fixture( null, { html: card( '' ), getUrl: title => title === armor ? 'https://unsafe.example/armor' : '/wiki/' + title } );
+    await turn();await turn();
+    unsafeSet.render( drops.slice( 2, 4 ) );
+    assert.deepEqual( generated( unsafeSet ), [ 'Bronze Boots (20%)', 'Splinted Bronze Cloak' ], 'If a set cannot be linked safely, keep the individual loot.' );
+    unsafeSet.close();
     for ( const annotation of [
         '<span class="dcommon">(72.3%)</span>', '(70%)', '<span class="drare">(~0–1.5%)</span>',
         '<span>Approximately <span>72</span><span>.3%</span> in this zone</span>',
@@ -235,7 +327,7 @@ function fixture( get, options = {} ) {
     assert.equal( authored.root.querySelector( '#reciprocal-duplicate .hb' ).textContent, 'Native hover data', 'Suppression retains reciprocal source/hover nodes.' );
     assert.equal( authored.window.getComputedStyle( authored.root.querySelector( '#reciprocal-mote' ) ).display, 'none', 'A generated Mote is filtered by link destination, independently of its displayed alias.' );
     assert.equal( authored.window.getComputedStyle( authored.root.querySelector( '#reciprocal-manual-mote' ) ).display, 'none' );
-    assert.notEqual( authored.window.getComputedStyle( authored.root.querySelector( '#manual-mote' ) ).display, 'none', 'An explicitly authored Mote remains authoritative.' );
+    assert.equal( authored.window.getComputedStyle( authored.root.querySelector( '#manual-mote' ) ).display, 'none', 'An explicitly authored Mote is hidden even offline.' );
     assert.notEqual( authored.window.getComputedStyle( authored.root.querySelector( '#reciprocal-only' ) ).display, 'none' );
     assert.equal( authored.root.querySelector( '#qualified a' ), null, 'Arbitrary parenthetical qualifiers do not become a partial plain-name match.' );
     assert.equal( authored.root.querySelector( '#url-name a' ), null, 'A URL is never treated as a plain item name.' );
@@ -249,7 +341,7 @@ function fixture( get, options = {} ) {
     const beforeRows = JSON.stringify( evidence );authored.render( evidence );
     assert.equal( plain.querySelector( '.eql-drop-observed' ).textContent, ' (20%)', 'Hiding Motes never renormalizes a non-Mote report percentage.' );
     assert.match( plain.querySelector( '.eql-drop-observed' ).title, /out of 200 recorded loot events/ );
-    assert.equal( authored.root.querySelector( '#manual-mote .eql-drop-observed' ).textContent, ' (10%)', 'An explicitly authored Mote can retain its observed annotation.' );
+    assert.equal( authored.root.querySelector( '#manual-mote .eql-drop-observed' ), null, 'Hidden Motes never receive a percentage.' );
     assert.equal( authored.root.querySelector( '#alias a' ).textContent, 'My chosen alias' );
     assert.equal( authored.root.querySelector( '#alias' ).textContent, 'My chosen alias (5%) (Unique)', 'Ordinary wiki-link destinations take precedence over their labels and preserve rarity notes.' );
     assert.equal( authored.root.querySelector( '#qualified .eql-drop-observed' ), null );
@@ -349,5 +441,5 @@ function fixture( get, options = {} ) {
     assert.equal( cached.root.querySelector( '#manual a' ).textContent, 'My manual label' );
     assert.equal( cached.root.querySelector( '.eql-drop-observed-item a' ).textContent, 'Old Cached Relic' );
     assert.equal( lowSamplePool.rows[ 0 ].reportShare, 100 );assert.equal( lowSamplePool.rows[ 1 ].reportShare, 100, 'The full database/API percentage remains intact.' );cached.close();
-    console.log( 'Drop overlay passed: one inline NPC pool, first-report names, ten-report percentage floor, authored-rate priority, tooltip/stat isolation, full denominators, authored raid cards, Mote preservation and idempotent safe rendering.' );
+    console.log( 'Drop overlay passed: pooled NPC loot, rank filtering, distinct set members, first-report names, percentage floor, authored rates, tooltip isolation, full denominators, raid cards, Motes and safe rerendering.' );
 } )().catch( error => { console.error( error );process.exitCode = 1; } );

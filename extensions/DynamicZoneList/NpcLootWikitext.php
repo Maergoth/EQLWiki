@@ -746,6 +746,66 @@ final class EqlNpcLootWikitext {
 		return $found ? $items : null;
 	}
 
+	/**
+	 * Group observed items for display only. These lists can include conditional
+	 * drops, so they must never establish a source or expand an NPC's loot.
+	 * The caller supplies public Armor Sets members or the three treasure pages.
+	 */
+	public static function displaySetItems( string $source, string $pageTitle ): array {
+		// These pages collect several independent sets or lists by location.
+		if ( str_starts_with( $pageTitle, 'Cultural Tradeskills:' ) || $pageTitle === 'Dragon Talismans' ) { return []; }
+		$document = self::document( $source );
+		if ( !$document ) { return []; }
+		if ( in_array( 'gear set', array_column( $document['templates'], 'name' ), true ) ) {
+			$items = self::globalGearSetItems( $source, $complete );
+			return $complete && $items !== null ? $items : [];
+		}
+		if ( in_array( $pageTitle, [ 'Classic Mid-Tier Treasures', 'Classic High Tier Treasures', 'Classic Raid Tier Treasures' ], true ) ) {
+			$items = self::finiteCollectionItems( $source, $complete );
+			return $complete ? $items : [];
+		}
+
+		// Only reviewed legacy pages without a Gear Set card. Read literal list
+		// entries or first-column item transclusions, never links in prose or notes.
+		$format = match ( $pageTitle ) {
+			'Fine Steel Weapons', 'Rusty Weapons', 'Tarnished Weapons', 'Shadowed Weapons',
+			'Decayed Armor', 'Blue Bamboo Armor', 'Imbrued Platemail Armor' => 'list',
+			'Bronze Weapons', 'Armor of Distraction', 'Cured Silk Armor Set', 'Crystalline Silk Armor',
+			'Blazing Armor', 'Black Pantherskin Set' => 'wikitable',
+			'Armor of Conjuration', 'Maleficent Armor', "Warlord's Armor" => 'html',
+			default => null,
+		};
+		if ( !$format ) { return []; }
+		$body = $document['outline'];
+		foreach ( $document['templates'] as $template ) {
+			if ( !str_starts_with( $template['name'], ':' ) || $template['parts'] ) { continue; }
+			$length = $template['end'] - $template['start'];
+			$body = substr_replace( $body, substr( $source, $template['start'], $length ), $template['start'], $length );
+		}
+		// All reviewed member lists precede the first heading (e.g. See also).
+		$body = preg_split( '/^[ \t]*=/m', $body, 2 )[0];
+		if ( $format === 'list' ) {
+			$rows = self::lines( $body );
+			$pattern = '/^\*[ \t]*(\[\[[^\r\n]+\]\]|\{\{:[^\r\n]+\}\})$/D';
+		} elseif ( $format === 'wikitable' ) {
+			if ( !preg_match( '/^\{\|[^\r\n]*\R(.*?)^\|\}/ms', $body, $table ) ) { return []; }
+			$rows = preg_split( '/^\|-[^\r\n]*\R/m', $table[1] );
+			$pattern = '/^\|[ \t]*(\{\{:[^{}\r\n]+\}\})[ \t]*(?:\R|$)/';
+		} else {
+			if ( !preg_match( '~<table\b[^>]*>(.*?)</table>~is', $body, $table ) ) { return []; }
+			$rows = preg_split( '~</tr>~i', $table[1] );
+			$pattern = '~^<tr>\s*<td>\s*(\{\{:[^{}\r\n]+\}\})\s*</td>~i';
+		}
+		$items = [];
+		foreach ( $rows as $row ) {
+			if ( !preg_match( $pattern, trim( $row ), $match ) ) { continue; }
+			$item = self::leadingReference( $match[1], true, true );
+			if ( !$item || $item['tail'] !== '' || $item['anchor'] !== '' || count( $items ) >= 100 ) { return []; }
+			self::unique( $items, $item['title'] );
+		}
+		return $items;
+	}
+
 	/** One unconditional legacy item hover, verified from public source by the caller. */
 	public static function globalItemTemplateTarget( string $source ): ?string {
 		$document = self::document( $source );

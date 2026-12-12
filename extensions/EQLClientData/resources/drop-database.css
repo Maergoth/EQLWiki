@@ -5,11 +5,16 @@
 .eql-drop-observed-item a:visited {
     color: #aeb6c1 !important;
 }
+.eql-drop-observed-item a.eql-drop-set {
+    text-decoration: underline;
+    text-underline-offset: 0.16em;
+}
 .eql-drop-observed {
     font-size: 0.88em;
     font-weight: normal;
     cursor: help;
 }
+.eql-drop-observed-item a.eql-drop-set:focus-visible,
 .eql-drop-observed:focus-visible {
     outline: 2px solid #c8ad73;
     outline-offset: 3px;

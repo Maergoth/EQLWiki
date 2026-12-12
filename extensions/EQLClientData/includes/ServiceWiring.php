@@ -4,6 +4,7 @@ declare( strict_types = 1 );
 
 use EQLClientData\ConfigRepository;
 use EQLClientData\DropDatabaseRepository;
+use EQLClientData\NpcLootSets;
 use EQLClientData\ObservationRepository;
 use EQLClientData\PlayerListRepository;
 use MediaWiki\MediaWikiServices;
@@ -11,6 +12,12 @@ use MediaWiki\MediaWikiServices;
 return [
 	'EQLClientData.DropDatabaseRepository' => static function ( MediaWikiServices $services ): DropDatabaseRepository {
 		return new DropDatabaseRepository( $services->getConnectionProvider(), $services->getMainWANObjectCache() );
+	},
+	'EQLClientData.NpcLootSets' => static function ( MediaWikiServices $services ): NpcLootSets {
+		return new NpcLootSets(
+			$services->getConnectionProvider(), $services->getTitleFactory(), $services->getRevisionLookup(),
+			$services->getPermissionManager(), $services->getUserFactory()
+		);
 	},
 	'EQLClientData.PlayerListRepository' => static function ( MediaWikiServices $services ): PlayerListRepository {
 		return new PlayerListRepository(

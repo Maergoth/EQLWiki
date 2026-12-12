@@ -21,7 +21,7 @@
   "APIModules": {
     "eqldrops": {
       "class": "EQLClientData\\ApiDrops",
-      "services": [ "EQLClientData.DropDatabaseRepository" ]
+      "services": [ "EQLClientData.DropDatabaseRepository", "EQLClientData.NpcLootSets" ]
     },
     "eqlcharactereffects": { "class": "EQLClientData\\ApiCharacterEffects" },
     "eqlplayers": {

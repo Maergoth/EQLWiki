@@ -4,6 +4,7 @@
 
     var mounted = new WeakSet(), requests = Object.create( null );
     var ROOTS = '.eql-mobpage';
+    var LOOT_PANELS = '.eql-mobpage-hero-loot, .eql-mobpage-loot, .eql-mobpage-common-loot';
     const POOL_PAGE_SIZE = 500;
     const MIN_NPC_PERCENTAGE_REPORTS = 10;
     var RATE_EXCLUSIONS = '.eql-drop-generated, .eql-recorded-loot-item, .hb, .itemtopbg, .itembg, .itembotbg, .itemdata, .ils-slider-container, .ils-stat';
@@ -95,7 +96,7 @@
         return Boolean( primaryAnchor( li ) || !li.querySelector( 'a' ) && plainMarkup( li ) && plainItem( li.textContent ) );
     }
     function normalizePlainBlocks( root ) {
-        Array.prototype.forEach.call( root.querySelectorAll( '.eql-mobpage-hero-loot, .eql-mobpage-loot, .eql-mobpage-common-loot' ), function ( panel ) {
+        Array.prototype.forEach.call( root.querySelectorAll( LOOT_PANELS ), function ( panel ) {
             Array.prototype.forEach.call( Array.prototype.slice.call( panel.childNodes ), function ( block ) {
                 if ( block.nodeType !== 3 && !( block.nodeType === 1 && block.tagName === 'P' ) ) { return; }
                 var lines = [ [] ], safe = true, nodes = block.nodeType === 3 ? [ block ] : block.childNodes;
@@ -161,8 +162,21 @@
         } );
         return { li: li, anchor: anchor, key: titleKey( title ), recorded: recorded, manualRate: manualRate };
     }
-    function moteName( value ) { return /^mote of(?:\s|$)/i.test( titleKey( value ).replace( /\s+/g, ' ' ) ); }
+    function moteName( value ) {
+        // Potential also covers Fragments and Void-Touched Potential.
+        return /^motes?(?: of\b|$)|\bpotential\b/i.test( titleKey( value ).replace( /\s+/g, ' ' ) );
+    }
     function moteRow( row ) { return moteName( row.itemTitle ) || moteName( row.item ); }
+    function rankedName( value ) { return /\+0*[1-9]\d*(?:\s*\(Exaltation\))?$/i.test( titleKey( value ) ); }
+    function hiddenLootEntry( entry ) {
+        // A quest and an NPC share the word Potential. Leave mixed lists and
+        // references to those pages intact when filtering individual loot rows.
+        if ( entry.key === 'Potential of the Void' || entry.key === 'Constructed Potential' ) { return false; }
+        if ( !moteName( entry.key ) && !rankedName( entry.key ) ) { return false; }
+        return !Array.from( entry.li.querySelectorAll( 'li, a[href]' ) ).some( function ( node ) {
+            return node !== entry.anchor && !node.closest( RATE_EXCLUSIONS );
+        } );
+    }
     function manualItems( root ) {
         normalizePlainBlocks( root );
         var items = Object.create( null ), recorded = [];
@@ -171,12 +185,13 @@
             Array.prototype.forEach.call( list.children, function ( li ) {
                 if ( li.tagName !== 'LI' || li.classList.contains( 'eql-drop-generated' ) ) { return; }
                 var entry = manualEntry( li );if ( !entry ) { return; }
+                if ( li.classList.toggle( 'eql-drop-suppressed-item', hiddenLootEntry( entry ) ) ) { return; }
                 if ( entry.recorded ) { recorded.push( entry );return; }
                 if ( !items[ entry.key ] ) { items[ entry.key ] = []; }items[ entry.key ].push( entry );
             } );
         } );
         recorded.forEach( function ( entry ) {
-            var suppressed = moteName( entry.key ) || Boolean( items[ entry.key ] );
+            var suppressed = Boolean( items[ entry.key ] );
             entry.li.classList.toggle( 'eql-drop-suppressed-item', suppressed );
             if ( !suppressed ) { items[ entry.key ] = [ entry ]; }
         } );
@@ -233,27 +248,64 @@
         // Keep the pooled list in one card, leaving any separate authored raid card alone.
         return cards.find( function ( card ) { return !raidCard( card, article ); } ) || cards[ 0 ] || root;
     }
-    function render( root, rows ) {
+    // A set link can follow quantity prose even when it is not an item-rate target.
+    function lootLinks( root ) {
+        return Array.from( root.querySelectorAll( ':is(' + LOOT_PANELS + ', .eql-drop-manual) a[href]' ) )
+            .filter( function ( anchor ) { return !anchor.closest( RATE_EXCLUSIONS ); } );
+    }
+    async function resolveSetLinks( root, rows ) {
+        if ( !rows.some( function ( row ) { return row.lootSet; } ) ) { return []; }
+        var titles = lootLinks( root ).filter( function ( anchor ) { return anchor.classList.contains( 'mw-redirect' ); } )
+            .map( anchorTitle ).map( titleKey ).filter( Boolean );
+        if ( !titles.length ) { return []; }
+        try {
+            var result = await new mw.Api().get( {
+                action: 'query', titles: Array.from( new Set( titles ) ).slice( 0, 50 ).join( '|' ),
+                redirects: 1, formatversion: 2
+            }, { timeout: 3000 } );
+            return ( result.query.redirects || [] ).map( function ( link ) { return titleKey( link.to ); } );
+        } catch ( error ) { return []; }
+    }
+    // Count distinct base items across the entire pool. A set link has no item hover
+    // or percentage: the reports and their individual shares still belong to the pieces.
+    function lootSets( root, rows, redirects ) {
+        var groups = new Map();
+        rows.forEach( function ( row ) {
+            var title = titleKey( cleanTitle( row.lootSet ) );
+            if ( !title ) { return; }
+            if ( !groups.has( title ) ) {
+                groups.set( title, { members: new Set(), href: wikiUrl( title ), shown: redirects.includes( title ) } );
+            }
+            groups.get( title ).members.add( titleKey( row.itemTitle || row.item ) );
+        } );
+        if ( groups.size ) {
+            lootLinks( root ).forEach( function ( anchor ) {
+                var group = groups.get( titleKey( anchorTitle( anchor ) ) );
+                if ( group ) { group.shown = true; }
+            } );
+        }
+        return groups;
+    }
+    function render( root, rows, redirects = [] ) {
         Array.prototype.forEach.call( root.querySelectorAll( '.eql-drop-generated' ), function ( node ) { node.remove(); } );
         var manual = manualItems( root );
         var npc = npcTitle( root );
         if ( !npc || poolRoot( root, npc ) !== root ) { return; }
         rows = Array.isArray( rows ) ? rows.filter( function ( row ) {
-            return validRow( row ) && titleKey( row.npcTitle || row.npc ) === npc;
+            return validRow( row ) && titleKey( row.npcTitle || row.npc ) === npc &&
+                !rankedName( row.item ) && !rankedName( row.itemTitle );
         } ) : [];
-        var aliases = rawAliases( rows );
         rows = rows.filter( function ( row ) {
             if ( !moteRow( row ) ) { return true; }
-            var authored = manualTarget( row, manual, aliases ).some( function ( entry ) { return !entry.recorded; } );
             [ row.itemTitle, row.item ].forEach( function ( value ) {
                 ( manual[ titleKey( cleanTitle( value ) ) ] || [] ).forEach( function ( entry ) {
                     if ( entry.recorded ) { entry.li.classList.add( 'eql-drop-suppressed-item' ); }
                 } );
             } );
-            return authored;
+            return false;
         } );
         if ( !rows.length ) { return; }
-        var seen = new Set();
+        var aliases = rawAliases( rows ), seen = new Set(), groups = lootSets( root, rows, redirects );
         var panel = root.querySelector( '.eql-mobpage-hero-loot, .eql-mobpage-loot' ) || root;
         var appendList = panel.querySelector( 'ul:not(.eql-drop-generated-list)' );
         rows.forEach( function ( row ) {
@@ -261,7 +313,14 @@
             if ( seen.has( item ) ) { return; }
             seen.add( item );
             var target = manualTarget( row, manual, aliases );
-            if ( target.length ) {
+            var title = titleKey( cleanTitle( row.lootSet ) ), group = groups.get( title );
+            var collapse = group && group.href && group.members.size > 1 &&
+                target.every( function ( entry ) { return entry.recorded; } );
+            if ( collapse ) {
+                target.forEach( function ( entry ) { entry.li.classList.add( 'eql-drop-suppressed-item' ); } );
+                if ( group.shown ) { return; }
+                group.shown = true;
+            } else if ( target.length ) {
                 if ( row.reports < MIN_NPC_PERCENTAGE_REPORTS ) { return; }
                 target.forEach( function ( entry ) {
                     if ( entry.manualRate ) { return; }
@@ -276,8 +335,14 @@
                 appendList = element( 'ul', 'eql-drop-generated eql-drop-generated-list' );panel.appendChild( appendList );
             }
             var itemRow = element( 'li', 'eql-drop-observed-item eql-drop-generated' );
-            itemRow.appendChild( link( row ) );
-            if ( row.reports >= MIN_NPC_PERCENTAGE_REPORTS ) { itemRow.appendChild( badge( row ) ); }
+            if ( collapse ) {
+                var anchor = element( 'a', 'eql-drop-set', title );
+                anchor.href = group.href;
+                itemRow.appendChild( anchor );
+            } else {
+                itemRow.appendChild( link( row ) );
+                if ( row.reports >= MIN_NPC_PERCENTAGE_REPORTS ) { itemRow.appendChild( badge( row ) ); }
+            }
             appendList.appendChild( itemRow );
         } );
     }
@@ -297,7 +362,9 @@
             var previousLength = rows.length;
             page.rows.forEach( function ( row ) {
                 if ( !validRow( row ) || titleKey( row.npcTitle || row.npc ) !== npc ) { return; }
-                var item = titleKey( row.itemTitle || row.item );
+                // A ranked label can carry the base title. Keep it distinct until display
+                // filtering so it cannot consume a later base row or stall pagination.
+                var item = titleKey( rankedName( row.item ) ? row.item : row.itemTitle || row.item );
                 if ( seen.has( item ) ) { return; }
                 seen.add( item );rows.push( row );
             } );
@@ -315,7 +382,11 @@
         if ( !npc || !mw.config.get( 'wgIsArticle' ) || mw.config.get( 'wgAction' ) !== 'view' ||
             poolRoot( root, npc ) !== root ) { return; }
         if ( !requests[ npc ] ) { requests[ npc ] = requestPool( npc ).catch( function () { return []; } ); }
-        requests[ npc ].then( function ( rows ) { if ( root.isConnected ) { render( root, rows ); } } );
+        requests[ npc ].then( async function ( rows ) {
+            if ( !root.isConnected ) { return; }
+            var redirects = await resolveSetLinks( root, rows );
+            if ( root.isConnected ) { render( root, rows, redirects ); }
+        } );
     }
     function mount( content ) {
         var node = content && ( content.nodeType ? content : content[ 0 ] ) || document;

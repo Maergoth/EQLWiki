@@ -3,6 +3,19 @@
 declare( strict_types = 1 );
 
 namespace Wikimedia\Rdbms { interface IConnectionProvider {} }
+namespace EQLClientData {
+	// The actual public membership lookup runs in test-drop-set-lookup.php.
+	class NpcLootSets {
+		public int $calls = 0;
+		public function annotate( array $rows ): array {
+			$this->calls++;
+			foreach ( $rows as $i => $row ) {
+				if ( $row['item'] === 'Fixture blade' ) { $rows[$i]['lootSet'] = 'Fixture Weapons'; }
+			}
+			return $rows;
+		}
+	}
+}
 namespace Wikimedia\ParamValidator { class ParamValidator { public const PARAM_TYPE = 'type'; public const PARAM_DEFAULT = 'default'; } }
 namespace Wikimedia\ParamValidator\TypeDef { class IntegerDef { public const PARAM_MIN = 'min'; public const PARAM_MAX = 'max'; } class StringDef { public const PARAM_MAX_CHARS = 'maxchars'; } }
 namespace MediaWiki\Api {
@@ -214,7 +227,8 @@ namespace {
 
 	$db->available = true;
 	$main = new \MediaWiki\Api\ApiMain();
-	$api = new ApiDrops( $main, 'eqldrops', $repository );
+	$lootSets = new \EQLClientData\NpcLootSets();
+	$api = new ApiDrops( $main, 'eqldrops', $repository, $lootSets );
 	$api->params = [ 'q' => 'blade', 'limit' => 50, 'offset' => 0 ];
 	$api->execute();
 	check( $main->data['eqldrops']['metric'] === 'loot-report-share' && str_contains( $main->data['eqldrops']['coverage'], 'not a drop chance' ),
@@ -229,13 +243,15 @@ namespace {
 		record( 304, [ 'npcTitle' => 'A Fixture guardian' ] )
 	] ) );
 	$poolRepository = new DropDatabaseRepository( new DropFixtureProvider( $poolDb ), new WANObjectCache() );
-	$poolApi = new ApiDrops( $main, 'eqldrops', $poolRepository );
+	$poolApi = new ApiDrops( $main, 'eqldrops', $poolRepository, $lootSets );
 	$poolApi->params = [ 'pool' => 'npc', 'npc' => 'A fixture guardian', 'limit' => 1, 'offset' => 1 ];
 	$poolApi->execute();
 	$pool = $main->data['eqldrops'];
 	check( $pool['pool'] === 'npc' && $pool['historyMode'] === 'recent-window' && $pool['totalRows'] === 3 && $pool['hasMore'] &&
 		str_contains( $pool['denominator'], 'across all zones, instances' ), 'The pooled API advertises an exact-NPC denominator and paginates after grouping.' );
 	$pooledBlade = $pool['rows'][0];
+	check( $lootSets->calls === 1 && $pooledBlade['lootSet'] === 'Fixture Weapons',
+		'Only NPC pools add display hints, including a member on a one-row page.' );
 	check( $pooledBlade['item'] === 'Fixture blade' && $pooledBlade['reports'] === 10 && $pooledBlade['quantity'] === 14 &&
 		$pooledBlade['totalReports'] === 12 && abs( $pooledBlade['reportShare'] - 1000 / 12 ) < 0.00001,
 		'The recent view pools zone spellings, difficulty and instances and includes off-page singleton reports in the denominator.' );
@@ -290,7 +306,7 @@ namespace {
 	check( count( $searchPage['rows'] ) === 2 && $searchPage['totalRows'] === 5 && $searchPage['hasMore'], 'Filtered browser pagination keeps matching totals.' );
 	invalid( static fn () => $searchRepository->searchSummary( [ 'item' => str_repeat( 'é', 257 ) ] ) );
 	invalid( static fn () => $searchRepository->searchSummary( [ 'item' => "\xc3" ] ) );
-	$searchApiMain = new \MediaWiki\Api\ApiMain();$searchApi = new ApiDrops( $searchApiMain, 'eqldrops', $searchRepository );
+	$searchApiMain = new \MediaWiki\Api\ApiMain();$searchApi = new ApiDrops( $searchApiMain, 'eqldrops', $searchRepository, $lootSets );
 	$searchApi->params = [ 'item' => 'flask' ];$searchApi->execute();
 	check( $searchApiMain->data['eqldrops']['rows'] === [] && !isset( $searchApi->getAllowedParams()['itemContains'] ), 'HTTP API still routes exact filters and exposes no browser-internal contains parameter.' );
 	$searchApi->params = [ 'itemContains' => 'flask' ];invalid( static fn () => $searchApi->execute() );
