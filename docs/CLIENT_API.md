@@ -134,7 +134,10 @@ Instance stays exact, and results have 50 aggregate entries per page.
 The read-only GET API `action=eqldrops&format=json` exposes the same projection,
 with optional `zone`, `npc`, `item`, `instance`, `q`, `offset` and
 `limit` (1–500). Source filters use exact reported/canonical title identities.
-These title claims are not an editorial verification of the reports.
+An exact item filter accepts either the base name or its ranked form.
+For example, both `item=Ring` and `item=Ring%20%2B4` return the complete
+Ring group. General search matches the displayed base name. These title
+claims are not an editorial verification of the reports.
 The browser uses the repository's `searchSummary()` path, and scoped HTTP API
 requests use exact `getSummary()` identity filters. These two reads share the
 same full source denominator and snapshot/history rules. Browser search treats
@@ -158,8 +161,12 @@ can describe merchants; recent-kill/target inference and unknown sources are
 excluded. Capability-message pseudo-zones (`a/an area where…`) are excluded
 from both raw zone and zone-title claims without rewriting stored observations
 or guessing the missing zone. A source/item entry appears with its first eligible
-accepted event; an ingestion replay contributes no new event. Server and tier
-are combined before counting; zone, NPC and instance remain separate.
+accepted event. An ingestion replay contributes no new event. Each row groups
+all servers and item tiers within the same zone, NPC and instance. A terminal
+numeric rank such as `+0`, `+2` or `+10 (Exaltation)` is removed from the
+canonical item title or, if absent, its reported name. This includes items
+observed exclusively at higher ranks. Counts and quantities sum across ranks.
+Contributors are counted once across the group. One history spans all ranks.
 Contributor counts do not establish independent encounters.
 No actor, event, batch, source or session identifiers leave the projection.
 
@@ -186,9 +193,9 @@ The browser loads history on expansion with a normal history-page fallback.
 With the separately installed and reconciled cumulative schema, `historyMode`
 is `cumulative`, `cumulativeStatus` is `ready`, `windowed` is false and
 `windowLimit` is null. Persistent aggregate tables include all eligible accepted
-history without a lifetime entry cutoff; raw observations and receipt hashes
-remain unchanged. Public reads use indexed aggregate and `LIMIT`/`OFFSET`
-submission queries, never a full-history payload scan. Offset traversal is linear
+history without a lifetime entry cutoff. Raw observations and receipt hashes
+remain unchanged. Public reads group stored entries before applying the page
+limit. Submission reads use indexed records and bounded pages. Offset traversal is linear
 within the matching index; it is not keyset paging. Page size and native-integer
 offsets remain bounded; out-of-range offsets skip the SQL page query. Normalized
 public filters allow 256 codepoints so first-letter case expansion of a valid
@@ -197,7 +204,8 @@ legacy hashes are unchanged.
 
 Summary `snapshot` and detail requests retain read schema 2. The shared WAN cache
 stores at most 500 displayed entries' count/revision boundaries per snapshot for
-five minutes, with no per-submission member list. It must persist across PHP
+five minutes. Groups spanning physical names also store a scope key and base
+item, with no per-submission member list. It must persist across PHP
 requests. Cache write failure returns `detailsAvailable:false` with usable counts;
 the browser disables history links. An evicted/expired snapshot returns
 `eqldrops-detail-stale`. New accepted rows do not change an open snapshot's history.
@@ -256,8 +264,8 @@ The [NPC loot display](NPC_RECORDED_LOOT.md#observed-loot-display) hides
 positive rank variants, Motes and Potential upgrades. Two distinct observed
 base items from the same armor set, weapon set or Classic treasure tier qualify
 for one link in place of generated rows. The link has no combined percentage.
-Stored events, article source, database listings and report-share denominators
-remain unchanged.
+Set links are specific to NPC cards. Database listings retain individual base
+items. Stored events, article source and report-share denominators stay intact.
 
 Checks: `php ops/test-drop-cumulative.php` exercises more than 100,000 legacy
 records, exact cumulative counters, resumable/late-ID backfill, atomic ingestion,

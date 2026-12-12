@@ -151,21 +151,24 @@ function fixture( get, options = {} ) {
     const generated = f => [ ...f.root.querySelectorAll( '.eql-drop-observed-item' ) ].map( li => li.textContent );
     const original = JSON.stringify( drops );
     groups.render( drops );groups.render( drops );
-    assert.equal( groups.root.querySelector( 'li' ).textContent, 'Test Blade (5%) (Rare)', 'Ranked aliases do not consume the base row or increase its share.' );
+    assert.equal( groups.root.querySelector( 'li' ).textContent, 'Test Blade (25%) (Rare)', 'A cached ranked row and the base contribute 50 of 200 reports.' );
     assert.deepEqual( generated( groups ), [ armor, weapons, treasure, 'Black Pearl (20%)', 'Diamond (20%)',
-        'Blade +2 of Frost (20%)', 'Bronze Lookalike (20%)' ], 'Only distinct members in the same set collapse. Rank suffixes and Potential drops disappear entirely.' );
+        'Other item (40%)', 'Unknown (20%)', 'Relic (20%)', 'Blade +2 of Frost (20%)', 'Bronze Lookalike (20%)' ],
+    'Ranked labels, titles and unknown items contribute to their base rows. Potential drops stay hidden.' );
     assert.deepEqual( [ ...groups.root.querySelectorAll( 'li > a.eql-drop-set' ) ].map( a => a.pathname ),
         [ '/wiki/Bronze_Armor_Set', '/wiki/Fine_Steel_Weapons', '/wiki/Classic_Mid-Tier_Treasures' ],
         'Set titles link to their wiki articles without item hover wrappers or invented percentages.' );
     assert.equal( JSON.stringify( drops ), original );
     const one = piece( 'Bronze Boots', armor );
     groups.render( [ one, one, piece( 'Boots alias', armor, { itemTitle: 'Bronze_Boots' } ),
-        piece( 'Bronze Helm +1', armor ), piece( 'Bronze Gloves', armor, { npcTitle: 'Other' } ),
+        piece( 'Bronze Boots +1', armor ), piece( 'Bronze Gloves', armor, { npcTitle: 'Other' } ),
         piece( 'Invalid', armor, { reports: 0 } ) ] );
-    assert.deepEqual( generated( groups ), [ 'Bronze Boots (20%)' ], 'Duplicates, other mobs, invalid reports and upgrades cannot turn a singleton into a set.' );
+    assert.deepEqual( generated( groups ), [ 'Bronze Boots (40%)' ], 'Only distinct ranks add reports and one base piece remains a singleton.' );
     assert.equal( groups.root.querySelector( '.ih a' ).textContent, 'Bronze Boots' );
     groups.render( [ piece( 'Only Upgrade +4' ) ] );
-    assert.equal( groups.root.querySelector( '.eql-drop-generated' ), null, 'A ranked observation alone never invents a base drop.' );
+    assert.deepEqual( generated( groups ), [ 'Only Upgrade (20%)' ], 'A ranked observation alone establishes its base drop.' );
+    groups.render( [ piece( 'Only Upgrade +4', null, { reports: 7 } ), piece( 'Only Upgrade', null, { reports: 3 } ) ] );
+    assert.deepEqual( generated( groups ), [ 'Only Upgrade (5%)' ], 'The display floor applies to the combined count.' );
     groups.close();
 
     const existing = fixture( null, { html: card( '<ul><li><a href="/wiki/Bronze_Armor_Set">Armor pieces</a> (Common)</li>' +
@@ -215,7 +218,7 @@ function fixture( get, options = {} ) {
     } } ), { html: card( '' ) } );
     await turn();await turn();
     assert.deepEqual( acrossPages.calls.map( call => call.params.offset ), [ 0, 1, 3 ] );
-    assert.deepEqual( generated( acrossPages ), [ 'Test Blade (5%)', armor ], 'Group after paging, even with a first page of ranks sharing a later base title.' );
+    assert.deepEqual( generated( acrossPages ), [ 'Test Blade (25%)', armor ], 'Sum counts after paging, including a rank sharing a later base title.' );
     acrossPages.close();
     const unsafeSet = fixture( null, { html: card( '' ), getUrl: title => title === armor ? 'https://unsafe.example/armor' : '/wiki/' + title } );
     await turn();await turn();

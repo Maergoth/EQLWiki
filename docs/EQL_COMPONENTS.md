@@ -343,7 +343,9 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
   distinct pieces of one armor set, weapon set or Classic treasure tier with
   one link. See [observed loot display](NPC_RECORDED_LOOT.md#observed-loot-display)
   for membership rules.
-  Stored evidence, API entries and report denominators remain unchanged. Normal
+  Both readers fold numeric ranks into the base before paging. Quantities and
+  reports sum across ranks, contributors count once and the history includes
+  each rank. Stored evidence and report denominators stay intact. Normal
   source deployment activates the module, without another setting, schema or
   template publication. See
   [the metric and history contract](CLIENT_API.md#browsing-observed-loot-15-read-schema-2).

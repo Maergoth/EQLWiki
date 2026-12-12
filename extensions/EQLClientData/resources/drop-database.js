@@ -167,7 +167,40 @@
         return /^motes?(?: of\b|$)|\bpotential\b/i.test( titleKey( value ).replace( /\s+/g, ' ' ) );
     }
     function moteRow( row ) { return moteName( row.itemTitle ) || moteName( row.item ); }
-    function rankedName( value ) { return /\+0*[1-9]\d*(?:\s*\(Exaltation\))?$/i.test( titleKey( value ) ); }
+    function baseName( value ) {
+        var name = titleKey( value );
+        return name.replace( / *\+\d+(?: *\(Exaltation\))?$/i, '' ) || name;
+    }
+    function rankedName( value ) { return baseName( value ) !== titleKey( value ); }
+    function observedKey( row ) {
+        return titleKey( rankedName( row.item ) ? row.item : row.itemTitle || row.item );
+    }
+    // Current API pages already contain full base totals. Older cached pages can
+    // still carry distinct ranked rows. Combine their counts once after paging.
+    function poolRanks( rows ) {
+        if ( !rows.some( function ( row ) { return rankedName( row.item ) || rankedName( row.itemTitle ); } ) ) {
+            return rows;
+        }
+        var pooled = new Map(), seen = new Set();
+        rows.forEach( function ( row ) {
+            var key = observedKey( row );
+            if ( seen.has( key ) ) { return; }
+            seen.add( key );
+            var base = baseName( row.itemTitle || row.item ), current = pooled.get( base );
+            if ( !current ) {
+                current = Object.assign( {}, row, {
+                    item: rankedName( row.itemTitle ) ? base : baseName( row.item ) || base,
+                    itemTitle: row.itemTitle ? base : null
+                } );
+                pooled.set( base, current );
+            } else if ( current.totalReports === row.totalReports && current.reports + row.reports <= row.totalReports ) {
+                current.reports += row.reports;
+                current.itemTitle = current.itemTitle || ( row.itemTitle ? base : null );
+                current.lootSet = current.lootSet || row.lootSet;
+            }
+        } );
+        return Array.from( pooled.values() );
+    }
     function hiddenLootEntry( entry ) {
         // A quest and an NPC share the word Potential. Leave mixed lists and
         // references to those pages intact when filtering individual loot rows.
@@ -292,8 +325,7 @@
         var npc = npcTitle( root );
         if ( !npc || poolRoot( root, npc ) !== root ) { return; }
         rows = Array.isArray( rows ) ? rows.filter( function ( row ) {
-            return validRow( row ) && titleKey( row.npcTitle || row.npc ) === npc &&
-                !rankedName( row.item ) && !rankedName( row.itemTitle );
+            return validRow( row ) && titleKey( row.npcTitle || row.npc ) === npc;
         } ) : [];
         rows = rows.filter( function ( row ) {
             if ( !moteRow( row ) ) { return true; }
@@ -305,6 +337,7 @@
             return false;
         } );
         if ( !rows.length ) { return; }
+        rows = poolRanks( rows );
         var aliases = rawAliases( rows ), seen = new Set(), groups = lootSets( root, rows, redirects );
         var panel = root.querySelector( '.eql-mobpage-hero-loot, .eql-mobpage-loot' ) || root;
         var appendList = panel.querySelector( 'ul:not(.eql-drop-generated-list)' );
@@ -362,9 +395,7 @@
             var previousLength = rows.length;
             page.rows.forEach( function ( row ) {
                 if ( !validRow( row ) || titleKey( row.npcTitle || row.npc ) !== npc ) { return; }
-                // A ranked label can carry the base title. Keep it distinct until display
-                // filtering so it cannot consume a later base row or stall pagination.
-                var item = titleKey( rankedName( row.item ) ? row.item : row.itemTitle || row.item );
+                var item = observedKey( row );
                 if ( seen.has( item ) ) { return; }
                 seen.add( item );rows.push( row );
             } );

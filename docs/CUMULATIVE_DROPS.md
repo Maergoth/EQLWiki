@@ -27,6 +27,31 @@ reload, as with any refreshed recent snapshot.
 
 ## Transaction and read contracts
 
+### Base item totals
+
+Public reads combine historical and newly submitted item ranks into one base
+entry per scope. The stored classification, hashes and projection version
+stay unchanged. This read change requires no migration or backfill. The
+recent fallback uses a new cache key and checks history against the base
+identity. Existing cumulative snapshots keep their original boundaries.
+
+The cumulative reader groups the entry table by scope and base name
+before pagination. It sums reports and quantities and retains the existing
+scope denominator. Only merged rows on the requested page need a distinct
+actor count across physical entries. One SQL statement reads the totals
+and contributor counts for that page. The NPC pool groups by base name
+across all scopes for the NPC. The SQL uses the MySQL 8 or MariaDB
+three-argument `REGEXP_REPLACE` function on UTF-8 text, then returns to binary
+comparison to preserve internal case.
+
+For merged groups and rank-only names the history boundary includes the
+scope, base name, total reports and maximum projection sequence. Later
+reports always have a higher sequence, including newly reconciled older
+observations. Ordinary base-only rows and snapshots opened before this
+deployment keep their original single-entry lookup.
+
+### Storage
+
 Five optional InnoDB tables belong to this feature:
 
 | Table | Derived state |
@@ -58,12 +83,12 @@ final database scan's work.
 
 Once ready, public requests query persistent aggregate tables and return at most
 500 entries or 50 submission rows. They never reparse raw history or cache one
-member ID per submission. Paging retains indexed `LIMIT`/`OFFSET` for the current
+member ID per submission. Paging applies `LIMIT`/`OFFSET` to grouped entries for the current
 schema-2 consumers; deep offsets require linear index traversal and are not
 keyset paging. All retained eligible reports contribute to cumulative totals;
 bounded page sizes and native-integer offset limits remain. Out-of-range offsets
 return empty pages before issuing the SQL page query. Each summary
-`snapshot` caches only the displayed entries' report counts and revision
+`snapshot` caches only the displayed entries' lookup keys, report counts and revision
 boundaries for five minutes, so new submissions or a later lower-ID reconciliation
 cannot change an already-open history's membership.
 
