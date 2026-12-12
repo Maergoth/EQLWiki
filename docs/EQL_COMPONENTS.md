@@ -330,8 +330,7 @@ character attribution). Start with `extension.json`, `includes/Hooks.php`,
   loot aggregates through `DropDatabaseRepository`/`DropObservationSummary`.
   The conditional `ext.eqlDropDatabase` module appends unlisted NPC loot from its
   first eligible report. `eqldrops&pool=npc` combines every recorded zone,
-  difficulty and instance for the exact NPC and adds each observed item once
-  to that NPC's loot. The ten-report percentage floor uses the pooled item
+  difficulty and instance for the exact NPC. The ten-report percentage floor uses the pooled item
   count and the share uses all eligible reports for that NPC. Authored rate
   annotations always take precedence. The scoped report browser and its
   submission history use the original report provenance.
@@ -349,8 +348,13 @@ character attribution). Start with `extension.json`, `includes/Hooks.php`,
   inline item stat cards. Multi-percent legacy rate blocks remain literal;
   no number is selected or reinterpreted.
   Plain names or ordinary wikilinks suffice for manual list entries; manual
-  rows replace matching generated rows. Generated `Mote of …` entries are hidden
-  only in the NPC display, retaining stored records and percentage denominators.
+  rows replace matching generated rows. [NpcLootSets](../extensions/EQLClientData/includes/NpcLootSets.php)
+  adds optional `lootSet` titles to NPC pool rows using the public set pages and
+  `EqlNpcLootWikitext::displaySetItems`. The [overlay](../extensions/EQLClientData/resources/drop-database.js)
+  hides ranked variants, Motes and Potential upgrades. It replaces generated rows
+  for multiple distinct pieces of one armor set, weapon set or Classic treasure
+  tier with one link. See [observed loot display](NPC_RECORDED_LOOT.md#observed-loot-display)
+  for the membership rules. All reports still contribute to the denominator.
   These percentages are not per-kill drop chances. Optional cumulative totals
   use `CumulativeDropStore`/`CumulativeDropReader` and five separately installed
   derived tables, with same-transaction ingestion and resumable reconciled legacy

@@ -413,6 +413,18 @@ measured defects and deployment verification from Google's inclusion decisions.
 
 ## Automatic NPC recorded loot
 
+For the [observed loot overlay](NPC_RECORDED_LOOT.md#observed-loot-display),
+run `php ops/test-drop-set-members.php` for literal catalog syntax,
+`php ops/test-drop-set-lookup.php` for MediaWiki queries against in-memory
+SQLite with synthetic public revisions, `php ops/test-drop-database.php` for the
+pooled API and `node ops/test-drop-overlay.cjs` with jsdom for rendering.
+Check that two different base items collapse across API pages, one item plus
+a rank stays a singleton, and Motes and Fragments disappear. Verify existing
+set links, hand-entered rates, keyboard focus and narrow layouts on staging.
+For the kobold king example, expect Bronze Armor Set, Fine Steel Weapons and
+Classic Mid-Tier Treasures when the observed pool contains multiple pieces of
+each. The full Drop Database should still show the individual observations.
+
 [`DynamicZoneList`'s reciprocal lookup](NPC_RECORDED_LOOT.md) fills native NPC loot
 and item Drops From fields while rendering public authored relationships, including
 manual pages created in either order. Existing zone lists and normal/raid sections
