@@ -31,7 +31,7 @@ final class SpecialDropDatabase extends SpecialPage {
         $filters['offset'] = max( 0, $request->getInt( 'offset' ) );
         $filters['limit'] = 50;
         $out->addHTML( Html::openElement( 'div', [ 'class' => 'eql-drop-database' ] ) );
-        $out->addHTML( Html::element( 'p', [], 'Browse observed corpse loot. Expand an entry to see its individual submissions.' ) );
+        $out->addHTML( Html::element( 'p', [], 'Each base item includes reports from all its ranks. Expand an entry to see the individual submissions.' ) );
         $out->addHTML( Html::rawElement( 'details', [ 'class' => 'eql-drop-about' ],
             Html::element( 'summary', [], 'About these observations' ) .
             Html::element( 'p', [], 'Observed % is the item’s share of reported loot for the same zone, NPC and instance, across servers and tiers. It is not a per-kill drop chance: unlooted items, zero-drop kills and overlapping reports are not fully known.' ) .

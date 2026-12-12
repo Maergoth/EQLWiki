@@ -42,7 +42,12 @@ class SQLFixture {
 	private array $levels = [];private array $prepared = [];
 	public function __construct( public \PDO $pdo, public bool $mysql = false ) {
 		$pdo->setAttribute( \PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION );
-		if ( !$mysql ) { $pdo->sqliteCreateFunction( 'LOWER', static fn ( $value ) => mb_strtolower( (string)$value, 'UTF-8' ), 1 ); }
+		if ( !$mysql ) {
+			$pdo->sqliteCreateFunction( 'LOWER', static fn ( $value ) => mb_strtolower( (string)$value, 'UTF-8' ), 1 );
+			$pdo->sqliteCreateFunction( 'CONCAT', static fn ( ...$values ) => implode( '', $values ) );
+			$pdo->sqliteCreateFunction( 'REGEXP_REPLACE', static fn ( $value, $pattern, $replacement ) =>
+				preg_replace( '/' . $pattern . '/iD', $replacement, $value ), 3 );
+		}
 	}
 	public function tableExists( $table, $caller ): bool {
 		return $this->mysql ? (bool)$this->pdo->query( 'SHOW TABLES LIKE ' . $this->addQuotes( $table ) )->fetchColumn()
@@ -57,8 +62,6 @@ class SQLFixture {
 	private function where( array $conditions ): string {
 		$parts = [];foreach ( $conditions as $key => $value ) {
 			if ( is_int( $key ) ) {
-				// Native MySQL fixtures execute the original UTF-8 conversion/collation.
-				if ( !$this->mysql ) { $value = preg_replace( '/^LOWER\(CONVERT\((e\.den_(?:zone|npc|item)) USING utf8mb4\)\) COLLATE utf8mb4_bin/', 'LOWER($1)', $value, 1 ); }
 				$parts[] = $value;
 			}
 			elseif ( $value === null ) { $parts[] = $key . ' IS NULL'; }
@@ -82,6 +85,12 @@ class SQLFixture {
 		if ( isset( $options['LIMIT'] ) ) { $sql .= ' LIMIT ' . (int)$options['LIMIT']; }
 		if ( isset( $options['OFFSET'] ) ) { $sql .= ' OFFSET ' . (int)$options['OFFSET']; }
 		if ( $this->mysql && in_array( 'FOR UPDATE', $options, true ) ) { $sql .= ' FOR UPDATE'; }
+		if ( !$this->mysql ) {
+			// SQLite fixture names are already UTF-8 text with binary comparisons.
+			// The disposable MariaDB fixture executes the unmodified cast/collation.
+			$sql = str_replace( [ 'CAST(REGEXP_REPLACE(', ') AS BINARY)', 'CONVERT(', ' USING utf8mb4) COLLATE utf8mb4_general_ci',
+				' USING utf8mb4)) COLLATE utf8mb4_bin' ], [ 'REGEXP_REPLACE(', ')', '', '', ')' ], $sql );
+		}
 		return $sql;
 	}
 	public function select( $tables, $fields, $conditions, $caller, $options = [], $joins = [] ) {
@@ -319,6 +328,86 @@ check( $pool['snapshot'] === null && !$pool['detailsAvailable'] && $cache->value
 	'Inline NPC pools have no submission snapshots or history cache.' );
 check( !array_filter( array_slice( $db->selects, $readsBeforePool ),
 	static fn ( $query ) => in_array( 'eql_eoz_observations', $query['tables'], true ) ), 'The cumulative NPC pool never rereads historical raw events.' );
+
+// Physical entry IDs predate the base-item view. A repeated actor can appear on several ranks.
+$rankNpc = [ 'npc' => 'A ranked guardian' ];
+$rankSource = [ 'zone' => 'Rank Vale' ] + $rankNpc;
+$rankScope = [ 'instance' => 'normal' ] + $rankSource;
+$rankRecords = [
+	raw( $db, 900000, [ 'item' => 'Quartz', 'quantity' => 2 ] + $rankSource ),
+	raw( $db, 900001, [ 'item' => 'Quartz +1', 'quantity' => 3 ] + $rankSource ),
+	raw( $db, 900002, [ 'item' => 'Quartz +1', 'quantity' => 4 ] + $rankSource, 108 ),
+	raw( $db, 900003, [ 'item' => 'Quartz+02', 'quantity' => 5 ] + $rankSource, 108 ),
+	raw( $db, 900004, [ 'item' => 'Gem alias', 'itemTitle' => 'Quartz +10 (Exaltation)', 'quantity' => 6 ] + $rankSource ),
+	raw( $db, 900005, [ 'item' => 'Ruby +4', 'itemTitle' => 'Ruby +4' ] + $rankSource ),
+	raw( $db, 900006, [ 'item' => '+1' ] + $rankSource ),
+	raw( $db, 900007, [ 'item' => 'Quartz +0' ] + $rankSource ),
+	raw( $db, 900008, [ 'item' => 'Quartz +4 token' ] + $rankSource ),
+	raw( $db, 900009, [ 'item' => 'Quartz+3', 'instance' => 'raid', 'quantity' => 7 ] + $rankSource )
+];
+$db->startAtomic( __METHOD__, $db::ATOMIC_CANCELABLE );
+Store::accepted( $db, $rankRecords );
+Store::accepted( $db, [ $rankRecords[1] ] );
+$db->endAtomic( __METHOD__ );
+$rankReads = count( $db->selects );
+$rankSummary = $repository->getSummary( $rankScope );
+check( $rankSummary['totalRows'] === 4 && array_column( $rankSummary['rows'], 'item' ) ===
+	[ '+1', 'Quartz', 'Quartz +4 token', 'Ruby' ],
+	'Cumulative SQL strips terminal numeric ranks including +0 when there is a nonempty base and keeps rank-only items.' );
+$rankRow = $rankSummary['rows'][1];
+check( $rankRow['itemTitle'] === 'Quartz' && $rankRow['reports'] === 6 && $rankRow['quantity'] === 21 &&
+	$rankRow['contributors'] === 2 && $rankRow['totalReports'] === 9 && abs( $rankRow['reportShare'] - 600 / 9 ) < 0.00001,
+	'Cumulative totals include every rank once and count each contributor once across all ranks.' );
+foreach ( [ 'Quartz', 'Quartz +0', 'Quartz +4', 'Quartz+02', 'Quartz +10 (Exaltation)' ] as $query ) {
+	check( $repository->getSummary( [ 'item' => $query ] + $rankScope )['rows'] === [ $rankRow ],
+		'Exact item filters retrieve all ranks and exclude similarly named items for ' . $query );
+}
+$rankSearch = $repository->searchSummary( [ 'item' => 'UarT', 'offset' => 1, 'limit' => 1 ] + $rankScope );
+check( $rankSearch['totalRows'] === 2 && !$rankSearch['hasMore'] && $rankSearch['rows'][0]['item'] === 'Quartz +4 token',
+	'Browser search applies LIMIT and OFFSET after rolling up the first matching item.' );
+check( array_column( $repository->getSummary( [ 'q' => '+1' ] + $rankScope )['rows'], 'item' ) === [ '+1' ],
+	'General search never reveals a partial numerator by matching only some rank suffixes.' );
+$rankPage = $repository->getSummary( [ 'offset' => 1, 'limit' => 1 ] + $rankScope );
+check( $rankPage['totalRows'] === 4 && $rankPage['hasMore'] && $rankPage['rows'] === [ $rankRow ],
+	'An exact source page returns the same complete group and contributor count.' );
+$rankPool = $repository->getNpcPool( [ 'offset' => 1, 'limit' => 1 ] + $rankNpc );
+$rankItem = $rankPool['rows'][0];
+check( $rankPool['totalRows'] === 4 && $rankPool['hasMore'] && $rankItem['item'] === 'Quartz' && $rankItem['itemTitle'] === 'Quartz' &&
+	$rankItem['reports'] === 7 && $rankItem['quantity'] === 28 && $rankItem['totalReports'] === 10 && $rankItem['reportShare'] === 70.0,
+	'NPC pooling combines ranked reports from multiple instances before paging without multiplying the denominator.' );
+$rankOnly = $repository->getSummary( [ 'item' => 'Ruby' ] + $rankScope );
+$ruby = $rankOnly['rows'][0];
+check( $ruby['itemTitle'] === 'Ruby' && $repository->getDetail( $ruby['entryId'], $rankOnly['snapshot'] )['totalRows'] === 1,
+	'A ranked observation alone exposes the base title and its real history.' );
+refuses( fn () => $repository->getDetail( $ruby['entryId'], $rankPage['snapshot'] ), 'eqldrops-detail-unavailable' );
+$rankFirst = $repository->getDetail( $rankRow['entryId'], $rankPage['snapshot'], 0, 3 );
+$rankLast = $repository->getDetail( $rankRow['entryId'], $rankPage['snapshot'], 3, 3 );
+check( $rankFirst['totalRows'] === 6 && $rankFirst['hasMore'] && !$rankLast['hasMore'] &&
+	array_column( $rankFirst['rows'], 'quantity' ) === [ 1, 6, 5 ] && array_column( $rankLast['rows'], 'quantity' ) === [ 4, 3, 2 ],
+	'History preserves newest-first record order across ranks without repeats or holes at page boundaries.' );
+check( !array_filter( array_slice( $db->selects, $rankReads ),
+	static fn ( $query ) => in_array( 'eql_eoz_observations', $query['tables'], true ) ), 'Ranked summaries and history never reparse raw events.' );
+$legacyRank = $db->selectRow( 'eql_drop_entries', [ 'den_id', 'den_revision' ], [ 'den_item' => 'Quartz +1' ], __METHOD__ );
+$legacyRankId = 'drop_' . $legacyRank->den_id;
+$legacyRankToken = hash( 'sha256', 'synthetic open history before rank aggregation' );
+$cache->values[$cache->makeKey( 'eqldrops', Store::VERSION, 'detail', $legacyRankToken )] =
+	[ $legacyRankId => [ 'revision' => (int)$legacyRank->den_revision, 'reports' => 2 ] ];
+$db->startAtomic( __METHOD__, $db::ATOMIC_CANCELABLE );
+Store::accepted( $db, [
+	raw( $db, 900010, [ 'item' => 'Quartz +1' ] + $rankSource, 109 ),
+	raw( $db, 899999, [ 'item' => 'Quartz +8' ] + $rankSource, 109 )
+] );
+$db->endAtomic( __METHOD__ );
+$rankUpdated = $repository->getSummary( [ 'item' => 'Quartz' ] + $rankScope )['rows'][0];
+check( $rankUpdated['entryId'] === $rankRow['entryId'] && $rankUpdated['reports'] === 8 && $rankUpdated['totalReports'] === 11 &&
+	$rankUpdated['contributors'] === 3 && $repository->getDetail( $rankRow['entryId'], $rankPage['snapshot'], 0, 3 ) === $rankFirst &&
+	$repository->getDetail( $rankRow['entryId'], $rankPage['snapshot'], 3, 3 ) === $rankLast,
+	'An existing rank and a late lower-ID new rank change fresh totals while leaving the open history intact.' );
+check( (int)$db->selectField( 'eql_drop_entries', 'den_reports', [ 'den_item' => 'Quartz +1' ], __METHOD__ ) === 3,
+	'The grouped read leaves the existing projection identities and counts intact.' );
+check( array_column( $repository->getDetail( $legacyRankId, $legacyRankToken )['rows'], 'quantity' ) === [ 4, 3 ],
+	'A pre-deployment rank-specific history keeps only its original members until expiry.' );
+
 $beforeDeactivate = $db->pdo->query( 'SELECT SUM(den_reports) FROM eql_drop_entries' )->fetchColumn();
 Store::deactivate( $db );check( Store::state( $db )->dps_ready == 0 && $db->pdo->query( 'SELECT SUM(den_reports) FROM eql_drop_entries' )->fetchColumn() == $beforeDeactivate,
 	'Deactivation changes only readiness and preserves every count.' );
