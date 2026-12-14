@@ -1312,6 +1312,20 @@ body.skin-eqlimmersive #itemHoverContainer {
 	z-index: 1000;
 }
 
+/* A clamped preview must not take the pointer away from its own item link. */
+#itemHoverContainer.eql-item-preview {
+	pointer-events: none;
+}
+
+@media ( max-width: 467px ) {
+	#itemHoverContainer.eql-item-preview .itemtopbg,
+	#itemHoverContainer.eql-item-preview .itembg,
+	#itemHoverContainer.eql-item-preview .itembotbg {
+		width: calc( 100vw - 16px );
+		background-size: 100% auto;
+	}
+}
+
 body.skin-eqlimmersive .itemtitle {
 	color: #c0c0c0;
 }
