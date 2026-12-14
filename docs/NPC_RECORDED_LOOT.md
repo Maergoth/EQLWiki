@@ -42,6 +42,13 @@ item. Recognized rarity suffixes are Common, Uncommon, Rare, Very Rare, Ultra
 Rare, Unique and Always. Complex prose/qualifiers are left intact, not partially
 matched into an item identity. Plain names remain readable without JavaScript.
 
+Keep the `Spell: ` prefix when listing a spell scroll. An authored scroll link,
+transclusion or plain title takes precedence over a matching observed or
+reciprocal entry. The overlay keeps the label, hover and rarity (including
+Very-Rare and Ultra-Rare). A reported percentage can appear on that same row
+unless an editor supplied one. A link to the spell effect alone names a
+different page.
+
 This is display enrichment, not a new source extractor: an ordinary wikilink
 still establishes the native reciprocal relationship described above, while a
 plain name alone does not. Linking a plain name does not claim that its page

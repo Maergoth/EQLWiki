@@ -24,6 +24,16 @@
         value = text( value );
         return value && !/[\[\]{}<>|#~:]/.test( value ) && !/^\./.test( value ) ? value : '';
     }
+    // A scroll's literal "Spell: " is part of its item name. Keep it distinct
+    // from the effect and keep generic namespace and generated URL checks strict.
+    function itemKey( value ) {
+        var key = titleKey( value );
+        if ( key.startsWith( 'Spell: ' ) ) {
+            var name = cleanTitle( key.slice( 7 ).trim() );
+            return name ? 'Spell: ' + name : '';
+        }
+        return cleanTitle( key );
+    }
     function wikiUrl( title ) {
         try {
             var url = new URL( mw.util.getUrl( title ), window.location.href );
@@ -69,12 +79,12 @@
     function plainItem( value ) {
         var label = value.trim(), suffix;
         while ( ( suffix = /\s*\(([^()]*)\)$/.exec( label ) ) &&
-            ( /^(?:common|uncommon|rare|very rare|ultra rare|unique|always)$/i.test( suffix[ 1 ] ) || percentageText( suffix[ 1 ] ) ) ) {
+            ( /^(?:common|uncommon|rare|(?:very|ultra)[ -]rare|unique|always)$/i.test( suffix[ 1 ] ) || percentageText( suffix[ 1 ] ) ) ) {
             label = label.slice( 0, suffix.index ).trim();
         }
         var title = label.replace( /[ \t]+/g, ' ' );
         // One whole literal title, never a partial match inside prose, URLs, markup or arbitrary notes.
-        if ( !title || title.length > 230 || !/^[\p{L}\p{N}][\p{L}\p{N}\p{M} '’".+&-]*$/u.test( title ) ||
+        if ( !title || title.length > 230 || !/^(?:[Ss]pell: )?[\p{L}\p{N}][\p{L}\p{N}\p{M} '`’".+&-]*$/u.test( title ) ||
             /[.!?;]$/.test( title ) || /^(?:none|unknown|n\/a)$/i.test( title ) ||
             /^(?:(?:always|usually|often|sometimes|rarely|commonly|only|also)\s+drops?\b|(?:may|can|will)\s+drop\b|drops\s+(?!of\b)|drop\s+from\b|(?:common|rare|known|unique)\s+loot\b|(?:some|several|various|all|any)\s+(?:items?|drops?|loot|mobs?|monsters?|creatures?|humanoids?)\b|low[ -]level\s+(?:mobs?|monsters?|creatures?|humanoids?)\b|(?:see|notes?)\s+(?:also|below|above|that|the)\b|\d+\s+(?:pieces?|items?|copies?)\b)/i.test( title ) ) { return null; }
         return { label: label, title: title, start: value.indexOf( label ) };
@@ -129,7 +139,7 @@
         var anchor = primaryAnchor( li ), title = anchor && anchorTitle( anchor );
         if ( !title ) {
             var previous = li.querySelector( '.eql-drop-manual-name' );
-            if ( previous ) { anchor = previous;title = cleanTitle( previous.dataset.dropTitle ); }
+            if ( previous ) { anchor = previous;title = itemKey( previous.dataset.dropTitle ); }
             else {
                 if ( li.querySelector( 'a' ) || !plainMarkup( li ) ) { return null; }
                 var parsed = plainItem( li.textContent );if ( !parsed ) { return null; }
@@ -233,12 +243,12 @@
     function rawAliases( rows ) {
         var aliases = Object.create( null );
         rows.forEach( function ( row ) {
-            var raw = titleKey( cleanTitle( row.item ) ), canonical = titleKey( cleanTitle( row.itemTitle || row.item ) );
+            var raw = itemKey( row.item ), canonical = itemKey( row.itemTitle || row.item );
             if ( raw ) { aliases[ raw ] = aliases[ raw ] === undefined || aliases[ raw ] === canonical ? canonical : false; }
         } );return aliases;
     }
     function manualTarget( row, manual, aliases ) {
-        var canonical = titleKey( cleanTitle( row.itemTitle || row.item ) ), raw = titleKey( cleanTitle( row.item ) );
+        var canonical = itemKey( row.itemTitle || row.item ), raw = itemKey( row.item );
         var entries = ( manual[ canonical ] || [] ).slice();
         if ( raw !== canonical && aliases[ raw ] === canonical ) { entries = entries.concat( manual[ raw ] || [] ); }
         var authored = entries.filter( function ( entry ) { return !entry.recorded; } );
@@ -251,11 +261,11 @@
         try {
             var url = new URL( anchor.getAttribute( 'href' ), window.location.href );
             if ( url.origin !== window.location.origin || !/^https?:$/.test( url.protocol ) ) { return ''; }
-            if ( url.searchParams.has( 'title' ) ) { return cleanTitle( url.searchParams.get( 'title' ) ); }
+            if ( url.searchParams.has( 'title' ) ) { return itemKey( url.searchParams.get( 'title' ) ); }
             var parts = ( mw.config.get( 'wgArticlePath' ) || '/$1' ).split( '$1' );
             if ( parts.length === 2 && url.pathname.indexOf( parts[ 0 ] ) === 0 &&
                 ( !parts[ 1 ] || url.pathname.slice( -parts[ 1 ].length ) === parts[ 1 ] ) ) {
-                return cleanTitle( decodeURIComponent( url.pathname.slice( parts[ 0 ].length,
+                return itemKey( decodeURIComponent( url.pathname.slice( parts[ 0 ].length,
                     parts[ 1 ] ? -parts[ 1 ].length : undefined ) ) );
             }
         } catch ( error ) { /* Invalid links cannot establish an item identity. */ }
@@ -330,7 +340,7 @@
         rows = rows.filter( function ( row ) {
             if ( !moteRow( row ) ) { return true; }
             [ row.itemTitle, row.item ].forEach( function ( value ) {
-                ( manual[ titleKey( cleanTitle( value ) ) ] || [] ).forEach( function ( entry ) {
+                ( manual[ itemKey( value ) ] || [] ).forEach( function ( entry ) {
                     if ( entry.recorded ) { entry.li.classList.add( 'eql-drop-suppressed-item' ); }
                 } );
             } );
