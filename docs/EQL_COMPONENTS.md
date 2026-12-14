@@ -336,7 +336,9 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
   legacy blocks remain literal. Scoped database/API percentages are available
   from one report and use the original report scope. Authored plain names or
   ordinary wikilinks override generated rows while preserving labels, rarity
-  and hover source. [NpcLootSets](../extensions/EQLClientData/includes/NpcLootSets.php)
+  and hover source. For scrolls, the overlay matches the full `Spell: ` item
+  name even when `itemTitle` is absent. The spell effect keeps a separate
+  identity. [NpcLootSets](../extensions/EQLClientData/includes/NpcLootSets.php)
   adds optional `lootSet` titles to NPC pool rows using public set pages and
   `EqlNpcLootWikitext::displaySetItems`. The overlay hides ranked variants,
   Motes and Potential upgrades. It replaces generated rows for multiple
