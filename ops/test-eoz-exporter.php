@@ -33,6 +33,7 @@ if ( !preg_match( '/    private const CLASS_CODES = \[[\s\S]*?\];/', $source, $c
 }
 $catalogPath = var_export( $root . '/maintenance/zone-catalog.json', true );
 $methods = [
+    $method( 'includeObservedDrops', 'loadZoneCatalog' ),
     str_replace( "__DIR__ . '/zone-catalog.json'", $catalogPath, $method( 'loadZoneCatalog', 'listPagesInCategory' ) ),
     $method( 'buildNpcRecords', 'buildItemRecord' ),
     $method( 'rememberNpcLootSources', 'mergeNpcLootSources' ),
@@ -81,6 +82,7 @@ eval( 'class EozExporterFixture {
     private array $setAliases = [];
     private object $lootCounts;
     ' . $classCodes[0] . implode( "\n", $methods ) . '
+    public function includeDrops( array &$pack, $db, int $limit ): void { $this->includeObservedDrops( $pack, $db, $limit ); }
     public function fatalError( string $message ) { throw new RuntimeException( $message ); }
     public function classes( string $stats ): array { return $this->parseClasses( $stats ); }
     public function stats( string $stats ): array { return $this->parseItemStats( $stats ); }
@@ -157,6 +159,39 @@ $expect = static function ( $actual, $expected, string $name ) use ( &$checks ):
     }
 };
 $fixture = new EozExporterFixture();
+// Exercise the pack boundary without a MediaWiki connection. The SQL contract
+// and field allowlist are tested in test-drop-cumulative.php.
+class EozDropReaderFixture {
+    public static function exportObservedDrops( $db ): array {
+        return $db();
+    }
+}
+class_alias( EozDropReaderFixture::class, 'EQLClientData\CumulativeDropReader' );
+$pack = [ 'meta' => [ 'schemaVersion' => 3, 'counts' => [ 'items' => 1 ] ],
+    'items' => [ [ 'name' => 'Fixture ring', 'dropSources' => [] ] ] ];
+$original = $pack;
+$fixture->includeDrops( $pack, null, 1 );
+$expect( $pack, $original, 'Limited builds do not request or advertise a complete drop table' );
+$observed = [ 'Fixture NPC' => [ [
+    'zone' => 'Old Sebilis', 'difficulty' => 'Solo', 'instance' => 'unknown', 'totalReports' => 3,
+    'items' => [ [ 'item' => 'Fixture ring', 'reports' => 2, 'quantity' => 4 ],
+        [ 'item' => 'Uncatalogued item', 'reports' => 1, 'quantity' => 1 ] ],
+] ] ];
+$fixture->includeDrops( $pack, static fn () => [ 'drops' => $observed, 'count' => 2 ], 0 );
+$expect( is_object( $pack['observedDrops'] ), true, 'Exact NPC names always export as JSON keys' );
+$expect( (array)$pack['observedDrops'], $observed, 'Observed drops survive independently of rich item pages' );
+$expect( $pack['meta']['counts'], [ 'items' => 1, 'observedDrops' => 2 ], 'Count scope-item rows' );
+$expect( $pack['meta']['observedDropsVersion'], 1, 'Observed drops have an independent version' );
+$expect( $pack['items'], $original['items'], 'Reports leave authored loot unchanged' );
+$expect( $pack['meta']['schemaVersion'], 3, 'Existing clients can read the pack' );
+$refused = false;
+try {
+    $fixture->includeDrops( $original, static fn () => [ 'drops' => [], 'count' => 0 ], 0 );
+} catch ( RuntimeException $error ) {
+    $refused = true;
+}
+$expect( $refused, true, 'Never replace a complete dataset with empty observations' );
+
 // Literal weapon values must survive as independent base fields. The old
 // exporter kept these lines for display while silently dropping their numbers.
 $weapon = $fixture->stats( 'Slot: PRIMARY SECONDARY<br>Skill: Piercing Atk Delay: 22<br>DMG: 10 BACKSTAB: 15<br>DMG Bonus: 10<br>STR: +10 STA: +5 DEX: +10<br>SV FIRE: +5 SV COLD: +5<br>WT: 2.5 Size: SMALL<br>Class: ROG' );

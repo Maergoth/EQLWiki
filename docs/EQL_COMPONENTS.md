@@ -721,6 +721,13 @@ avoid cPanel selector filename checks on multiline arguments. A failed validatio
 preserves the existing pack; source-only synthetic wrapper coverage lives in
 [`ops/test-eoz-refresh-wrapper.sh`](../ops/test-eoz-refresh-wrapper.sh).
 
+Full schema-3 builds include the public [observed drops by NPC](CLIENT_API.md#downloading-observed-loot-by-npc)
+from `EQLClientData\CumulativeDropReader::exportObservedDrops()`. This
+versioned map preserves the individual item names behind the NPC overlay
+and their zone, difficulty and instance scopes. It has no dependency on
+the existence of a rich item or NPC page. Authored sources, set membership
+and editorial completeness counts are independent of observations.
+
 The producer exports explicit usable class codes for Itembox `Class: ALL except`
 restrictions. `ALL` means unrestricted, `NONE` means no playable class, and an
 empty class list means missing/unknown metadata. Literal weapon stat fields
