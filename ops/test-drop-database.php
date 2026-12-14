@@ -43,6 +43,7 @@ namespace {
 	use EQLClientData\DropObservationSummary;
 
 	require __DIR__ . '/../extensions/EQLClientData/includes/ObservationPayload.php';
+	require __DIR__ . '/../extensions/EQLClientData/includes/DropIdentity.php';
 	require __DIR__ . '/../extensions/EQLClientData/includes/DropObservationSummary.php';
 	require __DIR__ . '/../extensions/EQLClientData/includes/CumulativeDropStore.php';
 	require __DIR__ . '/../extensions/EQLClientData/includes/CumulativeDropReader.php';

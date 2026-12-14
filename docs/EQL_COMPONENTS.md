@@ -345,6 +345,12 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
   distinct pieces of one armor set, weapon set or Classic treasure tier with
   one link. See [observed loot display](NPC_RECORDED_LOOT.md#observed-loot-display)
   for membership rules.
+  `DropIdentity` keeps Sebilis difficulty separate from instance and resolves
+  direct item redirects. Original Mana Robe and Manna Robe spellings take
+  precedence over conflicting catalog titles. `DropReplay` excludes only
+  corroborated repeat deliveries from the projection. The append-only raw
+  event and receipt stores retain all accepted IDs. See the
+  [review and correction procedure](CUMULATIVE_DROPS.md#reviewing-repeated-uploads-and-name-changes).
   Both readers fold numeric ranks into the base before paging. Quantities and
   reports sum across ranks, contributors count once and the history includes
   each rank. Stored evidence and report denominators stay intact. Normal

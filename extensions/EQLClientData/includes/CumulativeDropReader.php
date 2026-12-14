@@ -20,7 +20,10 @@ final class CumulativeDropReader {
 		$item = self::baseItemSql( 'e.den_item' );
 		$conditions = [];
 		foreach ( [ 'zone', 'npc', 'instance' ] as $field ) {
-			if ( $filters[$field] !== '' ) { $conditions['e.den_' . $field] = $filters[$field]; }
+			if ( $filters[$field] !== '' ) {
+				$conditions['e.den_' . $field] = $field === 'zone' && $filters[$field] === 'Old Sebilis'
+					? DropIdentity::SEBILIS : $filters[$field];
+			}
 		}
 		if ( $filters['item'] !== '' ) {
 			// Narrow the indexed raw names first, including ranks with or without a space.

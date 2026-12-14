@@ -1,7 +1,14 @@
 <?php
 /** Synthetic rendered-guide contract checks. No wiki bootstrap, requests or data writes. */
 declare( strict_types = 1 );
-namespace MediaWiki\SpecialPage { class SpecialPage {} }
+namespace MediaWiki\SpecialPage {
+	class SpecialPage {
+		public function getLinkRenderer(): self { return $this; }
+		public function makeLink( $title, $label ): string {
+			return \MediaWiki\Html\Html::element( 'a', [ 'href' => $title->getLocalURL() ], $label );
+		}
+	}
+}
 namespace MediaWiki\Html {
 	class Html {
 		public static function element( $tag, $attrs = [], $text = '' ): string { return self::rawElement( $tag, $attrs, htmlspecialchars( (string)$text, ENT_QUOTES ) ); }
@@ -15,11 +22,13 @@ namespace MediaWiki\Title {
 	class Title {
 		public function __construct( private string $text ) {}
 		public static function newFromText( $text ): self { return new self( $text ); }
+		public function getNamespace(): int { return NS_MAIN; }
 		public function getLocalURL(): string { return '/wiki/' . str_replace( ' ', '_', $this->text ); }
 	}
 }
 namespace {
 	const PROTO_CANONICAL = 2;
+	const NS_MAIN = 0;
 	function wfScript( $script ): string { if ( $script !== 'api' ) { throw new RuntimeException( 'Unexpected script.' ); }return '/w/api.php'; }
 	function wfExpandUrl( $path, $protocol ): string { if ( $protocol !== PROTO_CANONICAL ) { throw new RuntimeException( 'Canonical origin required.' ); }return 'https://fixture.example' . $path; }
 	require __DIR__ . '/../extensions/EQLClientData/includes/ObservationPayload.php';
@@ -52,5 +61,20 @@ namespace {
 	check( in_array( '/wiki/API_Documentation#Private_kill/loot_observations:_schema_1', $links, true ), 'Full public documentation opens at the observation contract.' );
 	check( in_array( 'https://github.com/Maergoth/EQLWiki/blob/main/docs/CLIENT_API.md#observation-schema-1-and-backlog-delivery', $links, true ) &&
 		in_array( 'https://github.com/Maergoth/EQLWiki/blob/main/extensions/EQLClientData/sql/mysql/observations.sql', $links, true ), 'The event and storage references resolve to tracked canonical paths.' );
-	echo "Drop integration guide: $checks synthetic checks passed; no requests or writes.\n";
+	$baseRow = [ 'zone' => 'Example Zone', 'zoneTitle' => 'Example Zone', 'npc' => 'Example NPC', 'npcTitle' => null,
+		'item' => 'Test Ring', 'itemTitle' => null, 'instance' => 'unknown', 'reports' => 2, 'reportShare' => 25 ];
+	$table = $reflection->getMethod( 'table' )->invoke( $reflection->newInstanceWithoutConstructor(), [
+		[ 'difficulty' => 'Solo' ] + $baseRow, [ 'difficulty' => 'Group', 'instance' => 'normal' ] + $baseRow, $baseRow
+	], 'fixture', false );
+	$dom = new DOMDocument();
+	check( $dom->loadHTML( $table, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING ), 'Table is parseable HTML.' );
+	$xpath = new DOMXPath( $dom );
+	check( $xpath->query( '//thead/tr/th' )->length === 7 && $xpath->query( '//tbody/tr[count(td)=7]' )->length === 3,
+		'The report table retains its column count.' );
+	check( $xpath->query( '//tbody/tr/td[1]/a[@href="/wiki/Example_Zone"]' )->length === 3,
+		'Difficulty never changes the zone link.' );
+	foreach ( [ 1 => 'Unknown / Solo', 2 => 'Normal / Group', 3 => 'Unknown' ] as $index => $expected ) {
+		check( $xpath->evaluate( "string(//tbody/tr[$index]/td[4])" ) === $expected, 'Show the recorded instance and optional difficulty together.' );
+	}
+	echo "Drop integration guide and table: $checks synthetic checks passed; no requests or writes.\n";
 }

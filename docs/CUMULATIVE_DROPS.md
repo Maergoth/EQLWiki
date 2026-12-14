@@ -27,6 +27,50 @@ reload, as with any refreshed recent snapshot.
 
 ## Transaction and read contracts
 
+### Reviewing repeated uploads and name changes
+
+The writer checks accepted batches against earlier classified loot from the
+same account at the same times. It requires at least three unambiguous matches
+between two batches, two distinct seconds and two distinct items. Each pair
+must agree on server, raw zone, instance, NPC, exact observation time, raw
+item, tier, quantity and explicit corpse source, including matching source
+token and optional character when present. A single matching second, a new
+catalog title or an identical item on two different accounts cannot establish
+a replay. The online check skips groups with over 1,000 candidates. The raw
+events and receipts remain immutable. Excluded observations retain a classified
+marker without a public detail row.
+
+The wiki keeps separate indexed scopes for Old Sebilis, Solo and Group. The
+mode comes from the entry message. Never infer one from an instance flag.
+New Sebilis Expedition is independent. A direct local, unfragmented redirect
+to a non-redirect in Category:Items can supply an item name. Skip parenthesized
+versions, ranked redirects and both robe spellings. An explicit raw robe name
+overrides a mismatched catalog hint. New redirect decisions apply on ingestion
+after the five-minute lookup cache refresh. Reconcile existing entries after
+catalog corrections or a fresh rebuild.
+
+Run `php ops/test-drop-replay.php` and `php ops/test-drop-cumulative.php`.
+For owner-authorized maintenance, verify the deployed writer and install private
+copies of `DropSummaryMaintenance.php`, `DropReplayAudit.php` and
+`repair-drop-projection.php` together outside the document root. Run through
+MediaWiki's maintenance runner with `--expected-db EXACT_DB --through LAST_ID`
+using the reviewed maximum raw observation ID and `--mode replays` first.
+The default dry run prints a count and digest. Inspect matching evidence in
+aggregate. Repeat the same range with `--digest REVIEWED_SHA256 --rehearse
+--backup FRESH_PRIVATE_PATH` for an atomic rollback check. After review,
+use `--apply` with a different fresh backup path. Repeat the process for
+`--mode names` after removing replays. Raw observations, batch receipts,
+accounts and wiki pages are outside both write paths.
+
+The command locks observation state before projection state, verifies a
+private recovery file, rebuilds affected contributor counts and denominators
+and checks quantity and report balances before commit. For recovery, pause
+ingestion and reconcile any newer records before restoring the backed-up
+detail, entry, contributor and scope keys in one transaction. Never rewind
+the live sequence or overwrite newer reports. Rerun both read-only plans and
+verify fresh API totals and paged history. Reopen any pre-correction detail
+snapshot after the five-minute cache window.
+
 ### Base item totals
 
 Public reads combine historical and newly submitted item ranks into one base

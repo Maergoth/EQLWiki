@@ -240,17 +240,35 @@
         } );
         return items;
     }
-    function rawAliases( rows ) {
+    // Use verified aliases only for matching existing entries. The two robe
+    // spellings remain separate pending confirmation of their item identity.
+    const exactNames = new Set( [ 'Mana Robe', 'Manna Robe' ] );
+    function manualNames( row ) {
+        var canonical = itemKey( row.itemTitle || row.item ), names = new Set();
+        if ( !canonical ) { return names; }
+        names.add( canonical );
+        if ( exactNames.has( canonical ) ) { return names; }
+        var candidates = Array.isArray( row.itemAliases ) ? [ row.item ].concat( row.itemAliases ) : [ row.item ];
+        candidates.forEach( function ( value ) {
+            var key = itemKey( value );
+            if ( key && !exactNames.has( key ) ) { names.add( key ); }
+        } );
+        return names;
+    }
+    function manualAliases( rows ) {
         var aliases = Object.create( null );
         rows.forEach( function ( row ) {
-            var raw = itemKey( row.item ), canonical = itemKey( row.itemTitle || row.item );
-            if ( raw ) { aliases[ raw ] = aliases[ raw ] === undefined || aliases[ raw ] === canonical ? canonical : false; }
+            var canonical = itemKey( row.itemTitle || row.item );
+            manualNames( row ).forEach( function ( name ) {
+                aliases[ name ] = aliases[ name ] === undefined || aliases[ name ] === canonical ? canonical : false;
+            } );
         } );return aliases;
     }
     function manualTarget( row, manual, aliases ) {
-        var canonical = itemKey( row.itemTitle || row.item ), raw = itemKey( row.item );
-        var entries = ( manual[ canonical ] || [] ).slice();
-        if ( raw !== canonical && aliases[ raw ] === canonical ) { entries = entries.concat( manual[ raw ] || [] ); }
+        var canonical = itemKey( row.itemTitle || row.item ), entries = [];
+        manualNames( row ).forEach( function ( name ) {
+            if ( name === canonical || aliases[ name ] === canonical ) { entries = entries.concat( manual[ name ] || [] ); }
+        } );
         var authored = entries.filter( function ( entry ) { return !entry.recorded; } );
         if ( authored.length ) {
             entries.forEach( function ( entry ) { if ( entry.recorded ) { entry.li.classList.add( 'eql-drop-suppressed-item' ); } } );return authored;
@@ -348,7 +366,7 @@
         } );
         if ( !rows.length ) { return; }
         rows = poolRanks( rows );
-        var aliases = rawAliases( rows ), seen = new Set(), groups = lootSets( root, rows, redirects );
+        var aliases = manualAliases( rows ), seen = new Set(), groups = lootSets( root, rows, redirects );
         var panel = root.querySelector( '.eql-mobpage-hero-loot, .eql-mobpage-loot' ) || root;
         var appendList = panel.querySelector( 'ul:not(.eql-drop-generated-list)' );
         rows.forEach( function ( row ) {
