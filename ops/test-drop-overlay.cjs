@@ -427,6 +427,36 @@ function fixture( get, options = {} ) {
     aliases.render( [ row( { item: 'Reported Relic', itemTitle: 'Canonical Relic', reports: 10 } ), row( { item: 'Reported Relic', itemTitle: 'Other Canonical Relic', reports: 10 } ) ] );
     assert.equal( aliases.root.querySelector( '#literal-alias .eql-drop-observed' ), null, 'Ambiguous raw aliases never merge distinct canonical items.' );aliases.close();
 
+    const verified = fixture( null, { html: card( '<ul>' +
+        '<li id="old-name"><span class="hbdiv"><a class="mw-redirect" href="/wiki/Old_Relic">My relic</a><span class="hb">Stats</span></span> (Rare)</li>' +
+        '<li id="rated"><a href="/wiki/Old_Ring">My ring</a> (9%)</li>' +
+        '<li id="robe"><a href="/wiki/Mana_Robe">Mana Robe</a></li>' +
+        '<li id="reciprocal" class="eql-recorded-loot-item"><a href="/wiki/Canonical_Relic">Canonical Relic</a></li>' +
+        '</ul>' ) } );
+    await turn();await turn();
+    const oldName = verified.root.querySelector( '#old-name a' ), oldHover = verified.root.querySelector( '#old-name .hb' );
+    const relicRow = row( { item: 'Canonical Relic', itemTitle: 'Canonical Relic', itemAliases: [ 'Old_Relic', 'Old Relic', null ] } );
+    const ringRow = row( { item: 'Canonical Ring', itemTitle: 'Canonical Ring', itemAliases: [ 'Old Ring' ] } );
+    const robeRow = row( { item: 'Manna Robe', itemTitle: 'Manna Robe' } );
+    for ( const itemAliases of [ undefined, [ 'Mana Robe' ] ] ) {
+        verified.render( [ relicRow, ringRow, { ...robeRow, itemAliases } ] );
+        assert.deepEqual( generated( verified ), [ 'Manna Robe (20%)' ], 'The two robe spellings stay distinct even if a wiki redirect exists.' );
+        assert.equal( verified.root.querySelector( '#robe .eql-drop-observed' ), null );
+        assert.equal( verified.root.querySelector( '#old-name a' ), oldName );
+        assert.equal( oldName.pathname, '/wiki/Old_Relic' );
+        assert.equal( oldName.textContent, 'My relic' );
+        assert.equal( verified.root.querySelector( '#old-name .hb' ), oldHover );
+        assert.equal( verified.root.querySelector( '#old-name' ).textContent, 'My relic (20%)Stats (Rare)', 'A verified alias reuses the original card and badge exactly once.' );
+        assert.equal( verified.root.querySelector( '#rated' ).textContent, 'My ring (9%)', 'The authored rate keeps precedence.' );
+        assert.ok( verified.root.querySelector( '#reciprocal' ).classList.contains( 'eql-drop-suppressed-item' ) );
+    }
+    verified.render( [ relicRow, { ...ringRow, itemAliases: [ 'Old Relic' ] } ] );
+    assert.equal( verified.root.querySelector( '#old-name .eql-drop-observed' ), null, 'Conflicting alias claims cannot annotate the authored link.' );
+    verified.render( [ { ...ringRow, itemAliases: 'Old Ring' } ] );
+    assert.deepEqual( generated( verified ), [ 'Canonical Ring (20%)' ], 'A malformed alias field cannot suppress the canonical link.' );
+    assert.equal( verified.root.querySelector( '.eql-drop-observed-item .ih a' ).title, 'Canonical Ring' );
+    verified.close();
+
     const unsafeUrl = fixture( null, { html: card( '<ul><li id="safe-literal">Test Blade (Rare)</li></ul>' ), getUrl: () => 'https://unsafe.example/item' } );await turn();await turn();
     unsafeUrl.render( [ row() ] );unsafeUrl.render( [ row() ] );
     assert.equal( unsafeUrl.root.querySelectorAll( 'a' ).length, 0, 'A malformed or off-origin URL builder never creates a link.' );

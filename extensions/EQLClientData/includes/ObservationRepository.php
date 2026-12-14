@@ -14,7 +14,8 @@ final class ObservationRepository {
     public function __construct(
         private readonly IConnectionProvider $dbProvider,
         private readonly ActorStore $actors,
-        private readonly Config $config
+        private readonly Config $config,
+        private readonly array $aliases = []
     ) {}
     public function enabled(): bool { return (bool)$this->config->get( 'EQLClientDataEnableObservations' ); }
     public function available(): bool {
@@ -93,11 +94,12 @@ final class ObservationRepository {
                     'eoo_received' => $now,
                     'eoo_payload' => json_encode( $event, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR ) ], __METHOD__ );
                 if ( $projecting ) { $projectionRecords[] = [ 'eoo_id' => $db->insertId(), 'eoo_actor' => $actor,
+                    'eoo_batch' => $batch['batchId'], 'eoo_observed' => ( new \DateTimeImmutable( $event['observedAt'] ) )->format( 'YmdHis' ),
                     'eoo_kind' => $event['kind'], 'eoo_received' => $now,
                     'eoo_payload' => json_encode( $event, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR ) ]; }
                 $receipt['accepted'][] = $id; $accepted++;
             }
-            CumulativeDropStore::accepted( $db, $projectionRecords );
+            CumulativeDropStore::accepted( $db, $projectionRecords, $this->aliases );
             $db->insert( 'eql_eoz_batches', [ 'eob_actor' => $actor, 'eob_key' => $batch['batchId'],
                 'eob_hash' => $batch['payloadHash'], 'eob_received' => $now,
                 'eob_client' => $batch['clientVersion'], 'eob_receipt' => json_encode( $receipt, JSON_THROW_ON_ERROR ) ], __METHOD__ );

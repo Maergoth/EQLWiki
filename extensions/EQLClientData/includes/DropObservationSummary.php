@@ -16,8 +16,8 @@ final class DropObservationSummary {
 	}
 
 	/** Group the public view without changing historical storage keys or ingestion hashes. */
-	private static function publicEvent( array $record ): ?array {
-		$event = self::eligibleEvent( $record );
+	private static function publicEvent( array $record, array $aliases ): ?array {
+		$event = self::eligibleEvent( $record, $aliases );
 		if ( $event === null ) { return null; }
 		foreach ( [ 'item', 'itemTitle' ] as $field ) {
 			if ( $event[$field] !== null ) {
@@ -36,8 +36,8 @@ final class DropObservationSummary {
 	}
 
 	/** Internal admission shared by incremental ingestion and legacy backfill. Never expose actor. */
-	public static function cumulativeRecord( array $record ): ?array {
-		$event = self::eligibleEvent( $record );
+	public static function cumulativeRecord( array $record, array $aliases = [] ): ?array {
+		$event = self::eligibleEvent( $record, $aliases );
 		if ( $event === null ) { return null; }
 		$id = self::entryId( $event );
 		$detail = self::detailFields( $record, $event );
@@ -46,19 +46,19 @@ final class DropObservationSummary {
 		return [ 'id' => substr( $id, 5 ),
 			'scope' => hash( 'sha256', json_encode( [ $zone, $npc, $event['instance'] ], JSON_THROW_ON_ERROR ) ),
 			'zone' => $zone, 'npc' => $npc, 'item' => $item, 'instance' => $event['instance'],
-			'zoneTitle' => self::titleClaim( $event['zoneTitle'] ), 'npcTitle' => self::titleClaim( $event['npcTitle'] ),
+			'zoneTitle' => DropIdentity::zone( $zone ) ? 'Old Sebilis' : self::titleClaim( $event['zoneTitle'] ), 'npcTitle' => self::titleClaim( $event['npcTitle'] ),
 			'itemTitle' => self::titleClaim( $event['itemTitle'] ), 'actor' => (int)$record['eoo_actor'], 'detail' => $detail ];
 	}
 
 	/** Internal projection: members contains private database cursors and must never be returned by an API. */
-	public static function project( iterable $records ): array {
+	public static function project( iterable $records, array $aliases = [] ): array {
 		$groups = [];
 		$totals = [];
 		$seen = [];
 		$members = [];
 		foreach ( $records as $record ) {
 			$record = (array)$record;
-			$event = self::publicEvent( $record );
+			$event = self::publicEvent( $record, $aliases );
 			if ( $event === null ) { continue; }
 			$actor = (int)$record['eoo_actor'];
 			$zone = self::subject( $event, 'zone' );
@@ -109,8 +109,8 @@ final class DropObservationSummary {
 	}
 
 	/** Public detail allowlist for a row already admitted through a published group. */
-	public static function detail( array $record, string $entryId ): ?array {
-		$event = self::publicEvent( $record );
+	public static function detail( array $record, string $entryId, array $aliases = [] ): ?array {
+		$event = self::publicEvent( $record, $aliases );
 		if ( $event === null || !hash_equals( self::entryId( $event ), $entryId ) ) { return null; }
 		return self::detailFields( $record, $event );
 	}
@@ -128,7 +128,7 @@ final class DropObservationSummary {
 			'quantity' => $event['quantity'], 'characterName' => $character, 'sourceKind' => 'explicit-corpse' ];
 	}
 
-	private static function eligibleEvent( array $record ): ?array {
+	private static function eligibleEvent( array $record, array $aliases ): ?array {
 		$actor = $record['eoo_actor'] ?? null;
 		$json = $record['eoo_payload'] ?? null;
 		if ( !is_numeric( $actor ) || (int)$actor < 1 || !is_string( $json ) || strlen( $json ) > ObservationPayload::MAX_EVENT_BYTES ) { return null; }
@@ -145,7 +145,7 @@ final class DropObservationSummary {
 		// Named providers can be merchants. Inferred targets are not corpse evidence.
 		if ( $event['kind'] !== 'loot' || $event['sourceKind'] !== 'explicit-corpse' ||
 			self::subject( $event, 'zone' ) === '' || self::subject( $event, 'npc' ) === '' || self::subject( $event, 'item' ) === '' ) { return null; }
-		return $event;
+		return DropIdentity::normalize( $event, $aliases );
 	}
 
 	private static function entryId( array $event ): string {

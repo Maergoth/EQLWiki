@@ -335,6 +335,12 @@ character attribution). Start with `extension.json`, `includes/Hooks.php`,
   annotations always take precedence. The scoped report browser and its
   submission history use the original report provenance.
   Both readers fold numeric rank suffixes into the base item before paging.
+  `DropIdentity` keeps Sebilis difficulty separate from instance and resolves
+  direct item redirects. Original Mana Robe and Manna Robe spellings take
+  precedence over conflicting catalog titles. `DropReplay` excludes only
+  corroborated repeat deliveries from the projection. The append-only raw
+  event and receipt stores retain all accepted IDs. See the
+  [review and correction procedure](CUMULATIVE_DROPS.md#reviewing-repeated-uploads-and-name-changes).
   They combine quantities and reports, count distinct contributors across ranks
   and include ranked submissions in the base item's history. The browser combines
   servers and expands individual submissions with UTC
