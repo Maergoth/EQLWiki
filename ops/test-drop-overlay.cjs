@@ -130,6 +130,42 @@ function fixture( get, options = {} ) {
     assert.equal( syncFailure.root.querySelectorAll( '.eql-drop-generated' ).length, 0 );syncFailure.close();
 
     const card = content => '<div class="eql-mobpage"><div class="eql-mobpage-loot"><h2>Known Loot</h2>' + content + '</div></div>';
+    const spellName = 'Spell: Touch of Zin`ara';
+    const scroll = fixture( null, { html: card( '<ul>' +
+        '<li id="scroll">  <div class="hbdiv"><a href="/wiki/Spell:_Touch_of_Zin%60ara">Scroll label</a>' +
+        '<span class="hb"><div class="itembg"><a href="/wiki/Touch_of_Zin%60ara">Effect</a> 25%</div></span></div>' +
+        ' <span class="drare">(Ultra-Rare)</span></li>' +
+        '<li class="eql-recorded-loot-item"><a href="/wiki/Spell%3A_Touch_of_Zin%60ara">Recorded scroll</a></li>' +
+        '<li id="other-scroll"><a href="/index.php?title=Spell%3A_Other_Touch">Other label</a> (7%)</li>' +
+        '<li id="plain-scroll">Spell: Third Touch of Zin`ara (Ultra-Rare)</li></ul>' ) } );
+    await turn();await turn();
+    const scrollRows = [ spellName, 'Spell: Other Touch', 'Spell: Third Touch of Zin`ara' ].map( item =>
+        row( { item, itemTitle: null, reports: 10, totalReports: 40 } ) );
+    const scrollLink = scroll.root.querySelector( '#scroll a' );
+    scroll.render( scrollRows );scroll.render( scrollRows );
+    assert.equal( scroll.root.querySelectorAll( '.eql-drop-observed-item' ).length, 0, 'Manual spell scrolls replace observed rows even without an API itemTitle.' );
+    assert.equal( scroll.root.querySelector( '#scroll a' ), scrollLink );
+    assert.equal( scrollLink.textContent, 'Scroll label' );
+    assert.equal( scroll.root.querySelector( '#scroll .drare' ).textContent, '(Ultra-Rare)' );
+    assert.equal( scroll.root.querySelector( '#scroll .hb a' ).textContent, 'Effect' );
+    assert.deepEqual( [ ...scroll.root.querySelectorAll( '#scroll .eql-drop-observed' ) ].map( node => node.textContent ), [ ' (25%)' ] );
+    assert.ok( scroll.root.querySelector( '.eql-recorded-loot-item' ).classList.contains( 'eql-drop-suppressed-item' ) );
+    assert.equal( scroll.root.querySelector( '#other-scroll' ).textContent, 'Other label (7%)', 'The authored percentage takes precedence.' );
+    assert.equal( scroll.root.querySelector( '#plain-scroll a' ).textContent, 'Spell: Third Touch of Zin`ara' );
+    scroll.render( [ row( { item: spellName, itemTitle: spellName, reports: 1 } ) ] );
+    assert.equal( scroll.root.querySelector( '.eql-drop-generated' ), null, 'One report adds neither a second scroll nor a rate.' );
+    scroll.render( [ row( { item: 'Touch of Zin`ara', itemTitle: null } ) ] );
+    assert.equal( scroll.root.querySelectorAll( '.eql-drop-observed-item' ).length, 1, 'The spell effect and the scroll are distinct.' );
+    scroll.close();
+
+    const unsafeScroll = fixture( null, { html: card( '<ul>' +
+        '<li><a href="/wiki/Special:Other">Namespace</a></li>' +
+        '<li><a href="/wiki/Spell:_Special:Other">Nested colon</a></li>' +
+        '<li><a href="https://other.example/wiki/Spell:_Other">External</a></li></ul>' ) } );
+    await turn();await turn();
+    unsafeScroll.render( [ 'Special:Other', 'Spell: Special:Other', 'Spell: Other' ].map( item => row( { item, itemTitle: null } ) ) );
+    assert.equal( unsafeScroll.root.querySelectorAll( '.eql-drop-observed-item' ).length, 3, 'Namespaces and off-site links cannot claim a manual match.' );
+    unsafeScroll.close();
     const piece = ( item, lootSet, data ) => row( { item, itemTitle: item, lootSet, ...data } );
     const armor = 'Bronze Armor Set', weapons = 'Fine Steel Weapons', treasure = 'Classic Mid-Tier Treasures';
     const drops = [

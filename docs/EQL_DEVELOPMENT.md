@@ -421,6 +421,9 @@ pooled API and `node ops/test-drop-overlay.cjs` with jsdom for rendering.
 Check that two different base items collapse across API pages, one item plus
 a rank stays a singleton, and Motes and Fragments disappear. Verify existing
 set links, hand-entered rates, keyboard focus and narrow layouts on staging.
+For a scroll, test a same-wiki `Spell:` link against a matching raw item name
+with no `itemTitle`. Expect one manual entry with its original hover and rarity.
+Check that an authored rate still wins and the effect link remains distinct.
 For the kobold king example, expect Bronze Armor Set, Fine Steel Weapons and
 Classic Mid-Tier Treasures when the observed pool contains multiple pieces of
 each. The full Drop Database should still show the individual observations.
