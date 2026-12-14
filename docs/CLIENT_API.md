@@ -135,7 +135,16 @@ The read-only GET API `action=eqldrops&format=json` exposes the same projection,
 with optional `zone`, `npc`, `item`, `instance`, `q`, `offset` and
 `limit` (1–500). Source filters use exact reported/canonical title identities.
 An exact item filter accepts either the base name or its ranked form.
-For example, both `item=Ring` and `item=Ring%20%2B4` return the complete
+Direct local item redirects are resolved when observations are classified.
+Mana Robe and Manna Robe retain the observed spelling even if a client
+supplied a different wiki title. NPC pool rows may include `itemAliases`
+for matching authored links. For Sebilis, send the original entry text in
+`zone` and the page name Old Sebilis in `zoneTitle`. The browser and API
+display Old Sebilis and expose optional `difficulty` (Solo or Group)
+separately from `instance`. A base-zone query includes every difficulty.
+Use the full label with its suffix for a single difficulty. The scope
+denominator is specific to zone, difficulty, NPC and instance.
+Both `item=Ring` and `item=Ring%20%2B4` return the complete
 Ring group. General search matches the displayed base name. These title
 claims are not an editorial verification of the reports.
 The browser uses the repository's `searchSummary()` path, and scoped HTTP API

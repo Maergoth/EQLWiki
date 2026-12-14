@@ -34,8 +34,8 @@ final class SpecialDropDatabase extends SpecialPage {
         $out->addHTML( Html::element( 'p', [], 'Each base item includes reports from all its ranks. Expand an entry to see the individual submissions.' ) );
         $out->addHTML( Html::rawElement( 'details', [ 'class' => 'eql-drop-about' ],
             Html::element( 'summary', [], 'About these observations' ) .
-            Html::element( 'p', [], 'Observed % is the item’s share of reported loot for the same zone, NPC and instance, across servers and tiers. It is not a per-kill drop chance: unlooted items, zero-drop kills and overlapping reports are not fully known.' ) .
-            Html::element( 'p', [], 'Times reported counts loot events; a single event may contain several copies. Quantity appears inside the submission history. Entries appear after their first eligible report. Results refresh within five minutes.' ) ) );
+            Html::element( 'p', [], 'The percentage shows the item’s share of reported loot for the same zone, NPC, instance and difficulty across servers and tiers. Solo and Group describe the difficulty when known. The instance can still be unknown.' ) .
+            Html::element( 'p', [], 'Reports can overlap or miss kills, so this percentage cannot establish a drop chance per kill. A single report may include several copies. Expand an entry to see quantities. Entries appear after their first eligible report. Results refresh within five minutes.' ) ) );
         $out->addHTML( $this->integrationGuide() );
         $out->addHTML( $this->form( $filters ) );
         try {
@@ -120,7 +120,7 @@ final class SpecialDropDatabase extends SpecialPage {
 
     private function table( array $rows, string $snapshot, bool $detailsAvailable = true ): string {
         $html = '<div class="eql-drop-table-scroll"><table class="wikitable eql-drop-table"><caption>Observed loot</caption><thead><tr>';
-        foreach ( [ 'Zone', 'NPC', 'Item', 'Instance', 'Times reported', '% of reported drops', 'Submissions' ] as $label ) {
+        foreach ( [ 'Zone', 'NPC', 'Item', 'Instance / difficulty', 'Times reported', '% of reported drops', 'Submissions' ] as $label ) {
             $html .= Html::element( 'th', [ 'scope' => 'col' ], $label );
         }
         $html .= '</tr></thead><tbody>';
@@ -133,7 +133,11 @@ final class SpecialDropDatabase extends SpecialPage {
                     ? $this->getLinkRenderer()->makeLink( $title, $label ) : Html::element( 'span', [], $label );
                 $html .= Html::rawElement( 'td', [], $link );
             }
-            foreach ( [ ucfirst( $row['instance'] ), number_format( $row['reports'] ), number_format( $row['reportShare'], 1 ) . '%' ] as $value ) {
+            $instance = ucfirst( $row['instance'] );
+            if ( isset( $row['difficulty'] ) ) {
+                $instance .= ' / ' . $row['difficulty'];
+            }
+            foreach ( [ $instance, number_format( $row['reports'] ), number_format( $row['reportShare'], 1 ) . '%' ] as $value ) {
                 $html .= Html::element( 'td', [], $value );
             }
             if ( !$detailsAvailable ) {

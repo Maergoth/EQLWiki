@@ -99,6 +99,7 @@ jobs:
           php ops/test-drop-set-lookup.php
           php ops/test-drop-integration.php
           php ops/test-drop-cumulative.php
+          php ops/test-drop-replay.php
           php ops/test-eoz-installers.php
           php ops/test-hover-item-metadata.php
       - name: Check automatic NPC recorded loot
