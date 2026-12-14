@@ -351,7 +351,9 @@ character attribution). Start with `extension.json`, `includes/Hooks.php`,
   inline item stat cards. Multi-percent legacy rate blocks remain literal;
   no number is selected or reinterpreted.
   Plain names or ordinary wikilinks suffice for manual list entries; manual
-  rows replace matching generated rows. [NpcLootSets](../extensions/EQLClientData/includes/NpcLootSets.php)
+  rows replace matching generated rows. For scrolls, the overlay matches the full
+  `Spell: ` item name even when `itemTitle` is absent. The spell effect keeps a
+  separate identity. [NpcLootSets](../extensions/EQLClientData/includes/NpcLootSets.php)
   adds optional `lootSet` titles to NPC pool rows using the public set pages and
   `EqlNpcLootWikitext::displaySetItems`. The [overlay](../extensions/EQLClientData/resources/drop-database.js)
   hides ranked variants, Motes and Potential upgrades. It replaces generated rows
