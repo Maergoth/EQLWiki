@@ -4,7 +4,8 @@
  *
  * Keep this file, ItemLootSourceCounts.php and zone-catalog.json together in
  * MediaWiki's maintenance/ directory, with the matching EQLWiki
- * extensions/DynamicZoneList/NpcLootWikitext.php source.
+ * extensions/DynamicZoneList/NpcLootWikitext.php source. Full builds also
+ * require the EQLClientData cumulative drop projection to be ready.
  * Run through maintenance/run.php. This reads the wiki locally; it does not
  * make HTTP/API requests back to eqlwiki.com.
  */
@@ -217,6 +218,7 @@ class BuildEyeOfZommPack extends Maintenance {
             'wikiEntities' => $this->wikiEntityIndex(),
         ];
 
+        $this->includeObservedDrops( $pack, $dbr, $limit );
         $this->writeAtomicJson( $output, $pack );
 
         $this->output( "\nComplete.\n" );
@@ -225,6 +227,21 @@ class BuildEyeOfZommPack extends Maintenance {
         $this->output( 'Items: ' . count( $items ) . " (skipped pages: {$itemSkipped})\n" );
         $this->output( 'Embedded item icons: ' . count( $icons ) . "\n" );
         $this->output( "Output: {$output}\n" );
+    }
+
+    /** Only full builds may advertise a complete, independently observed loot table. */
+    private function includeObservedDrops( array &$pack, $db, int $limit ): void {
+        if ( $limit > 0 ) {
+            return;
+        }
+        $observed = \EQLClientData\CumulativeDropReader::exportObservedDrops( $db );
+        if ( empty( $observed['drops'] ) || ( $observed['count'] ?? 0 ) < 1 ) {
+            throw new RuntimeException( 'Refusing to publish an empty observed drop table.' );
+        }
+        // Names can lack a rich wiki record. Never promote reports to authored sources.
+        $pack['observedDrops'] = (object)$observed['drops'];
+        $pack['meta']['observedDropsVersion'] = 1;
+        $pack['meta']['counts']['observedDrops'] = $observed['count'];
     }
 
     private function loadZoneCatalog(): void {

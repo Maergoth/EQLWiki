@@ -289,6 +289,52 @@ pagination and failures. `node ops/test-drop-overlay.cjs` (jsdom) exercises actu
 notes, append behavior, source scopes and failures. These do not establish live
 authentication or uploads. Verify real article integration separately on staging.
 
+### Downloading observed loot by NPC
+
+Use the [live Trakanon example](https://eqlwiki.com/api.php?action=eqldrops&format=json&formatversion=2&pool=npc&npc=Trakanon&limit=500&origin=*)
+to read the individual items that feed the grey loot display. Replace `npc`
+with the exact, URL-encoded NPC name. For a public browser request use
+`origin=*` without credentials. Check `eqldrops.available`, read
+`eqldrops.rows`, and advance `offset` by the page length while
+`eqldrops.hasMore` is true. `formatversion=2` returns JSON booleans.
+Omit `pool=npc` for separate zone and instance rows. The page's wikitext
+alone does not contain this overlay.
+
+For offline use, fetch the [GitHub manifest](https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/manifest.json),
+verify the compressed pack's byte length and SHA-256, then gunzip and parse
+the JSON. Full schema-3 packs with `meta.observedDropsVersion === 1` contain
+`observedDrops`, keyed by exact NPC name. A missing version means the
+dataset predates this field or is a limited build. Each NPC maps to a list
+of scopes with `zone`, `instance`, optional `difficulty`, `totalReports`
+and `items`. Each item has `item` (base name), `reports` and `quantity`.
+`meta.counts.observedDrops` counts item rows across scopes.
+
+```js
+function reportedLoot(pack, npc) {
+  if (pack.meta.observedDropsVersion !== 1) throw new Error('Refresh the dataset');
+  const scopes = Object.hasOwn(pack.observedDrops, npc) ? pack.observedDrops[npc] : [];
+  const items = new Map();
+  let totalReports = 0;
+  for (const scope of scopes) {
+    totalReports += scope.totalReports;
+    for (const row of scope.items) {
+      const sum = items.get(row.item) ?? { item: row.item, reports: 0, quantity: 0 };
+      sum.reports += row.reports;
+      sum.quantity += row.quantity;
+      items.set(row.item, sum);
+    }
+  }
+  return { totalReports, items: [...items.values()] };
+}
+```
+
+The table preserves single reports, set members, motes and items without
+wiki articles. The wiki hides motes, groups sets, and gives authored loot
+precedence when rendering. To show both kinds of evidence, also match
+`items[].dropSources[].name` against the NPC, retain the authored item on
+overlap and attach its observed counts. A report share uses the report total
+once per scope. Kill counts and per-kill probabilities are unknown.
+
 ## Separate, narrow activation
 
 1. Review/deploy exact extension source through staging, then scoped production

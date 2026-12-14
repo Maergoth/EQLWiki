@@ -400,6 +400,16 @@ settings, generated packs, and other private data outside the source PR.
 bootstrapping MediaWiki, contacting a database, writing a pack, or publishing data.
 It does not substitute for checking an approved rebuilt dataset.
 
+A full pack requires the matching EQLClientData extension and a ready,
+nonempty cumulative projection. The builder stops before publishing if
+the aggregate read fails. Limited test builds omit observed drops. On a
+reviewed refresh verify `meta.observedDropsVersion = 1` and compare
+`meta.counts.observedDrops` with the number of item rows under all
+NPC scopes. Each scope's reports must sum to its `totalReports`.
+Compare a sampled NPC with the [public API](docs/CLIENT_API.md#downloading-observed-loot-by-npc)
+and allow for reports received since the build. Do not publish submission
+history, contributor data or private identifiers.
+
 Global classification metadata uses `meta.lootSourceCountsVersion = 1` and the
 top-level `lootSourceCounts` catalog, including statless and missing item titles;
 rich item records mirror its count/completeness/canonical-NPC fields. Verify

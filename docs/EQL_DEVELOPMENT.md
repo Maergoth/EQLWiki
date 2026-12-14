@@ -561,6 +561,14 @@ namespace targets, notes, comments and prose cannot invent drops; no item record
 may be synthesized from a missing/statless item page. `npcLootSourcesIncluded`
 and reconciliation counters distinguish rebuilt datasets from older exports.
 
+For observed drops, run both `php ops/test-eoz-exporter.php` and
+`php ops/test-drop-cumulative.php`. Compare the [offline table](CLIENT_API.md#downloading-observed-loot-by-npc)
+with scoped public rows, including unlinked names, one-report items, tier
+merging, distinct Sebilis difficulties and the all-scope NPC denominator.
+Only export public aggregate fields. Refuse incomplete projections and check
+that limited builds omit both the map and its version. Leave the page-derived
+source counts unchanged when an observation has no authored counterpart.
+
 The fixture evaluates actual exporter methods with synthetic page objects;
 it does not bootstrap MediaWiki or prove live database coverage.
 Global count regressions also cover duplicate merchant `items_sold` parameters

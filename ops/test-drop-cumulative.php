@@ -19,6 +19,7 @@ namespace MediaWiki\Maintenance {
 	}
 }
 namespace {
+use EQLClientData\CumulativeDropReader as Reader;
 use EQLClientData\CumulativeDropStore as Store;
 require __DIR__ . '/../includes/libs/rdbms/encasing/Subquery.php';
 require __DIR__ . '/../extensions/EQLClientData/includes/ObservationPayload.php';
@@ -169,6 +170,11 @@ check( $notInstalled['historyMode'] === 'recent-window' && $notInstalled['cumula
 cumulativeDDL( $db );
 $cache = new WANObjectCache();$repository = new \EQLClientData\DropDatabaseRepository( new Provider( $db ), $cache );
 check( Store::state( $db )->dps_ready == 0, 'New schema cannot publish partial cumulative totals.' );
+$unavailable = 'Observed drop table is empty, incomplete or not ready.';
+$db->pdo->beginTransaction();
+$db->pdo->exec( 'UPDATE eql_drop_state SET dps_ready=1 WHERE dps_id=1' );
+refuses( fn () => Reader::exportObservedDrops( $db ), $unavailable );
+$db->pdo->rollBack();
 $building = $repository->getSummary();check( $building['historyMode'] === 'recent-window' && $building['cumulativeStatus'] === 'backfilling', 'Incomplete projection exposes its explicit fallback status.' );
 $db->pdo->beginTransaction();
 for ( $i = 1; $i <= 100003; $i++ ) {
@@ -187,6 +193,7 @@ $db->newSelectQueryBuilder()->select( 'eos_id' )->from( 'eql_eoz_state' )->where
 $ahead = $db->selectRow( 'eql_eoz_observations', '*', [ 'eoo_id' => 100003 ], __METHOD__ );
 Store::accepted( $db, [ $ahead ] );$db->endAtomic( __METHOD__ );
 check( Store::state( $db )->dps_ready == 0, 'New-writer projection ahead of a running backfill never activates partial totals.' );
+refuses( fn () => Reader::exportObservedDrops( $db ), $unavailable );
 $seen = $db->pdo->query( 'SELECT COUNT(*) FROM eql_drop_records' )->fetchColumn();$revision = Store::state( $db )->dps_revision;
 $db->failInsert = 'eql_drop_entries';
 // A new item forces an entry insert; failure must undo marker, source and contributor writes.
@@ -492,9 +499,77 @@ check( (int)$db->pdo->query( "SELECT COUNT(*) FROM eql_eoz_observations o JOIN e
 	WHERE o.eoo_batch IN ('delivery-920010','delivery-920020') AND r.dpr_entry IS NULL" )->fetchColumn() === 6,
 	'Both later batches retain all six raw observations with durable exclusion markers.' );
 
+// Public EOZ data includes rows beyond the API page size, even without catalog titles.
+$extraDrops = [];
+$db->startAtomic( __METHOD__, $db::ATOMIC_CANCELABLE );
+for ( $i = 0; $i <= 500; $i++ ) {
+	$extraDrops[] = raw( $db, 940000 + $i, [
+		'npc' => 'A synthetic loot keeper', 'zone' => 'An uncatalogued zone',
+		'item' => $i ? "Test loot $i" : 'Fragment of Superior Potential', 'instance' => 'unknown'
+	], 712 );
+}
+Store::accepted( $db, $extraDrops );
+$db->endAtomic( __METHOD__ );
+
+$reads = count( $db->selects );
+$export = Reader::exportObservedDrops( $db );
+$queries = array_slice( $db->selects, $reads );
+check( count( $queries ) === 1 && !isset( $queries[0]['options']['LIMIT'] ) &&
+	!preg_match( '/eql_eoz_|drop_records|contribut|actor|den_id|dpr_|dco_/i',
+		implode( ' ', $queries[0]['tables'] ) . ' ' . implode( ' ', $queries[0]['fields'] ) ),
+	'One unpaged aggregate read omits raw observations, member identities, details and contributor data.' );
+$expected = [];
+$offset = 0;
+do {
+	$page = $repository->getSummary( [ 'offset' => $offset, 'limit' => 500 ] );
+	foreach ( $page['rows'] as $row ) {
+		$scope = [ 'zone' => $row['zone'], 'instance' => $row['instance'] ];
+		if ( isset( $row['difficulty'] ) ) { $scope['difficulty'] = $row['difficulty']; }
+		$key = json_encode( $scope, JSON_THROW_ON_ERROR );
+		$expected[$row['npc']][$key] ??= $scope + [ 'totalReports' => $row['totalReports'], 'items' => [] ];
+		$expected[$row['npc']][$key]['items'][] = [
+			'item' => $row['item'], 'reports' => $row['reports'], 'quantity' => $row['quantity']
+		];
+	}
+	$offset += count( $page['rows'] );
+} while ( $page['hasMore'] );
+ksort( $expected, SORT_STRING );
+check( $offset > 500 && $export === [ 'drops' => array_map( 'array_values', $expected ), 'count' => $offset ],
+	'Exactly the public NPC, scope and item fields match every browser page in stable binary order.' );
+check( count( $export['drops']['A synthetic loot keeper'][0]['items'] ) === 501 &&
+	$export['drops']['A synthetic loot keeper'][0]['items'][0]['item'] === 'Fragment of Superior Potential',
+	'The full export preserves uncatalogued singletons and items hidden only on NPC pages.' );
+check( $export['drops']['A ranked guardian'][0]['items'][1] === [ 'item' => 'Quartz', 'reports' => 8, 'quantity' => 23 ] &&
+	$export['drops']['A ranked guardian'][1]['totalReports'] === 1,
+	'Ranks merge exactly once within each instance, preserving report and quantity totals.' );
+$exportScopes = $export['drops'][$aliasNpc['npc']];
+check( array_column( $exportScopes, 'difficulty' ) === [ 'Group', 'Solo' ] &&
+	array_column( $exportScopes[1]['items'], 'item' ) === [ 'Mana Robe', 'Manna Robe', 'Test Relic' ] &&
+	array_column( $export['drops'][$replayNpc['npc']][0]['items'], 'reports' ) === [ 1, 1, 1 ],
+	'Export keeps distinct difficulties and robe spellings, merges aliases, and excludes confirmed replays.' );
+
+// Corrupt only the disposable SQL fixture and roll back every change.
+$scopeId = $db->selectField( 'eql_drop_entries', 'den_scope', [ 'den_npc' => 'A synthetic loot keeper' ], __METHOD__ );
+foreach ( [
+	'DELETE FROM eql_drop_scopes WHERE dsc_id=' . $db->addQuotes( $scopeId ) => 'Incomplete observed drop scope.',
+	'DELETE FROM eql_drop_entries WHERE den_scope=' . $db->addQuotes( $scopeId ) => $unavailable,
+	'UPDATE eql_drop_scopes SET dsc_reports=502 WHERE dsc_id=' . $db->addQuotes( $scopeId ) => 'Incomplete observed drop scope.',
+	'UPDATE eql_drop_entries SET den_quantity=0 WHERE den_scope=' . $db->addQuotes( $scopeId ) => 'Invalid observed drop aggregate.'
+] as $sql => $error ) {
+	$db->pdo->beginTransaction();
+	try {
+		$db->pdo->exec( $sql );
+		refuses( fn () => Reader::exportObservedDrops( $db ), $error );
+	} finally {
+		$db->pdo->rollBack();
+	}
+}
+check( Reader::exportObservedDrops( $db ) === $export, 'Identical aggregate data yields the same export after rollback.' );
+
 $beforeDeactivate = $db->pdo->query( 'SELECT SUM(den_reports) FROM eql_drop_entries' )->fetchColumn();
 Store::deactivate( $db );check( Store::state( $db )->dps_ready == 0 && $db->pdo->query( 'SELECT SUM(den_reports) FROM eql_drop_entries' )->fetchColumn() == $beforeDeactivate,
 	'Deactivation changes only readiness and preserves every count.' );
+refuses( fn () => Reader::exportObservedDrops( $db ), $unavailable );
 Store::backfill( $db );
 require __DIR__ . '/backfill-drop-summaries.php';
 $command = new \BackfillDropSummaries();$command->services = new class( $db ) {

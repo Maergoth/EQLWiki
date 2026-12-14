@@ -16,6 +16,69 @@ final class CumulativeDropReader {
 		return "CASE WHEN INSTR($column,'+') = 0 THEN $column ELSE COALESCE(NULLIF($base,''),$column) END";
 	}
 
+	/**
+	 * Full, public Eye of Zomm export. Read only aggregates, without a submission
+	 * manifest or a fallback to a recent window. Check readiness, scope coverage
+	 * and the per-scope denominators in the same snapshot as the item counts.
+	 *
+	 * @return array{drops: array<string,list<array>>, count: int} Count is scoped base items.
+	 */
+	public static function exportObservedDrops( $db ): array {
+		$scopeCount = new Subquery( $db->selectSQLText(
+			'eql_drop_scopes', [ 'scope_count' => 'COUNT(*)' ], [], __METHOD__
+		) );
+		$records = $db->select( [
+			'e' => 'eql_drop_entries', 's' => 'eql_drop_scopes', 'd' => 'eql_drop_state', 't' => $scopeCount
+		], [
+			'npc' => 'MAX(e.den_npc)', 'zone' => 'MAX(e.den_zone)', 'instance' => 'MAX(e.den_instance)',
+			'base_item' => self::baseItemSql( 'e.den_item' ), 'reports' => 'SUM(e.den_reports)',
+			'quantity' => 'SUM(e.den_quantity)', 'total_reports' => 'MAX(s.dsc_reports)',
+			'scope_count' => 'MAX(t.scope_count)'
+		], [], __METHOD__, [
+			'GROUP BY' => 'e.den_scope,base_item', 'ORDER BY' => 'npc,zone,instance,base_item'
+		], [
+			's' => [ 'LEFT JOIN', 's.dsc_id=e.den_scope' ],
+			'd' => [ 'INNER JOIN', 'd.dps_id=1 AND d.dps_ready=1' ],
+			't' => [ 'INNER JOIN', '1=1' ]
+		] );
+
+		$drops = [];
+		$count = $scopes = $remaining = 0;
+		$previous = null;
+		foreach ( $records as $record ) {
+			$npc = $record->npc;
+			$key = [ $npc, $record->zone, $record->instance ];
+			if ( $previous !== $key ) {
+				$total = (int)$record->total_reports;
+				if ( $remaining !== 0 || $total < 1 || $npc === '' || $record->zone === '' ||
+					!in_array( $record->instance, [ 'normal', 'raid', 'unknown' ], true ) ) {
+					throw new \RuntimeException( 'Incomplete observed drop scope.' );
+				}
+				// Group by the stored zone before splitting out Sebilis difficulty.
+				$display = DropIdentity::display( [ 'zone' => $record->zone ] );
+				$scope = [ 'zone' => $display['zone'], 'instance' => $record->instance ];
+				if ( isset( $display['difficulty'] ) ) { $scope['difficulty'] = $display['difficulty']; }
+				$drops[$npc][] = $scope + [ 'totalReports' => $total, 'items' => [] ];
+				$index = array_key_last( $drops[$npc] );
+				$previous = $key;
+				$remaining = $total;
+				$scopes++;
+			}
+			$reports = (int)$record->reports;
+			$quantity = (int)$record->quantity;
+			if ( $record->base_item === '' || $reports < 1 || $reports > $remaining || $quantity < $reports ) {
+				throw new \RuntimeException( 'Invalid observed drop aggregate.' );
+			}
+			$remaining -= $reports;
+			$drops[$npc][$index]['items'][] = [ 'item' => $record->base_item, 'reports' => $reports, 'quantity' => $quantity ];
+			$count++;
+		}
+		if ( !$count || $remaining !== 0 || $scopes !== (int)$record->scope_count ) {
+			throw new \RuntimeException( 'Observed drop table is empty, incomplete or not ready.' );
+		}
+		return [ 'drops' => $drops, 'count' => $count ];
+	}
+
 	public function summary( $db, array $filters, array $contains = [] ): array {
 		$item = self::baseItemSql( 'e.den_item' );
 		$conditions = [];
