@@ -156,7 +156,8 @@
 		}
 
 		hideTimer = setTimeout(function () {
-			ensureHoverContainer().css('display', 'none');
+			// A cached item may already have taken over the shared container.
+			ensureHoverContainer().not('.eql-item-preview').css('display', 'none');
 		}, 0);
 	}
 

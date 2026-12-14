@@ -359,8 +359,12 @@ For canonical URLs, robots, sitemap and item-description changes, run the focuse
 checks in the [SEO guide](EQL_SEO.md#checks-and-release). Verify both environments:
 staging must retain its hostname, access gate, `noindex` policy and disabled
 sitemap. Source fixtures do not establish web-server redirects or live access.
-Include `php ops/test-ajax-hover.php` when checking item previews; its synthetic
-execution test does not replace a live tooltip request.
+For item previews run `php ops/test-ajax-hover.php` and
+`node ops/test-item-hover.cjs` (jsdom). The latter renders observed NPC loot
+after the skin loads, using bundled jQuery and synthetic helper responses.
+On a live NPC page, hover a generated item without moving the pointer again.
+Check its icon and stats, move away, then return to the same link. Check that
+manual cards still open and grouped drops still link to their set pages.
 `python ops/test-hover-response.py` also exercises actual HTTP header handling
 with synthetic parser/database inputs, including standalone versus transcluded
 list output. Run `php ops/test-canonical-sitemap.php` for the registered native
