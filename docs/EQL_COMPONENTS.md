@@ -411,7 +411,11 @@ content; historical template fields and rendered structures are contracts.
 | [`DynamicQuestItemList`](../extensions/DynamicQuestItemList/) | `{{Special:DynamicQuestItemList}}`, optional category subpage; `dqil_action=chunk` API-like endpoint | Renders a filter/table shell then sequentially fetches 500 rows per chunk. Completed HTML caches 12 hours in localStorage (sessionStorage fallback). `dqil:v8` key includes category/count/limit, **not item revisions**: unchanged membership can leave edited rows stale. Emits `wikipage.content`; preserves Notes/Lore without adding unwanted categories to the listing page. |
 
 The hover stack uses `span.ih a`, a shared `#itemHoverContainer`, `itemeff`,
-merchant and spell markers. `spell-effect-hover.js` parses SpellHoverLink lazily;
+merchant and spell markers. EQLImmersive's `item-hover.js` handles mouse entry
+and keyboard focus on item links, including observed drops inserted after load.
+The link title selects the local AjaxHoverHelper card. Successful previews stay
+in a bounded page-local cache. Group links and unresolved drops skip this lookup.
+`spell-effect-hover.js` parses SpellHoverLink lazily;
 `merchant-spell-hover.js` hydrates merchant spells together. Keep tooltip markup
 and API output aligned when changing a template or a parser.
 
