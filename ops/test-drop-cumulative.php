@@ -22,6 +22,8 @@ namespace {
 use EQLClientData\CumulativeDropStore as Store;
 require __DIR__ . '/../includes/libs/rdbms/encasing/Subquery.php';
 require __DIR__ . '/../extensions/EQLClientData/includes/ObservationPayload.php';
+require __DIR__ . '/../extensions/EQLClientData/includes/DropIdentity.php';
+require __DIR__ . '/../extensions/EQLClientData/includes/DropReplay.php';
 require __DIR__ . '/../extensions/EQLClientData/includes/DropObservationSummary.php';
 require __DIR__ . '/../extensions/EQLClientData/includes/CumulativeDropStore.php';
 require __DIR__ . '/../extensions/EQLClientData/includes/CumulativeDropReader.php';
@@ -407,6 +409,88 @@ check( (int)$db->selectField( 'eql_drop_entries', 'den_reports', [ 'den_item' =>
 	'The grouped read leaves the existing projection identities and counts intact.' );
 check( array_column( $repository->getDetail( $legacyRankId, $legacyRankToken )['rows'], 'quantity' ) === [ 4, 3 ],
 	'A pre-deployment rank-specific history keeps only its original members until expiry.' );
+
+// Isolate known redirect hints from the synthetic rank and legacy scopes above.
+$aliases = [ 'Old Test Relic' => 'Test Relic' ];
+$aliasRepository = new \EQLClientData\DropDatabaseRepository( new Provider( $db ), new WANObjectCache(), $aliases );
+$aliasNpc = [ 'npc' => 'A synthetic relic keeper' ];
+$mode = [ 'zoneTitle' => 'Old Sebilis', 'instance' => 'unknown', 'item' => 'Old Test Relic' ] + $aliasNpc;
+$db->startAtomic( __METHOD__, $db::ATOMIC_CANCELABLE );
+$aliasRecords = [
+	raw( $db, 910001, [ 'zone' => 'The Ruins of Sebilis', 'item' => 'Old Test Relic +2', 'quantity' => 2 ] + $aliasNpc, 407 ),
+	raw( $db, 910002, [ 'zone' => 'Old Sebilis', 'item' => 'Test Relic', 'quantity' => 3 ] + $aliasNpc, 408 ),
+	raw( $db, 910003, [ 'zone' => 'Sebilis', 'item' => 'Relic label', 'itemTitle' => 'Old Test Relic', 'quantity' => 4 ] + $aliasNpc, 407 ),
+	raw( $db, 910004, [ 'zone' => 'Ruins of Sebilis', 'item' => 'Mana robe +1', 'itemTitle' => 'Manna Robe' ] + $aliasNpc, 407 ),
+	raw( $db, 910005, [ 'zone' => 'Old Sebilis', 'item' => 'Manna Robe', 'itemTitle' => 'Mana Robe' ] + $aliasNpc, 408 ),
+	raw( $db, 910006, [ 'zone' => 'The Ruins of Sebilis - Solo', 'quantity' => 5 ] + $mode, 407 ),
+	raw( $db, 910007, [ 'zone' => 'The Ruins of Sebilis - Group', 'quantity' => 6 ] + $mode, 408 ),
+	raw( $db, 910008, [ 'zone' => 'New Sebilis Expedition', 'item' => 'Another relic' ] + $aliasNpc, 409 )
+];
+Store::accepted( $db, $aliasRecords, $aliases );
+$db->endAtomic( __METHOD__ );
+$allModes = $aliasRepository->getSummary( [ 'zone' => 'Old Sebilis' ] + $aliasNpc );
+check( $allModes['totalRows'] === 5 && array_unique( array_column( $allModes['rows'], 'zone' ) ) === [ 'Old Sebilis' ] &&
+	array_unique( array_column( $allModes['rows'], 'zoneTitle' ) ) === [ 'Old Sebilis' ],
+	'The canonical zone filter includes both difficulties and excludes New Sebilis Expedition.' );
+$normal = [ 'zone' => 'The Ruins of Sebilis', 'instance' => 'normal' ] + $aliasNpc;
+$relicPage = $aliasRepository->getSummary( [ 'item' => 'Old Test Relic +4' ] + $normal );
+$relic = $relicPage['rows'][0];
+check( $relicPage['totalRows'] === 1 && $relic['item'] === 'Test Relic' && $relic['itemTitle'] === 'Test Relic' &&
+	!isset( $relic['difficulty'] ) && $relic['reports'] === 3 && $relic['quantity'] === 9 &&
+	$relic['contributors'] === 2 && $relic['totalReports'] === 5 && $relic['reportShare'] === 60.0,
+	'Redirect and canonical submissions share one scoped count with distinct actors and the full denominator.' );
+check( $aliasRepository->getSummary( [ 'zone' => 'Sebilis', 'item' => 'Test Relic' ] + $normal )['rows'] === [ $relic ] &&
+	$aliasRepository->searchSummary( [ 'item' => 'Old Test Relic' ] + $normal )['rows'] === [ $relic ],
+	'Canonical, alias and ranked filters return the same complete group.' );
+$history = $aliasRepository->getDetail( $relic['entryId'], $relicPage['snapshot'] );
+check( $history['totalRows'] === 3 && array_column( $history['rows'], 'quantity' ) === [ 4, 3, 2 ],
+	'The grouped history contains all three submitted quantities in order.' );
+foreach ( [ 'Mana Robe', 'Manna Robe' ] as $spelling ) {
+	$robe = $aliasRepository->getSummary( [ 'item' => $spelling ] + $normal );
+	check( $robe['totalRows'] === 1 && $robe['rows'][0]['item'] === $spelling && $robe['rows'][0]['itemTitle'] === $spelling &&
+		$robe['rows'][0]['reports'] === 1, 'Original robe spelling survives a conflicting title hint for ' . $spelling );
+}
+foreach ( [ 'Solo' => 5, 'Group' => 6 ] as $difficulty => $quantity ) {
+	$drops = $aliasRepository->getSummary( [ 'zone' => 'The Ruins of Sebilis - ' . $difficulty ] + $aliasNpc );
+	$drop = $drops['rows'][0];
+	check( $drops['totalRows'] === 1 && $drop['difficulty'] === $difficulty && $drop['instance'] === 'unknown' &&
+		$drop['totalReports'] === 1 && $drop['reportShare'] === 100.0 &&
+		array_column( $aliasRepository->getDetail( $drop['entryId'], $drops['snapshot'] )['rows'], 'quantity' ) === [ $quantity ],
+		'The raw difficulty survives a base zone title hint and keeps its own history for ' . $difficulty );
+}
+$byItem = array_column( $aliasRepository->getNpcPool( $aliasNpc )['rows'], null, 'item' );
+check( count( $byItem ) === 4 && $byItem['Test Relic']['itemAliases'] === [ 'Old Test Relic' ] &&
+	$byItem['Test Relic']['reports'] === 5 && $byItem['Test Relic']['quantity'] === 20 && $byItem['Test Relic']['totalReports'] === 8 &&
+	$byItem['Mana Robe']['reports'] === 1 && $byItem['Manna Robe']['reports'] === 1,
+	'The NPC gets verified aliases and pools all scopes while preserving both observed robe spellings.' );
+check( $db->selectField( 'eql_eoz_observations', 'eoo_payload', [ 'eoo_id' => 910004 ], __METHOD__ ) === $aliasRecords[3]['eoo_payload'],
+	'Projection never modifies the raw conflicting title or rank.' );
+
+// Exercise writer lookup and classification with different batch and event IDs for each delivery.
+$replayNpc = [ 'npc' => 'A synthetic replay keeper' ];
+foreach ( [ 920000, 920010, 920020 ] as $start ) {
+	$events = [];
+	foreach ( [ 'Example A', 'Example B', 'Example C' ] as $index => $item ) {
+		$events[] = event( $start + $index, [
+			'item' => $item, 'server' => 'Synthetic', 'sourceToken' => 'one-source',
+			'observedAt' => '2026-01-01T05:06:0' . $index . 'Z', 'zone' => 'The Ruins of Sebilis',
+			'zoneTitle' => $start === 920000 ? 'The Ruins of Sebilis' : 'Old Sebilis'
+		] + $replayNpc );
+	}
+	$delivery = \EQLClientData\ObservationPayload::batch( json_encode( [
+		'schemaVersion' => 1, 'batchId' => "delivery-$start", 'clientVersion' => 'fixture', 'events' => $events
+	], JSON_THROW_ON_ERROR ) );
+	$ack = $ingestion->store( new User(), $delivery );
+	check( count( $ack['accepted'] ) === 3, 'Each newly identified delivery keeps its original raw receipt.' );
+}
+$kept = $repository->getSummary( $replayNpc );
+check( $kept['totalRows'] === 3 && array_column( $kept['rows'], 'reports' ) === [ 1, 1, 1 ] &&
+	$kept['rows'][0]['totalReports'] === 3 &&
+	$repository->getDetail( $kept['rows'][0]['entryId'], $kept['snapshot'] )['totalRows'] === 1,
+	'Repeat deliveries change neither the first aggregate nor its history.' );
+check( (int)$db->pdo->query( "SELECT COUNT(*) FROM eql_eoz_observations o JOIN eql_drop_records r ON o.eoo_id=r.dpr_observation
+	WHERE o.eoo_batch IN ('delivery-920010','delivery-920020') AND r.dpr_entry IS NULL" )->fetchColumn() === 6,
+	'Both later batches retain all six raw observations with durable exclusion markers.' );
 
 $beforeDeactivate = $db->pdo->query( 'SELECT SUM(den_reports) FROM eql_drop_entries' )->fetchColumn();
 Store::deactivate( $db );check( Store::state( $db )->dps_ready == 0 && $db->pdo->query( 'SELECT SUM(den_reports) FROM eql_drop_entries' )->fetchColumn() == $beforeDeactivate,

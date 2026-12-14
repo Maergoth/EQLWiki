@@ -18,10 +18,10 @@ final class CumulativeDropStore {
 	}
 
 	/** Called before the raw event/batch/counter transaction commits; never catches failures. */
-	public static function accepted( $db, array $records ): void {
+	public static function accepted( $db, array $records, array $aliases = [] ): void {
 		if ( !$records || self::state( $db ) === null ) { return; }
 		$state = self::lockState( $db );
-		self::apply( $db, $state, $records );
+		self::apply( $db, $state, $records, DropReplay::incoming( $db, $records ), $aliases );
 		$db->update( 'eql_drop_state', [ 'dps_revision' => $state->dps_revision ], [ 'dps_id' => 1 ], __METHOD__ );
 	}
 
@@ -40,8 +40,9 @@ final class CumulativeDropStore {
 	}
 
 	/** Bounded resumable backfill. The final anti-join catches holes BELOW the scan cursor. */
-	public static function backfill( $db, int $limit = 500 ): array {
+	public static function backfill( $db, int $limit = 500, ?array $aliases = null ): array {
 		if ( $limit < 1 || $limit > 1000 ) { throw new \InvalidArgumentException( 'Use a backfill batch from 1 to 1000.' ); }
+		$aliases ??= $db->tableExists( 'redirect', __METHOD__ ) ? DropIdentity::redirects( $db ) : [];
 		if ( self::state( $db ) === null ) { throw new \RuntimeException( 'Projection schema is not installed.' ); }
 		$db->startAtomic( __METHOD__, $db::ATOMIC_CANCELABLE );
 		try {
@@ -57,7 +58,7 @@ final class CumulativeDropStore {
 			}
 			if ( $records ) {
 				$state->dps_ready = 0;
-				self::apply( $db, $state, $records );
+				self::apply( $db, $state, $records, [], $aliases );
 				foreach ( $records as $record ) { $state->dps_cursor = max( (int)$state->dps_cursor, (int)$record->eoo_id ); }
 			} else { $state->dps_ready = 1; }
 			$db->update( 'eql_drop_state', [ 'dps_cursor' => $state->dps_cursor, 'dps_revision' => $state->dps_revision,
@@ -84,14 +85,14 @@ final class CumulativeDropStore {
 		$result = [];foreach ( $rows as $row ) { $result[] = $row; }return $result;
 	}
 
-	private static function apply( $db, object $state, iterable $records ): void {
+	private static function apply( $db, object $state, iterable $records, array $replays = [], array $aliases = [] ): void {
 		foreach ( $records as $record ) {
 			$record = (array)$record;
 			if ( ( $record['eoo_kind'] ?? '' ) !== 'loot' ) { continue; }
 			$id = (int)$record['eoo_id'];
 			if ( $id < 1 ) { throw new \RuntimeException( 'Invalid observation cursor.' ); }
 			if ( $db->selectField( 'eql_drop_records', 'dpr_observation', [ 'dpr_observation' => $id ], __METHOD__, [ 'FOR UPDATE' ] ) !== false ) { continue; }
-			$entry = DropObservationSummary::cumulativeRecord( $record );
+			$entry = isset( $replays[$id] ) ? null : DropObservationSummary::cumulativeRecord( $record, $aliases );
 			$sequence = ++$state->dps_revision;
 			// Ineligible rows get a durable classification marker, without public detail.
 			$db->insert( 'eql_drop_records', [ 'dpr_observation' => $id, 'dpr_entry' => $entry['id'] ?? null,

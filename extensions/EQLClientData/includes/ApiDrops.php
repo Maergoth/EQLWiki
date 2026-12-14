@@ -54,7 +54,7 @@ final class ApiDrops extends ApiBase {
 			'metric' => 'loot-report-share',
 			'denominator' => isset( $result['pool'] )
 				? 'Every eligible explicit-corpse loot report for the exact NPC in the declared historyMode, across all zones, instances, servers and tiers. Capability-message pseudo-zones are excluded.'
-				: 'Every eligible explicit-corpse loot report for the same zone, NPC and instance in the declared historyMode; combines every server and tier. Capability-message pseudo-zones are excluded.',
+				: 'Every eligible explicit-corpse loot report for the same zone, difficulty, NPC and instance in the declared historyMode; combines every server and tier. Capability-message pseudo-zones are excluded.',
 			'coverage' => 'Unknown; reports are not distinct kills and reportShare is not a drop chance.',
 			'minimumReports' => DropObservationSummary::MIN_REPORTS,
 			'cacheSeconds' => DropDatabaseRepository::CACHE_SECONDS

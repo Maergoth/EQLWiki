@@ -18,13 +18,14 @@ final class DropDatabaseRepository {
 
 	public function __construct(
 		private readonly IConnectionProvider $dbProvider,
-		private readonly WANObjectCache $cache
+		private readonly WANObjectCache $cache,
+		private readonly array $aliases = []
 	) {
 	}
 
 	/** Exact source filters plus a literal case-insensitive text search; paginate after grouping. */
 	public function getSummary( array $filters = [] ): array {
-		return $this->summary( self::filters( $filters ) );
+		return $this->summary( $this->filters( $filters ) );
 	}
 
 	/** Inline NPC loot uses one report pool regardless of zone or instance. */
@@ -32,7 +33,7 @@ final class DropDatabaseRepository {
 		if ( array_diff( array_keys( $filters ), [ 'npc', 'offset', 'limit' ] ) ) {
 			throw new InvalidArgumentException( 'badvalue' );
 		}
-		$filters = self::filters( $filters );
+		$filters = $this->filters( $filters );
 		$npc = $filters['npc'];
 		if ( $npc === '' ) { throw new InvalidArgumentException( 'badvalue' ); }
 		$offset = $filters['offset'];
@@ -52,6 +53,14 @@ final class DropDatabaseRepository {
 			$page = self::recentNpcPool( $snapshot['rows'], $npc, $offset, $limit );
 		}
 
+		$reverse = [];
+		foreach ( $this->aliases as $source => $target ) { $reverse[$target][] = (string)$source; }
+		foreach ( $page['rows'] as &$row ) {
+			if ( isset( $reverse[$row['item']] ) ) {
+				$row['itemAliases'] = $reverse[$row['item']];
+			}
+		}
+		unset( $row );
 		return $metadata + $page + [ 'available' => true, 'offset' => $offset, 'limit' => $limit,
 			'hasMore' => $offset + count( $page['rows'] ) < $page['totalRows'] ];
 	}
@@ -82,7 +91,7 @@ final class DropDatabaseRepository {
 
 	/** Browser fields search within each subject; API identity filters stay exact. */
 	public function searchSummary( array $filters = [] ): array {
-		$filters = self::filters( $filters );$contains = [];
+		$filters = $this->filters( $filters );$contains = [];
 		foreach ( [ 'zone', 'npc', 'item' ] as $field ) {
 			if ( $filters[$field] !== '' ) { $contains[$field] = $filters[$field];$filters[$field] = ''; }
 		}
@@ -90,6 +99,12 @@ final class DropDatabaseRepository {
 	}
 
 	private function summary( array $filters, array $contains = [] ): array {
+		$summary = $this->readSummary( $filters, $contains );
+		$summary['rows'] = array_map( [ DropIdentity::class, 'display' ], $summary['rows'] );
+		return $summary;
+	}
+
+	private function readSummary( array $filters, array $contains ): array {
 		$db = $this->dbProvider->getPrimaryDatabase();
 		$cumulative = CumulativeDropStore::state( $db );
 		if ( $cumulative && $cumulative->dps_ready ) { return ( new CumulativeDropReader( $this->cache ) )->summary( $db, $filters, $contains ); }
@@ -125,7 +140,7 @@ final class DropDatabaseRepository {
 			$records = $db->select( 'eql_eoz_observations', [ 'eoo_id', 'eoo_actor', 'eoo_payload', 'eoo_received' ],
 				[ 'eoo_kind' => 'loot', 'eoo_id' => $ids ], __METHOD__, [ 'ORDER BY' => 'eoo_id DESC', 'LIMIT' => $limit ] );
 			foreach ( $records as $record ) {
-				$detail = DropObservationSummary::detail( (array)$record, $entryId );
+				$detail = DropObservationSummary::detail( (array)$record, $entryId, $this->aliases );
 				if ( $detail === null ) { throw new RuntimeException( 'eqldrops-detail-stale' ); }
 				$rows[] = $detail;
 			}
@@ -141,7 +156,7 @@ final class DropDatabaseRepository {
 			return [ 'available' => false ];
 		}
 		// Admission policy belongs in the read cache, not the stored cumulative format.
-		$key = $this->cache->makeKey( 'eqldrops', 'summary2-base-items', self::WINDOW_LIMIT, DropObservationSummary::MIN_REPORTS );
+		$key = $this->cache->makeKey( 'eqldrops', 'summary3-identities', hash( 'sha256', json_encode( $this->aliases ) ), self::WINDOW_LIMIT, DropObservationSummary::MIN_REPORTS );
 		return $this->cache->getWithSetCallback( $key, self::CACHE_SECONDS,
 			function ( $oldValue, &$ttl, array &$setOpts ) use ( $db ): array {
 				// Keyset chunks bound raw payload memory and share one descending snapshot.
@@ -150,12 +165,20 @@ final class DropDatabaseRepository {
 				$bounded = static function () use ( $db, &$windowed ): \Generator {
 					$count = 0;
 					$cursor = null;
+					$tables = 'eql_eoz_observations';
+					$fields = [ 'eoo_id', 'eoo_actor', 'eoo_payload' ];
+					$joins = [];
+					if ( $db->tableExists( 'eql_drop_records', __METHOD__ ) ) {
+						$tables = [ 'o' => $tables, 'r' => 'eql_drop_records' ];
+						$fields = array_merge( $fields, [ 'dpr_observation', 'dpr_entry' ] );
+						$joins = [ 'r' => [ 'LEFT JOIN', 'dpr_observation=eoo_id' ] ];
+					}
 					while ( $count <= self::WINDOW_LIMIT ) {
 						$conditions = [ 'eoo_kind' => 'loot' ];
 						if ( $cursor !== null ) { $conditions[] = 'eoo_id < ' . $cursor; }
 						$limit = min( self::READ_CHUNK_SIZE, self::WINDOW_LIMIT + 1 - $count );
-						$records = $db->select( 'eql_eoz_observations', [ 'eoo_id', 'eoo_actor', 'eoo_payload' ],
-							$conditions, __METHOD__, [ 'ORDER BY' => 'eoo_id DESC', 'LIMIT' => $limit ] );
+						$records = $db->select( $tables, $fields, $conditions, __METHOD__,
+							[ 'ORDER BY' => 'eoo_id DESC', 'LIMIT' => $limit ], $joins );
 						$inChunk = 0;
 						foreach ( $records as $record ) {
 							if ( ++$count > self::WINDOW_LIMIT ) { $windowed = true; return; }
@@ -165,18 +188,21 @@ final class DropDatabaseRepository {
 							}
 							$cursor = $id;
 							$inChunk++;
+							// Retain quarantine decisions even while a partial projection falls back.
+							$row = (array)$record;
+							if ( isset( $row['dpr_observation'] ) && $row['dpr_entry'] === null ) { continue; }
 							yield $record;
 						}
 						if ( $inChunk < $limit ) { return; }
 					}
 				};
-				$projection = DropObservationSummary::project( $bounded() );
-				$token = hash( 'sha256', json_encode( [ 'schema2-base-items', DropObservationSummary::MIN_REPORTS, $projection ], JSON_THROW_ON_ERROR ) );
+				$projection = DropObservationSummary::project( $bounded(), $this->aliases );
+				$token = hash( 'sha256', json_encode( [ 'schema3-identities', DropObservationSummary::MIN_REPORTS, $projection ], JSON_THROW_ON_ERROR ) );
 				return [ 'available' => true, 'snapshot' => $token, 'windowed' => $windowed ] + $projection;
 			} );
 	}
 
-	private static function filters( array $filters ): array {
+	private function filters( array $filters ): array {
 		if ( array_diff( array_keys( $filters ), [ 'zone', 'npc', 'item', 'instance', 'q', 'offset', 'limit' ] ) ) {
 			throw new InvalidArgumentException( 'badvalue' );
 		}
@@ -188,7 +214,10 @@ final class DropDatabaseRepository {
 			}
 			$filters[$name] = trim( $value );
 		}
-		$filters['item'] = DropObservationSummary::baseItem( $filters['item'] );
+		$item = DropObservationSummary::baseItem( $filters['item'] );
+		$filters['item'] = $this->aliases[$item] ?? $item;
+		$filters['zone'] = DropIdentity::zone( $filters['zone'] ) ?? $filters['zone'];
+		$filters['q'] = DropIdentity::zone( $filters['q'] ) ?? $this->aliases[$filters['q']] ?? $filters['q'];
 		if ( $filters['instance'] !== '' && !in_array( $filters['instance'], [ 'normal', 'raid', 'unknown' ], true ) ) {
 			throw new InvalidArgumentException( 'badvalue' );
 		}
@@ -202,6 +231,7 @@ final class DropDatabaseRepository {
 
 	private static function matches( array $row, array $filters, array $contains = [] ): bool {
 		foreach ( [ 'zone', 'npc', 'item', 'instance' ] as $name ) {
+			if ( $name === 'zone' && $filters[$name] === 'Old Sebilis' && in_array( $row['zone'], DropIdentity::SEBILIS, true ) ) { continue; }
 			if ( $filters[$name] !== '' && $row[$name] !== $filters[$name] &&
 				( $row[$name . 'Title'] ?? null ) !== $filters[$name] ) { return false; }
 		}
