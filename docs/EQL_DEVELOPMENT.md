@@ -266,8 +266,11 @@ For Itembox, use a synthetic primary-capable 2H Blunt weapon with DMG 45 and
 Atk Delay 52: the generated bonus should be `34 @ lvl 50`. A 1H weapon with
 DMG 40 and delay 50 should show 25. Check existing explicit values on the DMG
 line, delay line, and their own line, plus zero; no second bonus should appear.
-With the slider active, generated and plain-text explicit bonuses appear between
-DMG and Ratio. Check this order on narrow cards and after dynamic content refresh.
+With the slider active, check the [example damage row](images/item-slider-damage-row.png).
+DMG and inline AC stay together, followed by the generated or explicit bonus
+and then Ratio. Check cards without a bonus, formatted DMG, and a final line
+without a trailing break. On narrow cards the Ratio label and value should
+wrap together. Recheck after a rank change, reset and dynamic content refresh.
 Check article and item hover output on staging after the separately approved
 template publication. Item rank changes should leave the damage bonus's base-stat
 default unchanged. The parser fixture verifies template output, not live

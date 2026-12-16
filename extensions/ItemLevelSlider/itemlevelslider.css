@@ -142,9 +142,21 @@
 	text-shadow: 0 0 3px rgba(176, 128, 255, 0.4);
 }
 
-/* Weapon damage ratio (DMG / Atk Delay), shown inline after the DMG value */
+/* Separate inline fields even when HTML collapses the spaces after DMG. */
+.ils-stat[data-ils-stat="DMG"]:has( + .ils-stat ) {
+	margin-right: 0.45em;
+}
+
+/* Let the bonus and Ratio wrap as whole fields on narrow cards. */
+.itemdata[data-ils-instrumented] .eql-generated-damage-bonus,
+.ils-damage-bonus,
 .ils-ratio {
-	display: inline;
+	display: inline-block;
+	margin-left: 0.2em;
+}
+
+.ils-ratio {
+	white-space: nowrap;
 }
 
 .ils-ratio-label {

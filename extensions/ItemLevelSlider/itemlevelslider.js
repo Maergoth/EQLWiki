@@ -445,8 +445,21 @@
 		return Math.abs( Number( a ) - Number( b ) ) > 0.0000001;
 	}
 
-	function placeDamageBonusBeforeRatio( $itemdata ) {
-		var $ratio = $itemdata.find( '.ils-ratio' ).first();
+	function placeRatioAtLineEnd() {
+		var parent = this;
+		var rowEnd;
+
+		// Pass inline formatting around DMG, keeping AC and any other fields
+		// ahead of Ratio. The last line of a block may have no trailing <br>.
+		do {
+			rowEnd = $( parent ).nextAll( 'br, p, div, .ils-void-resist' )[ 0 ];
+			parent = parent.parentElement;
+		} while ( !rowEnd && !parent.matches( '.itemdata, p, div, li, td, th' ) );
+		parent.insertBefore( this, rowEnd || null );
+	}
+
+	function arrangeDamageRow( $itemdata ) {
+		var $ratio = $itemdata.find( '.ils-ratio' ).each( placeRatioAtLineEnd ).first();
 		var $bonus = $itemdata.find( '.eql-generated-damage-bonus' ).first();
 		var node;
 		var match;
@@ -567,7 +580,7 @@
 		'"></span>';
 
 		$itemdata.html( html );
-		placeDamageBonusBeforeRatio( $itemdata );
+		arrangeDamageRow( $itemdata );
 
 		var $damage = $itemdata.find( '.ils-stat[data-ils-stat="DMG"]' ).first();
 		var slotMatch = rawText.match( /\bSlot\s*:\s*([^\r\n]*)/i );
