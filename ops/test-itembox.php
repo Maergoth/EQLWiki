@@ -54,7 +54,7 @@ class EQLTestItembox extends Maintenance {
         );
         $html = $output->getRawText();
         $debug = [];
-        foreach ( [ 'slots', 'skill', 'hand', 'damage_label', 'damage_prefix', 'damage_line', 'damage', 'delay', 'override', 'value' ] as $field ) {
+        foreach ( [ 'slots', 'skill', 'hand', 'damage_label', 'damage_prefix', 'damage_line', 'damage_token', 'damage', 'delay', 'override', 'value' ] as $field ) {
             $debug[$field] = ExtVariables::get( $parser )->getVarValue( 'itembox_db_' . $field );
         }
         $this->renderDebug = "\nFinal synthetic-card parser values: " . json_encode( $debug );
@@ -169,6 +169,41 @@ class EQLTestItembox extends Maintenance {
         $card = $this->render( $this->item( $rogueStats . 'BACKSTAB: 7<br>' ) )[0];
         $this->check( preg_match_all( '/BACKSTAB:/', $card ) === 1, 'Backstab override must not be duplicated.' );
         $this->check( preg_match( '/BACKSTAB:\s*7\b/', $card ) === 1, 'Existing explicit Backstab must remain.' );
+
+        // Itempage supplies the same stats to the article and hover Itembox.
+        // Keep adjacent fields intact when the default is derived from DMG.
+        $inline = str_replace( 'Class: ALL', 'Class: WAR BRD ROG', $this->stats( 'Piercing', '10   AC: 4', '18', 'PRIMARY SECONDARY' ) );
+        foreach ( [ '<br>', '<br/>', '<br />', '<BR>', '<BR/>', '<BR />' ] as $break ) {
+            $stats = str_replace( '<br>', $break, $inline );
+            $card = $this->render( $this->item( $stats ) )[0];
+            $this->check( str_contains( $card, 'DMG: 10 AC: 4 BACKSTAB: 10 Class: WAR BRD ROG' ), "Inline AC lost or misparsed with $break. Got $card" );
+            $this->check( substr_count( $card, 'BACKSTAB:' ) === 1 && substr_count( $card, 'AC: 4' ) === 1, 'Both fields must occur once.' );
+            $this->check( str_contains( $card, 'DMG Bonus: 9 @ lvl 50' ) && $this->generatedCounts[0] === 1, 'Inline AC must leave the level bonus unchanged.' );
+            $other = $this->render( $this->item( str_replace( 'WAR BRD ROG', 'WAR BRD', $stats ) ) )[0];
+            $this->check( !str_contains( $other, 'BACKSTAB:' ), "Race: ALL must not count as Class: ALL with $break." );
+        }
+        foreach ( [ "\t", '&nbsp;', "\u{00A0}" ] as $gap ) {
+            $stats = str_replace( '10   AC', "10{$gap}AC", $inline );
+            $card = $this->render( $this->item( $stats ) )[0];
+            $this->check( str_contains( $card, 'DMG: 10 AC: 4 BACKSTAB: 10' ) && $this->generatedCounts[0] === 1,
+                "Tab and nonbreaking space separators must preserve both defaults. Got $card" );
+        }
+        $mixed = str_replace( 'AC: 4', 'Dmg Bon: 0  AC: 4', $inline );
+        $card = $this->render( $this->item( $mixed ) )[0];
+        $this->check( str_contains( $card, 'DMG: 10 Dmg Bon: 0 AC: 4 BACKSTAB: 10' ) && $this->bonusCount( $card ) === 1,
+            'Preserve original case, explicit bonus and additional fields.' );
+        foreach ( [ 'BACKSTAB: 0', 'BACKSTAB DMG: 7', 'Backstab Damage: 8' ] as $override ) {
+            $card = $this->render( $this->item( $inline . $override . '<br>' ) )[0];
+            $this->check( str_contains( $card, $override ) && substr_count( strtoupper( $card ), 'BACKSTAB' ) === 1,
+                "Keep the explicit override $override exactly once." );
+        }
+        foreach ( [ 'DMG: unknown AC: 4', 'Cold DMG: 10 AC: 4', 'DMG: 0 AC: 4' ] as $row ) {
+            $card = $this->render( $this->item( str_replace( 'DMG: 10   AC: 4', $row, $inline ) ) )[0];
+            $this->check( str_contains( $card, $row ) && !str_contains( $card, 'BACKSTAB:' ), "No default for $row" );
+        }
+        $cards = $this->render( $this->item( $inline ) . "\n" . $this->item( str_replace( 'WAR BRD ROG', 'WAR BRD', $inline ) ) );
+        $this->check( count( $cards ) === 2 && str_contains( $cards[0], 'BACKSTAB: 10' ) && !str_contains( $cards[1], 'BACKSTAB:' ),
+            'An ineligible second card must not inherit the first Backstab.' );
 
         foreach ( [ 'Archery', 'Throwing' ] as $skill ) {
             $this->checkNoBonus( $this->stats( $skill ), "$skill weapon" );

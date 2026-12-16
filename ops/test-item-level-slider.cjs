@@ -280,6 +280,23 @@ async function main() {
 		assert.equal( backstab.classList.contains( 'ils-modified' ), false, `${test.title}: reset highlight` );
 	}
 
+	// Shared Itembox output can keep another stat on the base damage row.
+	window.localStorage.clear();
+	window.document.body.innerHTML = card( 'Inline armor class',
+		'Slot: PRIMARY SECONDARY<br>Skill: Piercing Atk Delay: 18<br>DMG: 10   AC: 4<br>BACKSTAB: 10<br>' +
+		'Class: WAR BRD ROG<br><span class="eql-generated-damage-bonus">DMG Bonus: 9 @ lvl 50</span><br>' );
+	window.eqlItemLevelSliderRefresh( window.document );
+	const inlineCard = window.document.querySelector( '.ils-item-wrapper' );
+	input( window, inlineCard.querySelector( '.ils-slider' ), 10000 );
+	input( window, inlineCard.querySelector( '.ils-slider' ), 0 );
+	window.eqlItemLevelSliderRefresh( window.document );
+	for ( const [ key, expected ] of Object.entries( { DMG: '10', AC: '4', BACKSTAB: '10' } ) ) {
+		const stats = inlineCard.querySelectorAll( '.ils-stat[data-ils-stat="' + key + '"]' );
+		assert.equal( stats.length, 1, key + ' appears once after refresh' );
+		assert.equal( stats[ 0 ].textContent, expected, key + ' keeps its own base value' );
+	}
+	assert.equal( inlineCard.querySelector( '.eql-generated-damage-bonus' ).textContent.trim(), 'DMG Bonus: 9 @ lvl 50' );
+
 	// Separate cards retain their own explicit baselines, including dynamic content.
 	window.localStorage.clear();
 	window.document.body.innerHTML = card( 'Independent primary',

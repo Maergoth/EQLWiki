@@ -266,8 +266,9 @@ zero/cleared numbers, and independent anonymous/account buckets.
 [`ops/itembox.wiki`](ops/itembox.wiki) is the reviewed `Template:Itembox` source,
 starting from live revision 157242. It generates missing damage bonuses at
 character level 50 using the Dual Wield calculator's working model and floor
-display rounding, while retaining explicit values and the existing Backstab
-default. The template uses listed base weapon stats; item ranks do not alter
+display rounding. The Backstab default reads the numeric DMG field even if
+AC or other stats follow on that line. Explicit values still win.
+The template uses listed base weapon stats. Item ranks do not alter
 the generated value. No item articles need to be edited or backfilled.
 ItemLevelSlider displays generated and existing plain-text bonuses between DMG
 and Ratio. This placement runs from the slider's Git files; it does not require
@@ -285,8 +286,9 @@ Inspect `--help` first; do not run this publishing helper as a routine test.
 
 Use `php maintenance/run.php ./ops/test-itembox.php` for read-only parser checks:
 the harness supplies an unsaved template revision in memory. After approved
-publication, verify weapon articles and hovers, explicit overrides, and Rogue
-Backstab. If rollback is needed, reread the current revision, save a fresh
+publication, verify articles and hovers, including Sebilite Croaking Dirk's
+inline AC, generated Backstab and explicit overrides on other cards.
+If rollback is needed, reread the current revision, save a fresh
 private copy, and restore the original wikitext with the wiki's
 [source editor and edit-conflict protection](https://www.mediawiki.org/wiki/Help:Edit_conflict).
 The publishing helper validates the new damage-bonus contracts and does not
