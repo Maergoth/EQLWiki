@@ -420,7 +420,10 @@ The hover stack uses `span.ih a`, a shared `#itemHoverContainer`, `itemeff`,
 merchant and spell markers. EQLImmersive's `item-hover.js` handles mouse entry
 and keyboard focus on item links, including observed drops inserted after load.
 The link title selects the local AjaxHoverHelper card. Successful previews stay
-in a bounded page-local cache. Group links and unresolved drops skip this lookup.
+in a bounded page-local cache. The skin fires `eql.itemPreview` on the displayed
+copy before measuring it. ItemLevelSlider formats its item stats at base rank
+without adding controls or changing the cache. Group links and unresolved drops
+skip this lookup.
 `spell-effect-hover.js` parses SpellHoverLink lazily;
 `merchant-spell-hover.js` hydrates merchant spells together. Keep tooltip markup
 and API output aligned when changing a template or a parser.
@@ -528,9 +531,10 @@ from item screenshots, not published game formulas. Important contracts:
 - `.itemtopbg` followed by `.itembg .itemdata` and `.itembotbg`; original stats
   are retained in `data-ils-*`. Dynamic content can call
   `window.eqlItemLevelSliderRefresh(root)`.
-- Damage rows keep DMG and adjacent fields such as AC together. The slider
-  places the bonus after those fields and Ratio last, inline before the next
-  line break or block boundary. It moves the generated bonus span or wraps a
+- When one AC field shares the DMG line and the card has one Backstab field,
+  the slider places AC immediately after Backstab. Otherwise AC stays in place.
+  The bonus follows the remaining damage fields and Ratio ends the line.
+  The slider moves the generated bonus span or wraps a
   plain-text bonus in `.ils-damage-bonus`, preserving the label, value and
   level annotation. Rank changes leave the bonus unchanged.
 - Levels cap at 10; fractions use `2^fullLevel`, with a compressed visual slider

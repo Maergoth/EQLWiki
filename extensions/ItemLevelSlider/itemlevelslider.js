@@ -449,8 +449,8 @@
 		var parent = this;
 		var rowEnd;
 
-		// Pass inline formatting around DMG, keeping AC and any other fields
-		// ahead of Ratio. The last line of a block may have no trailing <br>.
+		// Pass inline formatting around DMG and keep Ratio last. The final
+		// line of a block may have no trailing <br>.
 		do {
 			rowEnd = $( parent ).nextAll( 'br, p, div, .ils-void-resist' )[ 0 ];
 			parent = parent.parentElement;
@@ -460,12 +460,19 @@
 
 	function arrangeDamageRow( $itemdata ) {
 		var $ratio = $itemdata.find( '.ils-ratio' ).each( placeRatioAtLineEnd ).first();
+		var $armor = $itemdata.find( '.ils-damage-ac' );
+		var $backstab = $itemdata.find( '.ils-stat[data-ils-stat="BACKSTAB"]' );
 		var $bonus = $itemdata.find( '.eql-generated-damage-bonus' ).first();
 		var node;
 		var match;
 		var field;
 		var before;
 		var after;
+
+		// Move the original stat so rank changes and resets still update it.
+		if ( $armor.length === 1 && $backstab.length === 1 ) {
+			$armor.prepend( '\u00a0\u00a0' ).insertAfter( $backstab );
+		}
 
 		if ( !$ratio.length ) {
 			return;
@@ -563,6 +570,11 @@
 					'&nbsp;&nbsp;<span class="ils-ratio-label">Ratio:</span> ' +
 					'<span class="ils-ratio-value">(' + ratio + ')</span>' +
 				'</span>';
+			}
+
+			if ( statKey === 'AC' && /\bBACKSTAB\b/i.test( rawText ) &&
+				/^(?:DMG|DAMAGE):/i.test( getStatLinePrefix( sourceHtml, offset ) ) ) {
+				span = '<span class="ils-damage-ac">' + span + '</span>';
 			}
 
 			if ( statKey === 'ACCURACY' ) {
@@ -805,6 +817,13 @@
 	} );
 
 	if ( window.mw && mw.hook ) {
+		// Transient previews use the same layout at base rank, without controls.
+		mw.hook( 'eql.itemPreview' ).add( function ( $content ) {
+			$content.find( '.itemdata' ).each( function () {
+				instrumentStats( $( this ) );
+			} );
+		} );
+
 		mw.hook( 'wikipage.content' ).add( function ( $content ) {
 			initItemLevelSliders( $content );
 		} );

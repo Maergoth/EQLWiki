@@ -147,14 +147,16 @@
 	margin-right: 0.45em;
 }
 
-/* Let the bonus and Ratio wrap as whole fields on narrow cards. */
+/* Keep the bonus, Ratio and paired AC together as individual fields. */
 .itemdata[data-ils-instrumented] .eql-generated-damage-bonus,
 .ils-damage-bonus,
+.ils-damage-ac,
 .ils-ratio {
 	display: inline-block;
 	margin-left: 0.2em;
 }
 
+.ils-damage-ac,
 .ils-ratio {
 	white-space: nowrap;
 }
