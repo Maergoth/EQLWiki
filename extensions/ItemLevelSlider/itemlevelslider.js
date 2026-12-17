@@ -445,14 +445,34 @@
 		return Math.abs( Number( a ) - Number( b ) ) > 0.0000001;
 	}
 
-	function placeDamageBonusBeforeRatio( $itemdata ) {
-		var $ratio = $itemdata.find( '.ils-ratio' ).first();
+	function placeRatioAtLineEnd() {
+		var parent = this;
+		var rowEnd;
+
+		// Pass inline formatting around DMG and keep Ratio last. The final
+		// line of a block may have no trailing <br>.
+		do {
+			rowEnd = $( parent ).nextAll( 'br, p, div, .ils-void-resist' )[ 0 ];
+			parent = parent.parentElement;
+		} while ( !rowEnd && !parent.matches( '.itemdata, p, div, li, td, th' ) );
+		parent.insertBefore( this, rowEnd || null );
+	}
+
+	function arrangeDamageRow( $itemdata ) {
+		var $ratio = $itemdata.find( '.ils-ratio' ).each( placeRatioAtLineEnd ).first();
+		var $armor = $itemdata.find( '.ils-damage-ac' );
+		var $backstab = $itemdata.find( '.ils-stat[data-ils-stat="BACKSTAB"]' );
 		var $bonus = $itemdata.find( '.eql-generated-damage-bonus' ).first();
 		var node;
 		var match;
 		var field;
 		var before;
 		var after;
+
+		// Move the original stat so rank changes and resets still update it.
+		if ( $armor.length === 1 && $backstab.length === 1 ) {
+			$armor.prepend( '\u00a0\u00a0' ).insertAfter( $backstab );
+		}
 
 		if ( !$ratio.length ) {
 			return;
@@ -552,6 +572,11 @@
 				'</span>';
 			}
 
+			if ( statKey === 'AC' && /\bBACKSTAB\b/i.test( rawText ) &&
+				/^(?:DMG|DAMAGE):/i.test( getStatLinePrefix( sourceHtml, offset ) ) ) {
+				span = '<span class="ils-damage-ac">' + span + '</span>';
+			}
+
 			if ( statKey === 'ACCURACY' ) {
 				span = '<span class="ils-accuracy">' + span + '</span>';
 			}
@@ -567,7 +592,7 @@
 		'"></span>';
 
 		$itemdata.html( html );
-		placeDamageBonusBeforeRatio( $itemdata );
+		arrangeDamageRow( $itemdata );
 
 		var $damage = $itemdata.find( '.ils-stat[data-ils-stat="DMG"]' ).first();
 		var slotMatch = rawText.match( /\bSlot\s*:\s*([^\r\n]*)/i );
@@ -792,6 +817,13 @@
 	} );
 
 	if ( window.mw && mw.hook ) {
+		// Transient previews use the same layout at base rank, without controls.
+		mw.hook( 'eql.itemPreview' ).add( function ( $content ) {
+			$content.find( '.itemdata' ).each( function () {
+				instrumentStats( $( this ) );
+			} );
+		} );
+
 		mw.hook( 'wikipage.content' ).add( function ( $content ) {
 			initItemLevelSliders( $content );
 		} );
