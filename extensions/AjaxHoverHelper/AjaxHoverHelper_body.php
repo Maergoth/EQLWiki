@@ -221,6 +221,7 @@ class AjaxHoverHelper extends SpecialPage {
 			'|lucy_img_ID = ' . $this->getParam( $params, 'lucy_img_ID' ) . "\n" .
 			'|statsblock  = ' . "\n" . $this->getParam( $params, 'statsblock' ) . "\n" .
 			'|focus_effect = ' . $this->getParam( $params, 'focus_effect' ) . "\n" .
+			'|Neg          = ' . $this->getParam( $params, 'Neg' ) . "\n" .
 			'}}';
 	}
 

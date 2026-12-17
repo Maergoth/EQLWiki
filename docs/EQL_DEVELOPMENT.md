@@ -121,6 +121,7 @@ and remove it from public routes after verification.
 | Plane of Sky reward fields | A section of database `MediaWiki:Common.js` | [`sync-sky-rewards.php`](../ops/sync-sky-rewards.php), replacing only that section |
 | Icon List container | Database `Icon List` | [`sync-icon-list.php`](../ops/sync-icon-list.php) plus the skin listing module |
 | Itembox stat defaults | Database `Template:Itembox` | Reviewed [`ops/itembox.wiki`](../ops/itembox.wiki), separately published with [`sync-itembox.php`](../ops/sync-itembox.php) |
+| Item mote penalties | ItemLevelSlider, AjaxHoverHelper, both item templates and the source editor's Item Page Blueprint | [Publication order and reviewed sources](../PROJECT.md#item-mote-penalties) |
 | Item reader copy, equipment category links and map-link labels | Database Itempage/lore templates, Equipment By Class and Zones | Reviewed `ops/` sources and fixed-target [`sync-item-reader-copy.php`](../ops/sync-item-reader-copy.php), with fresh revisions/private backups; [SEO release guide](EQL_SEO.md) |
 | Interactive Character sheets | Two database templates plus conditional EQLImmersive module | Deploy skin files, then separately review/publish both templates with [`sync-character-sheets.php`](../ops/sync-character-sheets.php); [contract and checks](CHARACTER_SHEETS.md) |
 | Character screenshots | Main template, skin `CharacterScreenshot` parser tag, `CharacterScreenshotOwnership` server hooks and Character CSS | Account/page-scoped public image or upload placeholder; server-side owner checks and bounded native upload invalidation. Existing templates need no republication for the ownership policy. Rendering makes no content writes. |
@@ -283,9 +284,18 @@ ItemLevelSlider's pure engine and coefficient JSON are shared with Eye of Zomm
 through release-time source synchronization. The wiki uses its deployed files;
 each app version bundles exact reviewed source and keeps those formulas fixed.
 A formula change needs a normal wiki deployment and a new app version after
-synchronization, without runtime formula polling, API additions, database-page
-publication or schema changes. See the
+synchronization. Features that read new template parameters also require
+separate database publication. See the
 [shared engine guide](../extensions/ItemLevelSlider/README.md).
+
+For `Neg`, run both Node item tests above, `php ops/test-ajax-hover.php` and
+`php ops/test-item-reader-copy.php`. On a configured wiki, run
+`php maintenance/run.php ./ops/test-item-reader-copy.php` to parse the reviewed
+Itempage and Itembox together in memory. Check mixed cards with HP −25 at
+rank 5 and `5 + 16/32`. Expect −37 and −38 with `Neg=yes`, or −13 and −12
+with `Neg=no`, blank or omitted. Reset to rank zero and verify −25 on both.
+Negative regen and haste stay fixed. Verify that the new-page blueprint
+offers an empty `Neg` field and transient hover previews still show base stats.
 
 Rules revision 2 truncates positive primary stats above 10 after fractional
 scaling. With current wiki stats treated as base values, check HP 50 at
@@ -299,20 +309,19 @@ rates: check base 2.5 at ranks 8/10 gives 0.7/0.3, base 1 at rank 10 gives 0.1,
 and base 5 at rank 2 gives 4.1. Genuine fractional tenths still ceil upward;
 nonzero rank fractions retain the existing logarithmic curve. The pure fixture
 uses an independent integer oracle over all base tenths through 100 and ranks
-0–10, plus decimal rate/precision variants and fractional-state preservation.
-The same revision corrects Void eligibility to count all primary fields and
-HP/Mana/End regen. Check base AC 2/HP 12/STR 3 and three regen fields of 2 each
-generate Void 5 at rank 5 and hide it on reset. One STR alongside DMG/Backstab,
-DMG/delay alone, and one AC alone must not generate Void. Distinct known zero
-primary fields still qualify, and explicit Void/Corruption suppresses duplicates.
-Revision 4 additionally scales intrinsic Void with the existing primary/save
-curve, independently of these qualifiers: base 3 at rank 5 is 8, while base 25
-at `5 + 16/32` is 38 and base -25 is -11. Check explicit zero unchanged,
-unknown still unknown, aliases, fractional progress matching other saves,
-reset to the authored base, the tier 10
-cap and repeated/dynamic refresh with no second row. The shared core and DOM
-fixtures cover these cases without altering item pages. The consumer's default
-inverse must remain contextual; observed Void alone does not establish base zero.
+0–11, plus decimal rate/precision variants and fractional-state preservation.
+Revision 5 uses the [companion observations](https://github.com/kaltinril/everquest-companion/blob/85bd22b399347b8ec61740d9ebb16045d66f5d23/src/shared/itemUpgrade.ts#L40-L163).
+Check Mana −45 with `Neg=yes` at 1 + 1/2 for −52. Only positive attributes,
+ordinary resists, AC, HP, Mana, Endurance and regeneration qualify for
+generated Void. Two distinct fields grant +1 per rank. Intrinsic Void 25
+at rank 5 is 30 and −25 stays −25. Suppress duplicates even for explicit
+zero or unknown. Observed Void alone cannot establish a base value.
+
+At +11 check both states of the Amplified checkbox. Engineer's Ring changes
+from AC 42 to 46, HP 16 to 17, attributes 16 to 16 +1 and Void 11 to 13.
+Wu's Fist of Mastery moves from DMG 32 at +10 to 33 and 36 at +11, with
+Accuracy +27.5% in both +11 states and Void +2 only when amplified.
+Check the same control on a mixed equipment list, then reset to +0.
 
 For ItemLevelSlider, check Backstab and Accuracy inside article and hover item
 frames at rank zero, a whole rank, and fractional progress. Backstab uses the
@@ -510,7 +519,7 @@ Quiet routine-item decisions require the rich record's versioned
 `contributionCard` proof from `EqlNpcLootWikitext::itemContributionCard`. Keep
 unknown auxiliary metadata, duplicate fields, nested/protected stats and any
 stat line beyond the exported sixteen-line bound incomplete. Supported context
-fields are `itemname`, `statsblock`, `dropsfrom`/`drops_from`, `lucy_img_id`,
+fields include literal `Neg=yes` or `Neg=no`, `itemname`, `statsblock`, `dropsfrom`/`drops_from`, `lucy_img_id`,
 `icon`/`icon_id`, `notes`, `soldby`, `merchant_value`, `recipes`, `relatedquests`
 and `foraged`; only bounded literal ItemWhereTable/ItemWhereRow/Loc/VeliousGray/Era
 wrappers are recognized there. Literal related-quest associations set

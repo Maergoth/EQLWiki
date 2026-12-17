@@ -13,9 +13,10 @@ const rules = JSON.parse( fs.readFileSync( path.join( __dirname,
 const jquery = fs.readFileSync( path.join( __dirname,
 	'../resources/lib/jquery/jquery.js' ), 'utf8' );
 
-function card( title, stats ) {
+function card( title, stats, neg ) {
+	const marker = neg === undefined ? '' : ` data-ils-neg="${neg}"`;
 	return `<div class="itemtopbg">${title}</div>
-	<div class="itembg"><div class="itemdata">${stats}</div></div>
+	<div class="itembg"><div class="itemdata"${marker}>${stats}</div></div>
 	<div class="itembotbg"></div>`;
 }
 
@@ -85,11 +86,11 @@ async function main() {
 		function check( full, label, expectedDamage ) {
 			assert.equal( wrapper.querySelector( '.ils-level-display' ).textContent, label, test.title );
 			if ( range ) {
-				const expected = test.base < 0 ? test.base : test.base + 10 * full;
+				const expected = test.base <= 0 ? test.base : test.base + 10 * full;
 				assert.equal( range.textContent, `${test.sign || ''}${expected}`, `${test.title}: rank ${label}` );
 				assert.equal( Number( range.dataset.ilsBase ), Math.abs( test.base ), `${test.title}: original range` );
 				assert.equal( Number( range.dataset.ilsCurrentValue ), expected, test.title );
-				assert.equal( range.classList.contains( 'ils-modified' ), full > 0 && test.base >= 0, test.title );
+				assert.equal( range.classList.contains( 'ils-modified' ), full > 0 && test.base > 0, test.title );
 			} else {
 				assert.doesNotMatch( item.textContent, /\bRange:/i, `${test.title}: no invented range field` );
 			}
@@ -118,6 +119,8 @@ async function main() {
 		check( 4, '4 + 0/16', 28 );
 		assert.equal( wrapper.querySelectorAll( '.ils-slider' ).length, 1, `${test.title}: idempotent refresh` );
 		input( window, slider, 10000 );
+		check( 11, '11', 42 );
+		wrapper.querySelector( '.ils-step-down' ).click();
 		check( 10, '10', 40 );
 		wrapper.querySelector( '.ils-step-down' ).click();
 		check( 9, '9 + 511/512', 39 );
@@ -146,6 +149,55 @@ async function main() {
 		assert.equal( stat.textContent, String( test.base ), `${test.title}: base restoration` );
 	}
 
+	// One saved rank can apply to mixed article and equipment cards. Neg stays per item.
+	window.localStorage.setItem( 'ils-default-level-v2', '{"full":5,"fraction":0}' );
+	const penalties = 'STR: -4 HP: -25 AC: +25 DEX: 0<br>SV VOID: -25<br>HP Regen: -2 Haste: -5%';
+	window.document.body.innerHTML = card( 'Amplify', penalties, '1' ) +
+		card( 'Reduce', penalties, '0' ) + card( 'Legacy', penalties );
+	hooks[ 'wikipage.content' ]( window.jQuery( window.document.body ) );
+	const [ amplify, reduce, legacy ] = window.document.querySelectorAll( '.ils-item-wrapper' );
+	const statValues = root => Array.from( root.querySelectorAll( '.ils-stat' ), stat => stat.textContent );
+	assert.deepEqual( statValues( amplify ), [ '-9', '-37', '+37', '0', '-25', '-2', '-5' ] );
+	for ( const ordinary of [ reduce, legacy ] ) {
+		assert.deepEqual( statValues( ordinary ), [ '0', '-13', '+37', '0', '-25', '-2', '-5' ] );
+	}
+	stepUp( amplify, 16 );
+	window.eqlItemLevelSliderRefresh( window.document );
+	assert.deepEqual( statValues( amplify ), [ '-9', '-38', '+38', '0', '-25', '-2', '-5' ] );
+	const hp = amplify.querySelector( '[data-ils-stat="HP"]' );
+	assert.equal( hp.dataset.ilsCurrentValue, '-38', 'equipment table gets the signed value' );
+	assert.equal( hp.classList.contains( 'ils-modified' ), true );
+	assert.equal( reduce.querySelector( '[data-ils-stat="HP"]' ).textContent, '-13', 'one slider cannot change another card' );
+	input( window, amplify.querySelector( '.ils-slider' ), 0 );
+	assert.deepEqual( statValues( amplify ), [ '-4', '-25', '+25', '0', '-25', '-2', '-5' ] );
+	assert.equal( hp.classList.contains( 'ils-modified' ), false );
+
+	// A +11 name does not imply an occupied Amplification slot.
+	window.localStorage.clear();
+	window.document.body.innerHTML = card( 'Synthetic bow',
+		'Slot: RANGE<br>Atk Delay: 60<br>DMG: 45<br>HP: 50 STR: 5<br>Range: 200' );
+	window.eqlItemLevelSliderRefresh( window.document );
+	const bow = window.document.querySelector( '.ils-item-wrapper' );
+	const box = bow.querySelector( '.ils-amplified' );
+	assert.ok( box.disabled && box.parentNode.hidden );
+	input( window, bow.querySelector( '.ils-slider' ), 10000 );
+	assert.ok( !box.disabled && !box.checked && !box.parentNode.hidden );
+	assert.equal( bow.querySelector( '.ils-void-resist' ).textContent, 'SV VOID: +11' );
+	assert.equal( bow.querySelector( '[data-ils-stat="DMG"]' ).textContent, '94' );
+	box.click();
+	assert.equal( bow.querySelector( '[data-ils-stat="DMG"]' ).textContent, '103' );
+	assert.equal( bow.querySelector( '.ils-ratio-value' ).textContent, '(1.717)' );
+	assert.equal( bow.querySelector( '.ils-void-resist' ).textContent, 'SV VOID: +13' );
+	assert.equal( accuracyText( bow ), '+27.5%' );
+	assert.equal( bow.querySelector( '.ils-amp-bonus' ).textContent, ' +1' );
+	assert.equal( bow.querySelector( '[data-ils-stat="STR"]' ).dataset.ilsCurrentValue, '17' );
+	bow.querySelector( '.ils-step-down' ).click();
+	assert.ok( box.disabled && box.parentNode.hidden );
+	assert.equal( bow.querySelector( '[data-ils-stat="DMG"]' ).textContent, '90' );
+	stepUp( bow, 1 );
+	box.click();
+	assert.equal( bow.querySelector( '[data-ils-stat="DMG"]' ).textContent, '94' );
+
 	// Primary/weight and contextual Void also flow through the injected engine.
 	window.localStorage.clear();
 	window.document.body.innerHTML = card( 'Shared numeric boundaries',
@@ -154,10 +206,11 @@ async function main() {
 	const boundaryWrapper = window.document.querySelector( '.ils-item-wrapper' );
 	const boundaryItem = boundaryWrapper.querySelector( '.itemdata' );
 	input( window, boundaryWrapper.querySelector( '.ils-slider' ), 10000 );
+	boundaryWrapper.querySelector( '.ils-slider' ).closest( '.ils-item-wrapper' ).querySelector( '.ils-step-down' ).click();
 	assert.equal( boundaryItem.querySelector( '[data-ils-stat="STR"]' ).textContent, '0' );
 	assert.equal( boundaryItem.querySelector( '[data-ils-stat="HP"]' ).textContent, '200' );
 	assert.equal( boundaryItem.querySelector( '[data-ils-stat="WT"]' ).textContent, '1.0', 'exact decimal weight ceiling does not add an extra tenth' );
-	assert.equal( boundaryItem.querySelector( '.ils-void-resist' ).textContent, 'SV VOID: +10' );
+	assert.equal( boundaryItem.querySelector( '.ils-void-resist' ).textContent, '' );
 	input( window, boundaryWrapper.querySelector( '.ils-slider' ), 0 );
 	assert.equal( boundaryItem.querySelector( '[data-ils-stat="STR"]' ).textContent, '-4' );
 	assert.equal( boundaryItem.querySelector( '.ils-void-resist' ).textContent, '' );
@@ -179,7 +232,7 @@ async function main() {
 		{ title: 'Serpent single attribute', stats: 'Slot: PRIMARY<br>DMG: 13<br>BACKSTAB: 13<br>STR: 3', full: 8, expected: '' },
 		{ title: 'Pike weapon fields', stats: 'Slot: PRIMARY<br>Skill: 1H Piercing Atk Delay: 36<br>DMG: 9', full: 4, expected: '' },
 		{ title: 'Single armor field', stats: 'AC: 15', full: 3, expected: '' },
-		{ title: 'Known zero primary fields', stats: 'AC: 0<br>HP: 0', full: 5, expected: 'SV VOID: +5' }
+		{ title: 'Known zero primary fields', stats: 'AC: 0<br>HP: 0', full: 5, expected: '' }
 	] ) {
 		window.localStorage.setItem( 'ils-default-level-v2', JSON.stringify( { full: test.full, fraction: 0 } ) );
 		window.document.body.innerHTML = card( test.title, test.stats );
@@ -201,17 +254,18 @@ async function main() {
 			hooks[ 'wikipage.content' ]( window.jQuery( window.document.body ) );
 			const wrapper = window.document.querySelector( '.ils-item-wrapper' );
 			const stat = wrapper.querySelector( '.ils-stat[data-ils-stat="SV_CORRUPTION"]' );
-			const expected = { '+3': 8, '25': 37, '0': 0, '+0': 0, '-3': 0, '-25': -12 }[ base ];
+			const expected = { '+3': 8, '25': 30, '0': 0, '+0': 0, '-3': -3, '-25': -25 }[ base ];
 			const sign = base.startsWith( '+' ) && Number( base ) > 0 ? '+' : '';
 			assert.ok( stat, `${label}: explicit field is instrumented` );
-			assert.equal( stat.textContent, sign + expected, `${label}/${base}: ordinary resist scaling` );
+			assert.equal( stat.textContent, sign + expected, `${label}/${base}: intrinsic Void scaling` );
 			assert.equal( stat.classList.contains( 'ils-modified' ), expected !== Number( base ) );
 			assert.equal( Number( stat.dataset.ilsBase ), Math.abs( Number( base ) ), 'listed base retained' );
 			window.eqlItemLevelSliderRefresh( wrapper );
 			assert.equal( stat.textContent, sign + expected, 'refresh never scales the current value again' );
 			assert.equal( wrapper.querySelectorAll( '[data-ils-stat="SV_CORRUPTION"]' ).length, 1 );
 			input( window, wrapper.querySelector( '.ils-slider' ), 10000 );
-			assert.equal( stat.textContent, sign + ( { '+3': 13, '25': 50, '0': 0, '+0': 0, '-3': 0, '-25': 0 }[ base ] ) );
+			wrapper.querySelector( '.ils-slider' ).closest( '.ils-item-wrapper' ).querySelector( '.ils-step-down' ).click();
+			assert.equal( stat.textContent, sign + ( { '+3': 13, '25': 35, '0': 0, '+0': 0, '-3': -3, '-25': -25 }[ base ] ) );
 			assert.equal( wrapper.querySelector( '.ils-void-resist' ).textContent, '', 'explicit field suppresses duplicate' );
 			input( window, wrapper.querySelector( '.ils-slider' ), 0 );
 			assert.equal( stat.textContent, sign + Number( base ), `${label}/${base}: rank zero restores original value/sign` );
@@ -219,7 +273,7 @@ async function main() {
 		}
 	}
 	window.localStorage.setItem( 'ils-default-level-v2', '{"full":5,"fraction":4}' );
-	window.document.body.innerHTML = card( 'Intrinsic Void only', 'SV VOID: 20' ) +
+	window.document.body.innerHTML = card( 'Intrinsic Void only', 'SV VOID: 25' ) +
 		card( 'Unknown explicit Void', 'STR: 5 DEX: 5<br>SV Void: ?' );
 	hooks[ 'wikipage.content' ]( window.jQuery( window.document.body ) );
 	assert.equal( window.document.querySelector( '[data-ils-stat="SV_CORRUPTION"]' ).textContent, '30',
@@ -273,6 +327,7 @@ async function main() {
 		assert.equal( item.querySelectorAll( '.ils-stat[data-ils-stat="BACKSTAB"]' ).length, 1, `${test.title}: refresh does not duplicate backstab` );
 		assert.equal( backstab.textContent, `${test.sign || ''}${test.expected}`, `${test.title}: refresh does not scale twice` );
 		input( window, wrapper.querySelector( '.ils-slider' ), 10000 );
+		wrapper.querySelector( '.ils-slider' ).closest( '.ils-item-wrapper' ).querySelector( '.ils-step-down' ).click();
 		assert.equal( backstab.textContent, `${test.sign || ''}${test.cap}`, `${test.title}: rank ten` );
 		assert.equal( item.querySelector( '.ils-stat[data-ils-stat="DMG"]' ).textContent, '40', `${test.title}: weapon damage keeps its own rate` );
 		input( window, wrapper.querySelector( '.ils-slider' ), 0 );
@@ -290,6 +345,7 @@ async function main() {
 	window.eqlItemLevelSliderRefresh( window.document );
 	const independentCards = window.document.querySelectorAll( '.ils-item-wrapper' );
 	input( window, independentCards[ 0 ].querySelector( '.ils-slider' ), 10000 );
+	independentCards[ 0 ].querySelector( '.ils-slider' ).closest( '.ils-item-wrapper' ).querySelector( '.ils-step-down' ).click();
 	assert.equal( independentCards[ 0 ].querySelector( '[data-ils-stat="BACKSTAB"]' ).textContent, '18' );
 	assert.equal( independentCards[ 1 ].querySelector( '[data-ils-stat="BACKSTAB"]' ).textContent, '9' );
 	assert.equal( independentCards[ 2 ].querySelector( '[data-ils-stat="BACKSTAB"]' ), null, 'no invented backstab field' );
@@ -338,6 +394,7 @@ async function main() {
 		assert.equal( accuracyText( accuracy ), '0%' );
 		assert.ok( accuracy.hidden || accuracy.style.display === 'none', 'reset hides generated Accuracy' );
 		input( window, wrapper.querySelector( '.ils-slider' ), 10000 );
+		wrapper.querySelector( '.ils-slider' ).closest( '.ils-item-wrapper' ).querySelector( '.ils-step-down' ).click();
 		assert.equal( accuracyText( accuracy ), '+25%' );
 		assert.equal( accuracy.hidden || accuracy.style.display === 'none', false, 'ranked Accuracy is visible after reset' );
 	}
@@ -422,9 +479,10 @@ async function main() {
 		}
 		const baseHtml = item.innerHTML;
 		input( window, wrapper.querySelector( '.ils-slider' ), 10000 );
+		wrapper.querySelector( '.ils-slider' ).closest( '.ils-item-wrapper' ).querySelector( '.ils-step-down' ).click();
 		assert.equal( damage.textContent, '40', `${test.title}: rank damage still scales` );
 		assert.equal( bonus.textContent.trim(), test.bonus, `${test.title}: rank preserves bonus` );
-		assert.equal( ratio.querySelector( '.ils-ratio-value' ).textContent, '(2.00)' );
+		assert.equal( ratio.querySelector( '.ils-ratio-value' ).textContent, '(2)' );
 		if ( test.stats.includes( 'AC:' ) ) {
 			assert.match( item.textContent, /BACKSTAB: 10\s+AC: 13/, 'each moved stat still scales independently' );
 			assert.equal( item.querySelectorAll( '[data-ils-stat="AC"]' ).length, 1 );
@@ -450,7 +508,7 @@ async function main() {
 	window.eqlItemLevelSliderRefresh( window.document );
 	const lastLine = window.document.querySelector( '.itemdata p' );
 	assert.equal( lastLine.lastChild.className, 'ils-ratio' );
-	assert.match( lastLine.textContent, /DMG: 10 AC: 4\s+Ratio: \(0\.50\)$/ );
+	assert.match( lastLine.textContent, /DMG: 10 AC: 4\s+Ratio: \(0\.5\)$/ );
 	assert.equal( lastLine.querySelector( 'b' ).textContent, 'DMG: 10' );
 
 	window.close();

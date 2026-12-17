@@ -131,7 +131,7 @@ const read = file => fs.readFileSync( path.join( __dirname, '..', file ), 'utf8'
 	requests.at( -1 ).respond( card( 'Test item' ).replace( 'AC 12',
 		'Atk Delay: 20<br>DMG: 20   AC: 3<br>BACKSTAB: 7<br><span class="eql-generated-damage-bonus">DMG Bonus: 10 @ lvl 50</span><br>' ) );
 	const checkPreview = () => {
-		assert.match( box.text(), /DMG: 20\s+DMG Bonus: 10 @ lvl 50\s+Ratio: \(1\.00\)/ );
+		assert.match( box.text(), /DMG: 20\s+DMG Bonus: 10 @ lvl 50\s+Ratio: \(1\)/ );
 		assert.match( box.text(), /BACKSTAB: 7\s+AC: 3/ );
 		assert.equal( box.find( '[data-ils-stat="AC"]' ).length, 1 );
 		assert.equal( box.find( '.ils-slider' ).length, 0 );

@@ -67,7 +67,7 @@ namespace {
         foreach ( [ '', false, "bad\0source", "\xFF" ] as $badSource ) {
             $reject( static fn () => $validate->invoke( $publisher, 'itempage', $badSource ), 'Reject invalid source bytes.' );
         }
-        foreach ( [ '{{{statsblock}}}', '[[Category:Items]]', 'class="hbdiv"' ] as $required ) {
+        foreach ( [ '{{{statsblock}}}', '[[Category:Items]]', 'class="hbdiv"', '{{{Neg|no}}}' ] as $required ) {
             $reject( static fn () => $validate->invoke( $publisher, 'itempage', str_replace( $required, '', $sources['itempage'] ) ), 'Retain item stat, category and hover contracts.' );
         }
         foreach ( [ '[[Category:Missing Lore]]', '[[Category:Lore Items]]', '[[File:Spellicon_U.png|18px]]' ] as $required ) {
@@ -83,7 +83,15 @@ namespace {
             'playercrafted' => [ 'This item is not crafted by players.', 'No player-crafted recipe has been documented.' ],
             'recipes' => [ 'This item is not used in player tradeskills.', 'No tradeskill use has been documented.' ],
         ];
-        $oldItem = rtrim( $sources['itempage'], "\r\n" );
+        // Itempage 201366 already has the five reader-copy changes. Only the
+        // two Neg arguments and the editor instructions may change from it.
+        $oldItem = str_replace( "|Neg          = {{{Neg|no}}}\n", '', rtrim( $sources['itempage'], "\r\n" ) );
+        $oldItem = preg_replace( '~^Enter the item[^\n]+<code>\|Neg=yes</code>[^\n]+\n\n~m', '', $oldItem );
+        readerCopyCheck( hash( 'sha256', $oldItem ) === 'c8a4492f43eb651c05e0cb9719592bbcde51bc0d7319d0e055c6a60f0431271c', 'Preserve the reviewed Itempage outside Neg.' );
+        $delta->invoke( $publisher, 'itempage', $oldItem, $sources['itempage'] );
+        $checks += 2;
+        $reject( static fn () => $delta->invoke( $publisher, 'itempage', $oldItem,
+            str_replace( '{{{Neg|no}}}', '{{{Neg|yes}}}', $sources['itempage'] ) ), 'Reject enabling amplified penalties by default.' );
         foreach ( $fields as $field => $messages ) {
             $before = '{{{' . $field . "|<ul class='esec'><li> <span class='esec'>" . $messages[0] . '</span> </li></ul>}}}';
             $after = '{{#if: {{{' . $field . '|}}} | {{{' . $field . "}}} | <ul class='esec'><li> <span class='esec'>" . $messages[1] . '</span> </li></ul>}}';
@@ -106,6 +114,23 @@ namespace {
         $checks++;
         foreach ( [ 'itempage' => $oldItem, 'item-lore-missing' => $oldLore ] as $key => $old ) {
             $reject( static fn () => $delta->invoke( $publisher, $key, $old, $sources[$key] . '\nUnrelated change' ), 'Reject unrelated template changes even if required markers remain.' );
+        }
+
+        $reject( static fn () => $validate->invoke( $publisher, 'item-blueprint',
+            str_replace( '"|Neg ="', '"|Neg = yes"', $sources['item-blueprint'] ) ), 'Keep the item blueprint opt-in.' );
+        foreach ( [ 'item-api-note' => 'EQL metadata and blueprints', 'item-eoz-note' => 'Edit the wiki' ] as $key => $heading ) {
+            $before = "Introduction\n== $heading ==\nExisting text";
+            $after = str_replace( 'Existing text', trim( $sources[$key] ) . "\n\nExisting text", $before );
+            $delta->invoke( $publisher, $key, $before, $after );
+            $delta->invoke( $publisher, $key, $after, $after );
+            $checks += 2;
+            $reject( static fn () => $delta->invoke( $publisher, $key, $before, $after . ' extra' ), 'Protect other prose.' );
+            $reject( static fn () => $delta->invoke( $publisher, $key, $before . $before, $after ), 'Reject duplicate headings.' );
+        }
+        $blueprintPatch = new ReflectionMethod( EQLSyncItemReaderCopy::class, 'applyItemBlueprint' );
+        $wrongSection = "=== Item Page Blueprint ===\n<pre>Changed structure</pre>";
+        foreach ( [ 'Other help', $wrongSection, "$wrongSection\n$wrongSection" ] as $badHelp ) {
+            $reject( static fn () => $blueprintPatch->invoke( $publisher, $badHelp ), 'Refuse an absent, changed or duplicated item blueprint.' );
         }
 
         // Equipment By Class baseline 162217; only a fixed appended block is accepted.
@@ -170,6 +195,9 @@ namespace {
     function readerCopyDefaultPaths(): array {
         return [
             'itempage' => __DIR__ . '/itempage.wiki',
+            'item-blueprint' => __DIR__ . '/item-blueprint-neg.json',
+            'item-api-note' => __DIR__ . '/item-contribution-neg.wiki',
+            'item-eoz-note' => __DIR__ . '/item-contribution-neg.wiki',
             'item-lore-missing' => __DIR__ . '/item-lore-missing.wiki',
             'equipment-by-class' => __DIR__ . '/equipment-by-class.wiki',
             'zones-map-labels' => __DIR__ . '/zone-map-labels.json',
@@ -222,6 +250,7 @@ namespace {
             $sourceChecks = runReaderCopySourceChecks( $paths );
             $overlays = [
                 'Template:Itempage' => file_get_contents( $paths['itempage'] ),
+                'Template:Itembox' => file_get_contents( __DIR__ . '/itembox.wiki' ),
                 'Template:Item Lore Missing' => file_get_contents( $paths['item-lore-missing'] ),
             ];
             $this->getServiceContainer()->getHookContainer()->register( 'BeforeParserFetchTemplateRevisionRecord',
@@ -233,6 +262,17 @@ namespace {
                     }
                 }
             );
+            foreach ( [ 'page', 'tooltip' ] as $mode ) {
+                foreach ( [ null, 'no', 'yes', ' YeS ', '', 'invalid' ] as $neg ) {
+                    $params = [ 'mode' => $mode ];
+                    if ( $neg !== null ) { $params['Neg'] = $neg; }
+                    [ $html ] = $this->parse( $this->item( $params ) );
+                    $flag = in_array( $neg, [ 'yes', ' YeS ' ], true ) ? '1' : '0';
+                    $this->check( substr_count( $html, 'class="itemdata" data-ils-neg="' . $flag . '"' ) === 1,
+                        "Itempage $mode must set the per-card Neg flag only for yes." );
+                    $this->check( !str_contains( strip_tags( $html ), 'Neg=' ), 'Keep Neg out of the displayed stats.' );
+                }
+            }
             $fallbacks = [ 'No mob drop source has been documented.', 'No merchant source has been documented.',
                 'No related quest has been documented.', 'No player-crafted recipe has been documented.', 'No tradeskill use has been documented.' ];
             $fields = [ 'dropsfrom', 'soldby', 'relatedquests', 'playercrafted', 'recipes' ];

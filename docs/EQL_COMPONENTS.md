@@ -496,10 +496,15 @@ checks](CHARACTER_SHEETS.md); Git deployment does not publish the templates.
 
 ## Item and spell levels
 
-`Template:Itempage` delegates article and tooltip stat blocks to the database
-`Template:Itembox`. Reviewed source is now tracked in
-[`ops/itembox.wiki`](../ops/itembox.wiki), based on live Itembox revision 157242.
-Its existing Rogue-usable piercing Backstab default remains unchanged. Missing
+[`Template:Itempage`](../ops/itempage.wiki) delegates article and tooltip stat
+blocks to [`Template:Itembox`](../ops/itembox.wiki). The reviewed sources build
+on public revisions 201366 and 209482 respectively. Both Itempage branches
+and AjaxHoverHelper forward the optional `Neg` parameter. Itembox marks each
+`.itemdata` independently with `data-ils-neg="1"` for `Neg=yes` and `"0"`
+otherwise. The [publication guide](../PROJECT.md#item-mote-penalties) covers
+both templates and the Item Page Blueprint in `Help:Contents`.
+
+Itembox retains the Rogue-usable piercing Backstab default. Missing
 weapon damage bonuses are generated at character level 50 using the Dual Wield
 calculator's working formula and floor display rounding: 0.8 for one-handed
 melee weapons, 1.1 for two-handed weapons, the greater of damage and character
@@ -537,7 +542,7 @@ from item screenshots, not published game formulas. Important contracts:
   The slider moves the generated bonus span or wraps a
   plain-text bonus in `.ils-damage-bonus`, preserving the label, value and
   level annotation. Rank changes leave the bonus unchanged.
-- Levels cap at 10; fractions use `2^fullLevel`, with a compressed visual slider
+- Levels cap at 11. Only levels 1–9 bank fractions using `2^fullLevel`, with a compressed visual slider
   curve. Standalone weapon damage scales; elemental/bane damage and weapon delay
   do not. Positive `BACKSTAB`, `BACKSTAB DMG`, and `BACKSTAB DAMAGE` values use
   `B + floor(B * effectiveRank / 20)`, where `B` is that field's original value
@@ -545,8 +550,9 @@ from item screenshots, not published game formulas. Important contracts:
   values remain independent of ordinary weapon DMG; zero/negative values stay
   unchanged. Fractional Backstab interpolation remains provisional.
 - Positive primary stats above 10 use
-  `floor(B + B * effectiveRank / 10)` in rules revision 2; values from 1 through
-  10 gain only the whole rank. Negative penalties retain their separate rounding.
+  `floor(B + B * log2(2^rank + fraction) / 10)`. Smaller positive bases gain
+  the whole rank. Standalone DMG follows the logarithmic curve at all positive
+  bases. Large penalties reduce by the floored increment.
   The [engine guide](../extensions/ItemLevelSlider/README.md) records the
   screenshot evidence and the unresolved Vambraces AC observation; do not add
   an item-specific exception or infer a new base value from it.
@@ -554,20 +560,18 @@ from item screenshots, not published game formulas. Important contracts:
   whole-rank decimal boundaries with checked integer remainders. This prevents
   floating-point residue from adding a tenth (base 2.5 at rank 8 is 0.7).
   Nonzero fractional ranks keep the existing logarithmic calculation.
-- Generated SV Void requires two distinct known primary or HP/Mana/End regen
-  fields, including known zero fields. AC, HP, Mana and Endurance qualify
-  alongside attributes and the five ordinary resists. Haste, Attack, weapon
-  DMG, Backstab, delay and weight do not qualify. Eligible cards gain +1 per
-  whole rank, hidden at zero; explicit Void/Corruption suppresses generation.
-- Rules revision 4 scales intrinsic SV Void/Corruption from its listed base
-  using exactly the existing primary-resist family: base 3 becomes 8 at rank 5;
-  base 25 becomes 38 at `5 + 16/32`. Explicit zero stays zero, null remains
-  unknown, and negative values use the same primary-penalty rules. Intrinsic
-  values do not need other qualifying stats or create a generated duplicate;
-  missing-field eligibility is unchanged.
+- Generated SV Void requires two distinct positive primary or regeneration
+  fields. Intrinsic Void gains one per full rank on a positive base only
+  and always suppresses the generated field, including zero or unknown.
   The shared aliases cover compact/spaced/dotted/underscored SV labels and bare
   Void/Corruption. App recovery must retain contextual uncertainty and verify
   manually supplied bases against the same forward engine.
+- Rules revision 5 adds `amplifyNegatives` to both shared scaling calls.
+  With `Neg=yes`, negative primary stats and ordinary saves
+  follow the positive curve in magnitude. At rank 5, −25 becomes −37.
+  With `Neg=no` or a blank or missing field, it becomes −13. Negative regen
+  and haste stay fixed. Generated Void, other stat families and saved slider
+  preferences are independent of this flag.
 - Melee and ranged weapon cards with positive standalone DMG gain an Accuracy
   row inside `.itemdata`, near DMG/Ratio. AMMO-only cards are excluded. The gain
   is `2.5 * log2(2^fullLevel + fraction)` percentage points, displayed with a `+`
@@ -577,11 +581,14 @@ from item screenshots, not published game formulas. Important contracts:
   inferred. The generated row is hidden at rank zero.
   Existing percentage Accuracy adds the gain to its original value; an existing
   nonpercentage Accuracy field is preserved and suppresses a generated duplicate.
-- Every listed `Range:` value gains +10 per whole level,
+- Every positive listed `Range:` value gains +10 per whole level,
   covering bows, throwing weapons (including those with melee skills), and ammo;
   fractional progress does not add range. Items without `Range:` gain no field.
   Negative penalties, weight, regen/haste, and generated SV Void have distinct
   rules. Preserve base values to avoid scaling twice.
+- +11 adds an independent Amplified checkbox to the item and equipment list.
+  It passes `amplified` to the shared engine. See the [scaling guide](../extensions/ItemLevelSlider/README.md)
+  for the supported bonuses and limits.
 - Defaults persist in `ils-default-level-v2` with legacy `ils-default-level`
   migration. Legacy PHP unconditionally assigns its configuration before hook
   registration, so disabling it before `require_once` is not equivalent to the
@@ -824,6 +831,10 @@ marks completion; `npcLootSourceCounts` reports candidate titles, distinct
 resolved items, unresolved titles, enriched items and added source variants.
 This is a filtered dataset change requiring a rebuild/publication after source
 deployment, without article edits or a database migration.
+
+A single literal `Neg=yes` exports the optional rich item boolean
+`amplifyNegatives: true`. Omission preserves ordinary reductions. The
++11 Amplification slot belongs to an individual item preview or observation.
 
 Each rich item also carries `contributionCard: {schemaVersion: 1, complete,
 questContext}`. This is an absence proof for quiet routine decisions, separate

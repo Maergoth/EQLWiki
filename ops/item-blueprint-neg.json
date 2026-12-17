@@ -1,0 +1,4 @@
+{
+  "* Damage bonus is intentionally missing -- the wiki auto-calculates it": "* Enter base stats. Set <code>Neg=yes</code> only when motes strengthen penalties. At rank 5, −25 becomes −37. Leave <code>Neg</code> blank, omit it or use <code>Neg=no</code> for the usual reduction to −13. See [[Template:Itempage]] for details.",
+  "|focus_effect =": "|Neg ="
+}

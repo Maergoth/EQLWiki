@@ -100,10 +100,11 @@ namespace {
 	checkHover( SpecialPage::$headers[0] === [ 'X-Robots-Tag: noindex', false ], 'Missing-content fragments must not become search results.' );
 	checkHover( \MediaWiki\MediaWikiServices::$lastTitle?->text === 'Missing Synthetic Page', 'Keep underscore normalization when passing Title to the page factory.' );
 
-	\MediaWiki\MediaWikiServices::$pages['Synthetic Claymore'] = '{{Itempage|itemname=Synthetic Claymore|lucy_img_ID=603|statsblock=Slot: PRIMARY<br>DMG: 17|focus_effect=Synthetic Focus}}';
+	\MediaWiki\MediaWikiServices::$pages['Synthetic Claymore'] = '{{Itempage|itemname=Synthetic Claymore|lucy_img_ID=603|statsblock=Slot: PRIMARY<br>DMG: 17<br>HP: -25|Neg=yes|focus_effect=Synthetic Focus}}';
 	$item = html_entity_decode( hoverResponse( 'Synthetic_Claymore' ), ENT_QUOTES );
 	checkHover( SpecialPage::$headers === [ [ 'X-Robots-Tag: noindex', false ], [ 'Content-type: text/html; charset=utf-8', true ] ], 'Send item fragment headers independently of disabled OutputPage.' );
 	checkHover( str_contains( $item, '{{Itembox' ) && str_contains( $item, '|itemname    = Synthetic Claymore' ) && str_contains( $item, 'DMG: 17' ) && str_contains( $item, '|focus_effect = Synthetic Focus' ), 'Execute a real item-hover request through title/content lookup and Itembox parsing.' );
+	checkHover( preg_match( '/\|Neg\s*=\s*yes\s*$/m', $item ) && str_contains( $item, 'HP: -25' ), 'Keep the mote flag and authored penalty on the AJAX card.' );
 	\MediaWiki\MediaWikiServices::$pages['Synthetic Spell'] = '{{Spellpage|spellname=Synthetic Spell|mana=10|description=Synthetic effect}}';
 	$spell = html_entity_decode( hoverResponse( 'Synthetic_Spell', 'spell' ), ENT_QUOTES );
 	checkHover( SpecialPage::$headers[0] === [ 'X-Robots-Tag: noindex', false ], 'Spell fragments share the HTTP indexing policy.' );

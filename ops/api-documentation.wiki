@@ -114,6 +114,8 @@ Use [https://www.mediawiki.org/wiki/API:Upload action=upload] with multipart fil
 Existing wiki icon filenames/IDs are canonical. Use the existing [[Help:Contents|blueprint/icon finder]] and known <code>item_ID.png</code> files; icon matching suggestions still require review. Do not upload a screenshot crop over an existing icon. Do not upload continuous screen recordings, logs, account information or unrelated desktop pixels.
 
 == EQL metadata and blueprints ==
+For [[Help:Contents#Item Page Blueprint|item contributions]], use tier 0 values. Preserve <code>|Neg=yes</code> on [[Template:Itempage]] when editing other fields. Add it only if you confirmed that motes make penalties stronger. An empty or omitted field means <code>Neg=no</code>. At +11, check the '''Amplification Exaltation''' slot before comparing stats. The word “Augmented” can refer to other slots.
+
 <code>action=eqlmetadata</code> is a read-only '''POST''' with <code>titles=Title One|Title Two</code>, capped at the configured limit (normally 500). It returns <code>eraRevision</code>, revision-aware <code>pages</code> and this documentation link. It does not create/edit pages or establish an item’s base statistics.
 
 Read [[Help:Contents]] through revisions, parse and normal article source APIs. Item hover consumers must preserve Itempage/Itembox, onlyinclude and canonical title contracts. A tiered item screenshot is not verified tier 0 data. Character sheet exports use [[Template:Character sheet]] and [[Template:Character sheet item]] plus the supported skin module; preview and check those capabilities before sharing. New Character shares belong on the authenticated user’s own User page, preserving other content and characters.

@@ -10,8 +10,42 @@ Legacy registration in `ItemLevelSlider.php` loads the engine before the DOM
 adapter and injects the same JSON as `wgEQLItemScalingRules`. Template parsing,
 layout, green modified values, saved slider state and dynamic-card refresh stay
 in `itemlevelslider.js`. ClassSlotEquip continues to consume the same module.
-No database-page synchronization or schema migration is required for this
-extension's engine or rules.
+The engine and rules ship as files. The optional `Neg` flag also requires the
+[database template updates](../../PROJECT.md#item-mote-penalties).
+
+## Negative item stats
+
+Add `|Neg=yes` to `{{Itempage}}` or a direct `{{Itembox}}` call only when
+motes make penalties stronger. `|Neg=no`, blank and missing fields keep the
+current reduction toward zero. The parameter name is case-sensitive. Itembox
+normalizes the value to `data-ils-neg="1"` for yes, ignoring case, and `"0"`
+otherwise. Legacy markup without the attribute also uses reduction.
+
+Rules revision 5 adds the per-item boolean `amplifyNegatives` in engine
+version 2. For negative primary stats (AC, HP, mana, endurance, attributes
+and the five ordinary saves), `true` scales the magnitude like a
+positive value and restores the minus sign. Magnitudes through 10 gain the
+whole rank. Larger values use the fractional curve and floor the magnitude.
+At rank 5, −25 becomes −37 with `Neg=yes` and −13 with reduction.
+Regeneration, haste and other stat families keep their existing rules.
+Pass the flag from the item's metadata, never from the sign of a stat or
+the user's saved rank.
+
+## Rank 11 and Amplification
+
+The [companion calculations and observations](https://github.com/kaltinril/everquest-companion/blob/85bd22b399347b8ec61740d9ebb16045d66f5d23/src/shared/itemUpgrade.ts#L40-L163)
+support +11 as a separate whole rank. The slider, including its shared
+equipment-list control, offers an unchecked Amplified checkbox only at +11.
+A filled Amplification Exaltation slot adds the floor of 20% of the absolute
+base to DMG, Backstab, AC, HP, mana, endurance, attributes and ordinary saves.
+Restore the sign for growing penalties. Shrinking penalties receive no bonus.
+Attributes display the added part separately. Numeric metadata stores the total.
+Ammo-only items skip the 20% bonus. Generated Void gains +2 even without
+qualifiers. An authored Void value suppresses this extra line.
+
+The model assumes the host base and the same-item Exaltation. Other donors,
++11 intrinsic Void, haste, regeneration and heavy weights lack direct checks.
+A +11 name or an Augmented label alone does not establish a filled slot.
 
 ## Release-time synchronization
 
@@ -37,20 +71,19 @@ side effect. `createEngine(rules)` validates and freezes an independent copy.
 Engines expose:
 
 - `normalizeRank(full, fraction)`, `effectiveLevel(full, fraction)` and
-  `canonicalStatKey(key)`; ranks 0 and 10 force fraction zero.
+  `canonicalStatKey(key)`; ranks 0, 10 and 11 force fraction zero.
 - `statFamily(key)` for primary/flat/damage/backstab/range/weight, or null for
   fields without an independent scaling family.
-- `scaleStat(key, base, full, {fraction, weapon, accuracyPercent})`; null stays
+- `scaleStat(key, base, full, {fraction, weapon, accuracyPercent, amplifyNegatives, amplified})` keeps null
   unknown. Explicit percentage Accuracy requires its weapon context; unitless
   Accuracy is preserved.
 - `weaponEligible(stats, slots)`, `accuracyBonus(full, fraction)`,
-  `voidEligible(statsOrKeys)` and `voidBonus(statsOrKeys, full)`. Distinct known
-  primary or HP/Mana/End regen fields qualify for Void, including known zero
-  values; unknown values do not. Two qualifying fields grant +1 Void per whole
+  `voidEligible(statsOrKeys)` and `voidBonus(statsOrKeys, full, amplified)`. Distinct positive
+  primary or HP/Mana/End regen fields qualify for Void. Two qualifying fields grant +1 Void per whole
   rank. Haste, Attack, weapon DMG, Backstab, delay and weight are excluded.
-- `scaleItemStats(stats, full, {fraction, slots, accuracyPercent})` preserves
+- `scaleItemStats(stats, full, {fraction, slots, accuracyPercent, amplifyNegatives, amplified})` preserves
   input keys, generates missing contextual Accuracy/Void only above tier zero,
-  and scales explicit Void from its listed base using the existing primary
+  and scales explicit Void from its listed base using the flat
   family. The wiki DOM adapter also suppresses a generated duplicate when explicit
   Void/Corruption is present, including zero or an unknown value.
 
@@ -61,22 +94,9 @@ published game formulas. Matching the wiki does not turn them into verified
 game mechanics. Preserve the reviewed rates and ceiling/rounding policy when
 updating both clients.
 
-Rules revision 4 recognizes intrinsic SV Void (SV Corruption) as an existing
-primary stat, using exactly the same curve as the other saves. A positive listed
-base `B` through 10 gains the whole rank; larger bases use
-`floor(B + B * effectiveRank / 10)`, including fractional progress. Base 3 at
-rank 5 becomes 8; base 25 at `5 + 16/32` becomes 38. Negative values use the
-same existing primary-penalty rules: base -25 at that fractional rank becomes
-`-11`. Explicit zero stays zero, and null stays unknown. Intrinsic Void does not
-require two other qualifying stats and is not itself a qualifier. An absent
-field retains the existing two-field whole-rank generated bonus using
-`void.perTier`; it is not universally assumed to have
-base zero. Compact `SVVoid`/`SVCorruption`, spaced/dotted/underscored SV labels,
-bare Void/Corruption and ResistVoid/ResistCorruption share the canonical key.
-The engine preserves caller keys and the wiki retains the authored label/base
-while preventing a duplicate generated row. Tier 0 and the tier 10 cap remain
-unchanged. This correction reuses the primary family, so schema/engine version 1
-remain supported while the rules revision and engine hash change together.
+Revision 5 treats explicit SV Void (SV Corruption) as a flat stat. A
+positive base gains one per whole rank, so 25 becomes 30 at +5. Negative,
+zero and unknown values stay fixed. All supported aliases retain their label.
 
 Void reverse recovery requires context: an observed value alone cannot establish
 whether it came from an intrinsic base or the generated bonus. Consumers should
@@ -95,24 +115,10 @@ logarithmic curve, and values beyond safe integer arithmetic retain the numeric
 fallback. This is an arithmetic correction; engine version 1 and all coefficient
 values remain unchanged.
 
-Rules revision 2 corrects positive primary stats above 10 to
-`floor(B + B * (rank + fraction / 2^rank) / 10)`. Current wiki values are assumed
-to be the base stats. Thornstinger HP 50 at `5 + 4/32` becomes 75, and Lustrous
-Russet Boots AC 14 at `6 + 5/64` becomes 22; rounding the increase would produce
-76 and 23. Cloak of Flames HP 50 at `4 + 4/16` becomes 71, distinguishing
-fractional progress from whole-rank scaling, which gives 70. Positive primary
-values from 1 through 10 still gain the whole rank. Negative penalties retain
-their existing rounding because these screenshots contain no negative example.
-
-Revision 2 also includes all primary fields (AC, HP, Mana, Endurance,
-attributes and the five ordinary resists) plus HP/Mana/End regen in the two-field
-Void eligibility check. Diamondine Earring's base AC 2, HP 12 and STR 3 grant
-Void 5 at rank 5; Talisman of Kejaar Kerrath's three base regen fields of 2 do
-likewise. Serpent's Tooth has only one qualifying field, STR 3, and Glowing Iron
-Pike has none: their DMG/Backstab/delay do not qualify. An AC field alone also
-does not qualify. This correction changes eligibility, not the two-field
-threshold or whole-rank bonus. Revision 4 separately corrects intrinsic Void
-handling as described above.
+Revision 5 uses `log2(2^rank + fraction)` for damage and primary magnitudes
+above ten. Floor the increment for both growth and reduction. For example,
+Mana −45 with `Neg=yes` at 1 + 1/2 becomes −52. Backstab still uses
+linear progress. Positive Range gains 10 per whole rank.
 
 One observation remains unresolved: Lustrous Russet Vambraces at `3 + 0/8`
 displays AC 16, while its current [base AC 15, revision 177316](https://eqlwiki.com/index.php?title=Lustrous_Russet_Vambraces&oldid=177316)

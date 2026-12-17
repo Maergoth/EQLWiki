@@ -158,7 +158,7 @@
 
 		for ( var full = 1; full <= MAX_FULL_LEVEL; full++ ) {
 			var denom = Math.pow( 2, full );
-			var maxFraction = full === MAX_FULL_LEVEL ? 0 : denom - 1;
+			var maxFraction = full >= scaling.rules.mergeMaxTier ? 0 : denom - 1;
 
 			for ( var fraction = 0; fraction <= maxFraction; fraction++ ) {
 				states.push( {
@@ -330,7 +330,7 @@
 
 		full = Math.max( 0, Math.min( MAX_FULL_LEVEL, full ) );
 
-		if ( full === 0 || full === MAX_FULL_LEVEL ) {
+		if ( full === 0 || full >= scaling.rules.mergeMaxTier ) {
 			fraction = 0;
 		}
 
@@ -409,8 +409,8 @@
 			return '0';
 		}
 
-		if ( state.full === MAX_FULL_LEVEL && state.fraction === 0 ) {
-			return String( MAX_FULL_LEVEL );
+		if ( state.full >= scaling.rules.mergeMaxTier ) {
+			return String( state.full );
 		}
 
 		return state.full + ' + ' + state.fraction + '/' + state.denom;
@@ -553,7 +553,7 @@
 				return match;
 			}
 
-			foundQualifiers[ statKey ] = baseVal;
+			foundQualifiers[ statKey ] = sign === '-' ? -baseVal : baseVal;
 
 			var span = statName + colon +
 				'<span class="ils-stat' + ( statKey === 'ACCURACY' ? ' ils-accuracy-value' : '' ) + '" ' +
@@ -564,7 +564,7 @@
 				'</span>' + pct;
 
 			if ( statKey === 'DMG' && delay > 0 ) {
-				var ratio = ( baseVal / delay ).toFixed( 2 );
+				var ratio = trimNumber( baseVal / delay, 3 );
 
 				span += '<span class="ils-ratio" data-ils-delay="' + delay + '">' +
 					'&nbsp;&nbsp;<span class="ils-ratio-label">Ratio:</span> ' +
@@ -584,12 +584,9 @@
 			return span;
 		} );
 
-		var svVoidEligible = !hasExplicitVoid && scaling.voidEligible( foundQualifiers );
-
-		html += '<span class="ils-void-resist" data-ils-svvoid-keys="' + Object.keys( foundQualifiers ).join( ',' ) +
-			'" data-ils-svvoid-eligible="' +
-			( svVoidEligible ? '1' : '0' ) +
-		'"></span>';
+		html += '<span class="ils-void-resist" data-ils-svvoid-eligible="' +
+			( !hasExplicitVoid && scaling.voidEligible( foundQualifiers ) ? '1' : '0' ) + '"></span>';
+		$itemdata.data( 'ils-void-bases', hasExplicitVoid ? null : foundQualifiers );
 
 		$itemdata.html( html );
 		arrangeDamageRow( $itemdata );
@@ -597,6 +594,7 @@
 		var $damage = $itemdata.find( '.ils-stat[data-ils-stat="DMG"]' ).first();
 		var slotMatch = rawText.match( /\bSlot\s*:\s*([^\r\n]*)/i );
 		var slots = slotMatch ? slotMatch[ 1 ] : '';
+		$itemdata.data( 'ils-slots', slots );
 		var weapon = scaling.weaponEligible( {
 			DMG: $damage.length ? Number( $damage.attr( 'data-ils-base' ) ) : 0
 		}, slots );
@@ -616,9 +614,10 @@
 		}
 	}
 
-	function applyLevel( $container, state ) {
+	function applyLevel( $container, state, amplified ) {
 		var effective = getEffectiveLevel( state );
 		var weapon = $container.attr( 'data-ils-weapon' ) === '1';
+		var amplifyNegatives = $container.attr( 'data-ils-neg' ) === '1';
 
 		$container.find( '.ils-stat' ).each( function () {
 			var $span = $( this );
@@ -626,13 +625,24 @@
 			var originalSign = $span.attr( 'data-ils-sign' ) || '';
 			var statKey = $span.attr( 'data-ils-stat' );
 			var signedBase = originalSign === '-' ? -baseAbs : baseAbs;
-			var newVal = scaling.scaleStat( statKey, signedBase, state.full, {
-				fraction: state.fraction, weapon: weapon, accuracyPercent: statKey === 'ACCURACY'
-			} );
+			var options = {
+				fraction: state.fraction, weapon: weapon, accuracyPercent: statKey === 'ACCURACY',
+				amplifyNegatives: amplifyNegatives, amplified: amplified, slots: $container.data( 'ils-slots' )
+			};
+			var newVal = scaling.scaleStat( statKey, signedBase, state.full, options );
+			var shown = newVal;
+			if ( amplified && /^(STR|STA|INT|WIS|AGI|DEX|CHA)$/.test( statKey ) ) {
+				options.amplified = false;
+				shown = scaling.scaleStat( statKey, signedBase, state.full, options );
+			}
 
 			$span
-				.text( formatSignedValue( newVal, originalSign, statKey ) )
+				.text( formatSignedValue( shown, originalSign, statKey ) )
 				.attr( 'data-ils-current-value', newVal );
+			if ( shown !== newVal ) {
+				$span.append( $( '<span class="ils-amp-bonus"></span>' )
+					.text( ' ' + formatSignedValue( newVal - shown, '+', statKey ) ) );
+			}
 
 			if ( effective > 0 && valuesDiffer( newVal, signedBase ) ) {
 				$span.addClass( 'ils-modified' );
@@ -666,7 +676,7 @@
 
 			var $ratioVal = $ratio.find( '.ils-ratio-value' );
 
-			$ratioVal.text( '(' + ( dmgVal / ratioDelay ).toFixed( 2 ) + ')' );
+			$ratioVal.text( '(' + trimNumber( dmgVal / ratioDelay, 3 ) + ')' );
 
 			if ( valuesDiffer( dmgVal, baseDmg ) ) {
 				$ratioVal.addClass( 'ils-modified' );
@@ -678,11 +688,12 @@
 		var $vr = $container.find( '.ils-void-resist' );
 
 		if ( $vr.length ) {
-			var eligible = $vr.attr( 'data-ils-svvoid-eligible' ) === '1';
+			var bases = $container.data( 'ils-void-bases' );
+			var bonus = bases && scaling.voidBonus( bases, state.full, amplified );
 
-			if ( state.full > 0 && eligible ) {
+			if ( bonus ) {
 				$vr
-					.text( 'SV VOID: +' + scaling.voidBonus( $vr.attr( 'data-ils-svvoid-keys' ).split( ',' ), state.full ) )
+					.text( 'SV VOID: +' + bonus )
 					.addClass( 'ils-vr-active ils-modified' );
 			} else {
 				$vr
@@ -708,6 +719,8 @@
 				'<button type="button" class="ils-step-button ils-step-up" aria-label="Increase item level">+</button>' +
 				'<span class="ils-level-display" id="' + labelId + '">' + formatLevelLabel( initialState ) + '</span>' +
 				'<span class="ils-level-pct"></span>' +
+				'<label class="ils-amplification" hidden title="Preview a filled +11 Amplification slot">' +
+					'<input type="checkbox" class="ils-amplified"> Amplified</label>' +
 			'</div>'
 		);
 
@@ -725,6 +738,7 @@
 		var $slider = $sliderWrap.find( '.ils-slider' );
 		var $label = $sliderWrap.find( '#' + labelId );
 		var $pct = $sliderWrap.find( '.ils-level-pct' );
+		var $amplified = $sliderWrap.find( '.ils-amplified' );
 
 		function updatePctDisplay( state ) {
 			var effective = getEffectiveLevel( state );
@@ -734,7 +748,7 @@
 				return;
 			}
 
-			$pct.text( '(+' + trimNumber( effective * 10, 3 ) + '%)' );
+			$pct.text( '(+' + trimNumber( Math.min( scaling.rules.mergeMaxTier, effective ) * 10, 3 ) + '%)' );
 		}
 
 		function setSliderIndex( newIndex, persist ) {
@@ -742,11 +756,17 @@
 			currentIndex = newIndex;
 
 			var state = levelStates[ newIndex ];
+			var atMax = state.full === MAX_FULL_LEVEL;
 
 			$slider.val( stateToSliderPosition( state ) );
+			$slider.attr( 'aria-valuetext', formatLevelLabel( state ) );
+			$sliderWrap.toggleClass( 'ils-at-max', atMax );
+			$amplified.parent().prop( 'hidden', !atMax );
+			$amplified.prop( 'disabled', !atMax );
+			$pct.prop( 'hidden', atMax );
 			$label.text( formatLevelLabel( state ) );
 			updatePctDisplay( state );
-			applyLevel( $itemdata, state );
+			applyLevel( $itemdata, state, atMax && $amplified.prop( 'checked' ) );
 
 			if ( persist ) {
 				saveState( state );
@@ -756,6 +776,10 @@
 		function getCurrentIndex() {
 			return currentIndex;
 		}
+
+		$amplified.on( 'change', function () {
+			setSliderIndex( currentIndex, false );
+		} );
 
 		$slider.on( 'input', function () {
 			setSliderIndex( sliderPositionToStateIndex( this.value ), true );

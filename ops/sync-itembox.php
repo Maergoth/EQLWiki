@@ -71,7 +71,7 @@ class EQLSyncItembox extends Maintenance {
         }
         $updater->setContent( SlotRecord::MAIN, ContentHandler::makeContent( $source, $title ) );
         $revision = $updater->saveRevision( CommentStoreComment::newUnsavedComment(
-            'Generate level-50 weapon damage bonus when absent, preserving explicit item values and Backstab defaults.'
+            'Let item editors opt into stronger negative stats from motes with Neg=yes.'
         ), EDIT_MINOR | EDIT_UPDATE );
         if ( !$updater->getStatus()->isOK() || !$revision ) {
             $this->fatalError( 'Itembox publication failed; recovery copy retained.' );
@@ -90,13 +90,14 @@ class EQLSyncItembox extends Maintenance {
         foreach ( [
             'class="itemtopbg"', 'class="itemtitle"', 'class="itembg"',
             'class="itemdata"', 'class="itemicon"', 'class="itembotbg"',
+            'data-ils-neg="{{#ifeq:{{lc:{{{Neg|no}}}}}|yes|1|0}}"',
             '{{{itemname}}}', '{{{lucy_img_ID}}}', '{{{statsblock|}}}',
             'itembox_stats', 'itembox_classline', 'itembox_rogusable',
-            'Skill: Piercing', 'BACKSTAB:', 'focus_effect', 'itemeff',
-            'itembox_db_', 'DMG Bonus:'
+            'itembox_db_skill}}|PIERCING', 'BACKSTAB:', 'itembox_bs_value', 'itembox_bs_override',
+            'focus_effect', 'itemeff', 'itembox_db_damage_token', 'DMG Bonus:'
         ] as $marker ) {
             if ( !str_contains( $source, $marker ) ) {
-                $this->fatalError( 'Itembox source is missing a required DOM, Backstab, or damage-bonus contract.' );
+                $this->fatalError( 'Itembox source is missing a required DOM, Neg, Backstab, or damage-bonus contract.' );
             }
         }
         if ( !preg_match( '/\{\{#vardefine:itembox_db_[a-z_]+\|/', $source ) ) {

@@ -29,6 +29,32 @@
 	overflow: hidden;
 }
 
+.ils-slider-container.ils-at-max .ils-level-display {
+	flex-basis: 2em;
+	width: 2em;
+}
+
+.ils-amplification[hidden],
+.ils-level-pct[hidden] {
+	display: none;
+}
+
+.ils-amplification {
+	white-space: nowrap;
+	cursor: pointer;
+	color: #fff;
+}
+
+.ils-amp-bonus {
+	color: #ffd952;
+	white-space: nowrap;
+}
+
+.ils-amplified {
+	vertical-align: middle;
+	margin: 0;
+}
+
 .ils-slider-label {
 	flex: 0 0 var(--ils-label-w);
 	width: var(--ils-label-w);

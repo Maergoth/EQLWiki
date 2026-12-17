@@ -68,6 +68,12 @@ $check($rows[0]['instance']==='normal'&&$rows[1]['instance']==='raid','Legacy re
 
 $card=static fn($extra='', $stats='AC: 2<br>WT: 0.1<br>Class: ALL<br>Race: ALL')=>'{{Itempage|itemname=Synthetic basic card|statsblock='.$stats.'|dropsfrom=Various zones'.$extra.'}}';
 $proof=static fn($source)=>EqlNpcLootWikitext::itemContributionCard($source);
+$amplifies=static fn($source)=>EqlNpcLootWikitext::itemAmplifiesNegatives($source);
+$check($amplifies($card('|Neg = YeS ')) && $proof($card('|Neg=yes'))['complete'] && $proof($card('|Neg=no'))['complete'],'A literal Neg field preserves card proof and matches the template curve');
+foreach ([$card(), $card('|Neg=no'), $card('|Neg='), $card('|neg=yes'), $card('|Neg=1'), $card('|Neg={{Guess}}'),
+ $card('|Neg=yes|Neg=no'), $card('|notes={{Some|Neg=yes}}'), $card('<!--|Neg=yes-->'), $card('|Neg=yes').$card()] as $source) {
+ $check(!$amplifies($source),'Only an unambiguous literal Neg=yes opts in');
+}
 $check($proof($card())===['schemaVersion'=>1,'complete'=>true,'questContext'=>false],'A single fully literal rich card has versioned completeness proof');
 $check($proof($card('|relatedquests=* [[Synthetic quest]]|foraged=* [[Synthetic Vale]]|recipes=* [[Synthetic recipe]]|merchant_value=1g'))===['schemaVersion'=>1,'complete'=>true,'questContext'=>true],'Standard acquisition and quest-link context do not invent item importance');
 $check($proof($card('|soldby={{ItemWhereTable|{{ItemWhereRow|[[Synthetic Vale]]|[[Synthetic merchant]]||{{Loc|Synthetic Vale|1,2,3}}}}}}|notes={{VeliousGray|Literal note}} {{Era|Classic}}'))['complete'],'Reviewed bounded literal acquisition wrappers preserve complete public cards');
@@ -77,7 +83,7 @@ foreach([
  $card('|soldby={{ItemWhereTable|{{Unknown merchant generator}}}}'), $card('|foraged={{{unknown}}}'),
  str_replace('Itempage','ITEMPAGE',$card()), $card('|soldby={{ITEMWHERETABLE|[[Synthetic merchant]]}}'),
  str_replace('itemname=','ITEMNAME=',$card()), str_replace('statsblock=','StatsBlock=',$card()),
- $card('|NOTES=Unknown metadata spelling'),
+ $card('|NOTES=Unknown metadata spelling'), $card('|neg=yes'), $card('|Neg=1'), $card('|Neg={{Guess}}'),
  str_replace('itemname=Synthetic basic card','itemname={{VeliousGray|Synthetic basic card}}',$card()),
  $card('|icon={{Era|1}}'),
  $card('|{{Unknown key}}=hidden'), $card('|unknown positional payload'),
