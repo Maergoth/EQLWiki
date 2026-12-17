@@ -190,7 +190,7 @@ layout and native keyboard behavior still need a browser check.
 | Spell rank caps | `node ops/test-spell-level-slider.cjs` | jsdom; categories, cap shorthand, split markup, base restoration, pets, and dynamic cards |
 | Shared item scaling kernel | `node ops/test-item-scaling-core.cjs` | No dependencies; numeric boundaries, contextual fields, unknown values, JSON validation/versioning, immutable engines and identical browser/CommonJS execution |
 | Item ranks and weapon stat layout | `node ops/test-item-level-slider.cjs` | jsdom and bundled jQuery; loads the shared engine/rules and checks intrinsic/generated Void, Backstab aliases and screenshot values, Accuracy eligibility/formatting, bows, throwing weapons, ammo, fractional ranks, base restoration, multiple/dynamic cards, and DMG/bonus/Ratio ordering with generated and explicit values |
-| Itembox damage bonus | `php maintenance/run.php ./ops/test-itembox.php` | Configured local wiki with ParserFunctions string functions and Variables; supplies the reviewed template in memory, parses synthetic cards, and saves no pages. Covers handedness, level-50 rounding, delay cap, explicit/zero overrides, Backstab, excluded items, and per-card isolation |
+| Itembox stat defaults | `php maintenance/run.php ./ops/test-itembox.php` | Configured local wiki with ParserFunctions string functions and Variables. Parses synthetic cards against the reviewed template in memory without saving pages. Covers handedness, level-50 rounding, delay cap, inline stats, Backstab overrides, excluded items and per-card isolation. |
 | Interactive Character sheets | `php maintenance/run.php ./ops/test-character-sheet.php`, `node ops/test-character-sheet.cjs` and `node ops/build-character-sheet-templates.cjs --check` | Configured local wiki for unsaved two-template parser checks, observed modifiers/unknowns and distinct accuracy fields; jsdom for collapsed/keyboard/dynamic behavior. No page/account/upload writes; [separate publication contract](CHARACTER_SHEETS.md) |
 | Character-image ownership | `php ops/test-character-screenshot-ownership.php`; configured native wiki: `php maintenance/run.php ./ops/test-character-screenshot.php` | Synthetic owner/foreign/anonymous/maintenance, ambiguous names, upload/stash/revert/move authorization and bounded completion lifecycle; native unsaved title/parser checks preserve totals and media dependencies. No actual upload or account/page creation; normal reads may populate native caches. |
 | Upload image conversion | `node ops/test-upload-converter.cjs` | jsdom with real FileReader and GIF encoder, mocked image decode/canvas/FileList, and core upload source selection; destination-driven PNG/JPEG/WebP/GIF conversion, PNG repair, broad input formats, matching JPEG/WebP/GIF preservation, native filename autofill, submitter and field preservation, failure/retry, cancellation, duplicate initialization and async source/destination/account changes. Browser pixel conversion and server acceptance require separate checks. |
@@ -275,7 +275,12 @@ cards the Ratio label and value should wrap together. Recheck after a rank
 change, reset and dynamic content refresh. Open an item preview with the
 mouse and keyboard and confirm the same layout at base rank without controls.
 Check article and item hover output on staging after the separately approved
-template publication. Item rank changes should leave the damage bonus's base-stat
+template publication. For a Rogue-usable Piercing card with `DMG: 10   AC: 4`
+on one line, check that both fields survive and a single `BACKSTAB: 10` follows.
+Test plain spaces, tabs and nonbreaking spaces. Confirm that `Race: ALL`
+does not grant class eligibility after a self-closing line break. Verify
+that an explicit Backstab value wins and a malformed DMG value leaves
+the card readable. Item rank changes should leave the damage bonus's base-stat
 default unchanged. The parser fixture verifies template output, not live
 ResourceLoader, uploaded icons, or staging hovers.
 

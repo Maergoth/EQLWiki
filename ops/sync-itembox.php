@@ -71,7 +71,7 @@ class EQLSyncItembox extends Maintenance {
         }
         $updater->setContent( SlotRecord::MAIN, ContentHandler::makeContent( $source, $title ) );
         $revision = $updater->saveRevision( CommentStoreComment::newUnsavedComment(
-            'Generate level-50 weapon damage bonus when absent, preserving explicit item values and Backstab defaults.'
+            'Use the base DMG value for default Backstab and preserve adjacent item stats.'
         ), EDIT_MINOR | EDIT_UPDATE );
         if ( !$updater->getStatus()->isOK() || !$revision ) {
             $this->fatalError( 'Itembox publication failed; recovery copy retained.' );
@@ -92,8 +92,8 @@ class EQLSyncItembox extends Maintenance {
             'class="itemdata"', 'class="itemicon"', 'class="itembotbg"',
             '{{{itemname}}}', '{{{lucy_img_ID}}}', '{{{statsblock|}}}',
             'itembox_stats', 'itembox_classline', 'itembox_rogusable',
-            'Skill: Piercing', 'BACKSTAB:', 'focus_effect', 'itemeff',
-            'itembox_db_', 'DMG Bonus:'
+            'itembox_db_skill}}|PIERCING', 'BACKSTAB:', 'itembox_bs_value', 'itembox_bs_override',
+            'focus_effect', 'itemeff', 'itembox_db_damage_token', 'DMG Bonus:'
         ] as $marker ) {
             if ( !str_contains( $source, $marker ) ) {
                 $this->fatalError( 'Itembox source is missing a required DOM, Backstab, or damage-bonus contract.' );

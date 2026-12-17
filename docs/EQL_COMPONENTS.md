@@ -498,8 +498,12 @@ checks](CHARACTER_SHEETS.md); Git deployment does not publish the templates.
 
 `Template:Itempage` delegates article and tooltip stat blocks to the database
 `Template:Itembox`. Reviewed source is now tracked in
-[`ops/itembox.wiki`](../ops/itembox.wiki), based on live Itembox revision 157242.
-Its existing Rogue-usable piercing Backstab default remains unchanged. Missing
+[`ops/itembox.wiki`](../ops/itembox.wiki). The revision 192952 rendering code
+passed the entire DMG line to the Backstab calculation. For Rogue-usable
+piercing items, the template now reuses the positive standalone DMG value and
+retains adjacent fields such as AC on the original line. It normalizes whitespace
+on a calculation copy and reads Class separately from Race. Explicit Backstab,
+Backstab DMG and Backstab Damage fields take precedence, including zero. Missing
 weapon damage bonuses are generated at character level 50 using the Dual Wield
 calculator's working formula and floor display rounding: 0.8 for one-handed
 melee weapons, 1.1 for two-handed weapons, the greater of damage and character
