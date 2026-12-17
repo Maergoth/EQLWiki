@@ -13,15 +13,25 @@ const read = file => fs.readFileSync( path.join( __dirname, '..', file ), 'utf8'
 		</ul></div></div>`, { url: 'https://wiki.example/wiki/A_test_creature', runScripts: 'outside-only' } );
 	const { document } = window;
 	const config = { wgPageName: 'A_test_creature', wgArticlePath: '/wiki/$1', wgIsArticle: true, wgAction: 'view' };
+	config.wgEQLItemScalingRules = JSON.parse( read( 'extensions/ItemLevelSlider/item-scaling-rules.json' ) );
+	const hooks = new Map();
 	window.mw = {
-		config: { get: key => config[ key ] },
+		config: { get: ( key, fallback ) => config[ key ] ?? fallback },
 		util: { getUrl: ( title, params ) => params ?
 			'/index.php?title=' + title.replaceAll( ' ', '_' ) + '&' + new URLSearchParams( params ) :
 			'/wiki/' + title.replaceAll( ' ', '_' ) },
-		hook: () => ( { add() {} } ),
+		hook: name => {
+			if ( !hooks.has( name ) ) {
+				hooks.set( name, window.jQuery.Callbacks( 'memory' ) );
+			}
+			return hooks.get( name );
+		},
 		Api: function () { this.get = async () => ( { eqldrops: { pool: 'npc', rows: [] } } ); }
 	};
 	window.eval( read( 'resources/lib/jquery/jquery.js' ) );
+	window.mediaWiki = window.mw;
+	window.eval( read( 'extensions/ItemLevelSlider/item-scaling-core.js' ) );
+	window.eval( read( 'extensions/ItemLevelSlider/itemlevelslider.js' ) );
 	const $ = window.jQuery, requests = [];
 	$.ajaxTransport( '+*', options => ( {
 		send( headers, done ) {
@@ -96,7 +106,6 @@ const read = file => fs.readFileSync( path.join( __dirname, '..', file ), 'utf8'
 	replacement.blur();
 	$( 'body' ).append( '<div class="merchant-page-items-sold"><span class="ih">' +
 		'<a title="Test spell" href="/wiki/Test_spell">Spell: Test spell</a></span></div>' );
-	window.mediaWiki = window.mw;
 	window.mw.loader = { using: () => Promise.resolve() };
 	window.mw.Api.prototype.post = () => $.Deferred().resolve( { parse: { text:
 		'<span data-eql-merchant-spell-index="0"><span class="hb">Merchant spell</span></span>'
@@ -114,6 +123,24 @@ const read = file => fs.readFileSync( path.join( __dirname, '..', file ), 'utf8'
 	assert.equal( box.find( '.itemtopbg' ).text(), 'Test Boots' );
 	leave( replacement );
 	assert.equal( box.hasClass( 'eql-item-preview' ), false );
+
+	// A newly fetched card and a keyboard redisplay both get the article layout.
+	$( 'body' ).append( '<span class="ih"><a href="/wiki/Test_item" title="Test item">Example</a></span>' );
+	const example = $( '.ih a' ).last()[ 0 ];
+	enter( example );
+	requests.at( -1 ).respond( card( 'Test item' ).replace( 'AC 12',
+		'Atk Delay: 20<br>DMG: 20   AC: 3<br>BACKSTAB: 7<br><span class="eql-generated-damage-bonus">DMG Bonus: 10 @ lvl 50</span><br>' ) );
+	const checkPreview = () => {
+		assert.match( box.text(), /DMG: 20\s+DMG Bonus: 10 @ lvl 50\s+Ratio: \(1\.00\)/ );
+		assert.match( box.text(), /BACKSTAB: 7\s+AC: 3/ );
+		assert.equal( box.find( '[data-ils-stat="AC"]' ).length, 1 );
+		assert.equal( box.find( '.ils-slider' ).length, 0 );
+	};
+	checkPreview();
+	leave( example );
+	example.focus();
+	checkPreview();
+	assert.equal( requests.length, 6, 'Reopening the item uses the cached card.' );
 	window.close();
 	console.log( 'Generated drop tooltip checks passed.' );
 } )().catch( error => { console.error( error ); process.exitCode = 1; } );

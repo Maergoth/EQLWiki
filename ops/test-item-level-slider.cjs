@@ -390,8 +390,9 @@ async function main() {
 	assert.match( window.document.querySelector( '.itemdata' ).textContent, /Accuracy: \+4(?![\d.%])/ );
 	assert.equal( window.document.querySelector( '.ils-accuracy' ), null, 'legacy Accuracy suppresses a generated field' );
 
-	// The displayed order is DMG, existing/generated bonus, then calculated ratio.
+	// Move inline AC beside Backstab when available. Ratio stays last on the damage line.
 	const bonusCases = [
+		{ title: 'Inline AC with footer bonus', stats: 'DMG: 20   AC: 3<br>BACKSTAB: 7<br><span class="eql-generated-damage-bonus">DMG Bonus: 10 @ lvl 50</span><br>', bonus: 'DMG Bonus: 10 @ lvl 50' },
 		{ title: 'Inline generated bonus', stats: 'DMG: 20<span class="eql-generated-damage-bonus">&nbsp;&nbsp;DMG Bonus: 10 @ lvl 50</span><br>BACKSTAB: 20', bonus: 'DMG Bonus: 10 @ lvl 50' },
 		{ title: 'Previous template footer', stats: 'DMG: 20<br>BACKSTAB: 20<br>Race: ALL<br><span class="eql-generated-damage-bonus">DMG Bonus: 10 @ lvl 50</span><br>', bonus: 'DMG Bonus: 10 @ lvl 50' },
 		{ title: 'Inline explicit override', stats: 'DMG: 20  DMG Bonus: 99 @ lvl 30  AC: 3<br>BACKSTAB: 7', bonus: 'DMG Bonus: 99 @ lvl 30' },
@@ -413,20 +414,44 @@ async function main() {
 		assert.ok( damage.compareDocumentPosition( bonus ) & window.Node.DOCUMENT_POSITION_FOLLOWING, `${test.title}: bonus follows damage` );
 		assert.equal( damage.parentNode, bonus.parentNode, `${test.title}: one damage line` );
 		assert.doesNotMatch( item.innerHTML.slice( item.innerHTML.indexOf( '</span>' ) + 7, item.innerHTML.indexOf( bonus.outerHTML ) ), /<br\b/i, `${test.title}: no break before bonus` );
-		if ( test.title === 'Inline explicit override' ) {
+		if ( test.stats.includes( 'AC:' ) ) {
 			assert.equal( item.querySelector( '.ils-stat[data-ils-stat="AC"]' ).textContent, '3' );
-			assert.match( item.textContent, /BACKSTAB: 7/ );
+			assert.match( item.textContent, /DMG: 20\s+DMG Bonus:/, `${test.title}: clear the damage line` );
+			assert.equal( ratio.nextSibling.nodeName, 'BR', `${test.title}: Ratio ends the damage line` );
+			assert.match( item.textContent, /BACKSTAB: 7\s+AC: 3/ );
 		}
 		const baseHtml = item.innerHTML;
 		input( window, wrapper.querySelector( '.ils-slider' ), 10000 );
 		assert.equal( damage.textContent, '40', `${test.title}: rank damage still scales` );
 		assert.equal( bonus.textContent.trim(), test.bonus, `${test.title}: rank preserves bonus` );
 		assert.equal( ratio.querySelector( '.ils-ratio-value' ).textContent, '(2.00)' );
+		if ( test.stats.includes( 'AC:' ) ) {
+			assert.match( item.textContent, /BACKSTAB: 10\s+AC: 13/, 'each moved stat still scales independently' );
+			assert.equal( item.querySelectorAll( '[data-ils-stat="AC"]' ).length, 1 );
+		}
 		window.eqlItemLevelSliderRefresh( wrapper );
 		assert.equal( item.querySelectorAll( '.eql-generated-damage-bonus, .ils-damage-bonus' ).length, 1, `${test.title}: refresh does not duplicate bonus` );
 		input( window, wrapper.querySelector( '.ils-slider' ), 0 );
 		assert.equal( item.innerHTML, baseHtml, `${test.title}: base restoration preserves placement` );
 	}
+
+	// An explicit zero is still a Backstab field. Leave other AC lines alone.
+	window.localStorage.clear();
+	window.document.body.innerHTML = card( 'Explicit zero', 'Atk Delay: 20<br>DAMAGE: 10&nbsp;AC: +4<br>Backstab DMG: 0<br>WT: 1' ) +
+		card( 'Separate AC', 'Atk Delay: 20<br>DMG: 10<br>Backstab Damage: 8<br>AC: 4 HP: +5' );
+	window.eqlItemLevelSliderRefresh( window.document );
+	const [ zero, separate ] = window.document.querySelectorAll( '.itemdata' );
+	assert.match( zero.textContent, /Backstab DMG: 0\s+AC: \+4/ );
+	assert.match( separate.innerHTML, /Backstab Damage: <span[^>]+>8<\/span><br>AC: / );
+
+	// Without Backstab, inline formatting and a missing final break must not separate DMG from AC.
+	window.localStorage.clear();
+	window.document.body.innerHTML = card( 'Last line', '<p>Atk Delay: 20<br><b>DMG: 10</b> AC: 4</p><p>Class: ALL</p>' );
+	window.eqlItemLevelSliderRefresh( window.document );
+	const lastLine = window.document.querySelector( '.itemdata p' );
+	assert.equal( lastLine.lastChild.className, 'ils-ratio' );
+	assert.match( lastLine.textContent, /DMG: 10 AC: 4\s+Ratio: \(0\.50\)$/ );
+	assert.equal( lastLine.querySelector( 'b' ).textContent, 'DMG: 10' );
 
 	window.close();
 	console.log( `Item slider: ${cases.length} range cards, 3 primary floor cards, 6 Void eligibility cards, ${backstabCases.length} backstab cards, ${accuracyCases.length} Accuracy ranks, ${accuracyEligibilityCases.length} Accuracy eligibility cases, and ${bonusCases.length} damage-bonus cards pass ranks, reset, ordering, and refresh.` );
