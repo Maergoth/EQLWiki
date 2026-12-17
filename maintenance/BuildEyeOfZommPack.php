@@ -549,6 +549,9 @@ class BuildEyeOfZommPack extends Maintenance {
             'dropSources' => $dropSources,
             'revisionId' => $revisionId,
         ];
+        if ( EqlNpcLootWikitext::itemAmplifiesNegatives( $text ) ) {
+            $record['amplifyNegatives'] = true;
+        }
         if ( $notes !== '' ) {
             $record['notes'] = $notes;
         }

@@ -308,11 +308,34 @@ reward section. Tests exercise the actual EQLUserState service with controlled
 API:Options responses, including tooltip changes, legacy migration, fresh DOM
 sessions with persisted storage, zero/cleared numbers, and account isolation.
 
+## Item mote penalties
+
+Deploy ItemLevelSlider's engine, rules, PHP reader and DOM adapter together
+with AjaxHoverHelper. After approval, publish the following database changes
+in order. For each target review its current revision, compare the proposed
+change, use a new private backup outside the web root and pass that revision
+to the guarded helper. See the [publisher instructions](docs/EQL_SEO.md).
+
+| Target | Reviewed source | Helper |
+| --- | --- | --- |
+| `Template:Itembox` | [itembox.wiki](ops/itembox.wiki) | `sync-itembox.php` |
+| `Template:Itempage` | [itempage.wiki](ops/itempage.wiki) | `sync-item-reader-copy.php --target=itempage` |
+| `Help:Contents` | [item-blueprint-neg.json](ops/item-blueprint-neg.json) | `sync-item-reader-copy.php --target=item-blueprint` |
+| `API Documentation` | [item-contribution-neg.wiki](ops/item-contribution-neg.wiki) | `sync-item-reader-copy.php --target=item-api-note` |
+| `Eye of Zomm (Tool)` | [item-contribution-neg.wiki](ops/item-contribution-neg.wiki) | `sync-item-reader-copy.php --target=item-eoz-note` |
+
+The blueprint patch adds a blank field and an editor note to the Item Page
+Blueprint reviewed at revision 199710. The helper stops if the subsection
+has changed and preserves other sections. Existing items need no backfill. Verify
+`Neg=yes` and an omitted field on separate cards using the
+[development checks](docs/EQL_DEVELOPMENT.md). Restore individual revisions
+from their private backups with edit-conflict protection if needed.
+
 ## Weapon damage bonus defaults
 
 [`ops/itembox.wiki`](ops/itembox.wiki) is the reviewed `Template:Itembox` source,
-starting from live revision 157242. It generates missing damage bonuses at
-character level 50 using the Dual Wield calculator's working model and floor
+based on public revision 209482. It generates missing damage bonuses at
+[character level 55](https://www.everquestlegends.com/rulers-of-kunark) using the Dual Wield calculator's working model and floor
 display rounding, while retaining explicit values and the existing Backstab
 default. The template uses listed base weapon stats; item ranks do not alter
 the generated value. No item articles need to be edited or backfilled.

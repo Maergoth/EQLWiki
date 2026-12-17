@@ -385,7 +385,7 @@
 								var values = document.createElement( 'span' );
 
 								ratio.className = 'ddb';
-								ratio.textContent = '(' + ( damage / delay ).toFixed( 2 ) + ') ';
+								ratio.textContent = '(' + Number( ( damage / delay ).toFixed( 3 ) ) + ') ';
 								values.textContent = source.textContent + ' / ' + delay;
 
 								cell.textContent = '';
@@ -393,7 +393,8 @@
 								cell.appendChild( values );
 							}
 						} else {
-							cell.textContent = source.textContent;
+							cell.textContent = source.querySelector( '.ils-amp-bonus' ) ?
+								source.getAttribute( 'data-ils-current-value' ) : source.textContent;
 						}
 
 						cell.classList.toggle( 'ils-modified', modified );
@@ -474,6 +475,15 @@
 		}
 
 		masterSlider.addEventListener( 'input', scheduleSync );
+		var masterAmplified = masterContainer.querySelector( '.ils-amplified' );
+		if ( masterAmplified ) {
+			masterAmplified.addEventListener( 'change', function () {
+				Array.prototype.forEach.call( results.querySelectorAll( '.ils-amplified' ), function ( checkbox ) {
+					checkbox.checked = masterAmplified.checked;
+				} );
+				scheduleSync();
+			} );
+		}
 
 		Array.prototype.forEach.call(
 			masterContainer.querySelectorAll( '.ils-step-button' ),

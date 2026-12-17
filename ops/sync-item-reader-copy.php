@@ -11,9 +11,25 @@ use Wikimedia\Rdbms\IDBAccessObject;
 class EQLSyncItemReaderCopy extends Maintenance {
     private const TARGETS = [
         'itempage' => 'Template:Itempage',
+        'item-blueprint' => 'Help:Contents',
+        'item-api-note' => 'API Documentation',
+        'item-eoz-note' => 'Eye of Zomm (Tool)',
         'item-lore-missing' => 'Template:Item Lore Missing',
         'equipment-by-class' => 'Equipment By Class',
         'zones-map-labels' => 'Zones',
+    ];
+
+    private const NEG_PARAMETER = '|Neg          = {{{Neg|no}}}';
+    private const NEG_HELP = "Enter the item's unmodified stats in <code>statsblock</code>. Add <code>|Neg=yes</code> on its own line if motes make negative attributes, ordinary resists, AC, HP, mana or endurance stronger. At rank 5, −25 becomes −37. With <code>|Neg=no</code>, a blank field or no field, it becomes −13. Negative regeneration, haste and SV Void stay fixed. The '''Amplified''' checkbox previews a filled Amplification Exaltation slot at +11. It is independent of <code>Neg</code>.";
+    private const BLUEPRINT_INSERTIONS = [
+        '* Damage bonus is intentionally missing -- the wiki auto-calculates it' =>
+            '* Enter base stats. Set <code>Neg=yes</code> only when motes strengthen penalties. At rank 5, −25 becomes −37. Leave <code>Neg</code> blank, omit it or use <code>Neg=no</code> for the usual reduction to −13. See [[Template:Itempage]] for details.',
+        '|focus_effect =' => '|Neg =',
+    ];
+
+    private const NOTE_HEADINGS = [
+        'item-api-note' => '== EQL metadata and blueprints ==',
+        'item-eoz-note' => '== Edit the wiki ==',
     ];
 
     private const UNKNOWN_FIELDS = [
@@ -38,7 +54,7 @@ class EQLSyncItemReaderCopy extends Maintenance {
     public function __construct() {
         parent::__construct();
         $this->addDescription( 'Publish reviewed item reader copy or static equipment links to a fixed target.' );
-        $this->addOption( 'target', 'One fixed target: itempage, item-lore-missing, equipment-by-class, zones-map-labels', true, true );
+        $this->addOption( 'target', 'One fixed target: ' . implode( ', ', array_keys( self::TARGETS ) ), true, true );
         $this->addOption( 'source', 'Reviewed source file for the selected target', true, true );
         $this->addOption( 'expected-revision', 'Positive current revision ID reviewed before publication', true, true );
         $this->addOption( 'backup', 'Fresh private recovery file outside the web root', true, true );
@@ -47,7 +63,7 @@ class EQLSyncItemReaderCopy extends Maintenance {
     public function execute() {
         $key = (string)$this->getOption( 'target' );
         if ( !isset( self::TARGETS[$key] ) ) {
-            $this->fatalError( 'Select one of the four fixed reader-copy targets.' );
+            $this->fatalError( 'Select a fixed reader-copy target.' );
         }
         $expected = filter_var( $this->getOption( 'expected-revision' ), FILTER_VALIDATE_INT,
             [ 'options' => [ 'min_range' => 1 ] ] );
@@ -81,6 +97,10 @@ class EQLSyncItemReaderCopy extends Maintenance {
         $oldText = $oldContent->getText();
         if ( $key === 'zones-map-labels' ) {
             $source = $this->applyZoneLabels( $oldText );
+        } elseif ( $key === 'item-blueprint' ) {
+            $source = $this->applyItemBlueprint( $oldText );
+        } elseif ( isset( self::NOTE_HEADINGS[$key] ) ) {
+            $source = $this->applyItemNote( $key, $oldText, $source );
         }
         if ( $this->normalizedSource( $source ) === $this->normalizedSource( $oldText ) ) {
             $this->output( self::TARGETS[$key] . " is already current.\n" );
@@ -98,6 +118,9 @@ class EQLSyncItemReaderCopy extends Maintenance {
         $updater->setContent( SlotRecord::MAIN, ContentHandler::makeContent( $source, $title ) );
         $revision = $updater->saveRevision( CommentStoreComment::newUnsavedComment(
             match ( $key ) {
+                'itempage' => 'Pass the optional Neg field to article and tooltip item boxes for mote scaling.',
+                'item-blueprint' => 'Add the optional Neg field to the Item Page Blueprint.',
+                'item-api-note', 'item-eoz-note' => 'Explain item penalty scaling and the +11 Amplification slot for contributions.',
                 'equipment-by-class' => 'Add direct class equipment links while retaining the equipment builder.',
                 'zones-map-labels' => 'Normalize three zone-map anchor labels while preserving map geometry and targets.',
                 default => 'Distinguish undocumented item relationships from confirmed absence and keep lore help concise.',
@@ -118,8 +141,20 @@ class EQLSyncItemReaderCopy extends Maintenance {
             strlen( $source ) > 64 * 1024 || str_contains( $source, "\0" ) || !preg_match( '//u', $source ) ) {
             $this->fatalError( 'Invalid fixed-target reader-copy source.' );
         }
+        if ( isset( self::NOTE_HEADINGS[$key] ) ) {
+            if ( hash( 'sha256', $this->normalizedSource( $source ) ) !== '07bac6ba4367649367be695e4bd1d6cb65635ba9ffc8cc5e55aa107e18d2e416' ) {
+                $this->fatalError( 'Expected the reviewed item contribution note.' );
+            }
+            return;
+        }
         if ( $key === 'equipment-by-class' ) {
             $this->validateEquipmentSource( $source );
+            return;
+        }
+        if ( $key === 'item-blueprint' ) {
+            if ( json_decode( $source, true ) !== self::BLUEPRINT_INSERTIONS ) {
+                $this->fatalError( 'The item blueprint patch must contain only the reviewed Neg insertions.' );
+            }
             return;
         }
         if ( $key === 'zones-map-labels' ) {
@@ -150,6 +185,9 @@ class EQLSyncItemReaderCopy extends Maintenance {
                 $this->fatalError( 'Itempage source must retain its article, hover, stat and category contracts.' );
             }
         }
+        if ( substr_count( $source, self::NEG_PARAMETER ) !== 2 || substr_count( $source, self::NEG_HELP ) !== 1 ) {
+            $this->fatalError( 'Itempage must document Neg and pass it to both item boxes.' );
+        }
         foreach ( self::UNKNOWN_FIELDS as $messages ) {
             if ( !str_contains( $source, $messages[1] ) || str_contains( $source, $messages[0] ) ) {
                 $this->fatalError( 'Itempage defaults must describe undocumented information without asserting absence.' );
@@ -158,6 +196,20 @@ class EQLSyncItemReaderCopy extends Maintenance {
     }
 
     private function validateDelta( string $key, string $old, string $source ): void {
+        if ( isset( self::NOTE_HEADINGS[$key] ) ) {
+            $note = file_get_contents( __DIR__ . '/item-contribution-neg.wiki' );
+            $this->validateSource( $key, $note );
+            if ( $source !== $this->applyItemNote( $key, $old, $note ) ) {
+                $this->fatalError( 'Only the reviewed item contribution note may be inserted.' );
+            }
+            return;
+        }
+        if ( $key === 'item-blueprint' ) {
+            if ( $source !== $this->applyItemBlueprint( $old ) ) {
+                $this->fatalError( 'Only the reviewed Item Page Blueprint insertions are allowed.' );
+            }
+            return;
+        }
         if ( $key === 'equipment-by-class' ) {
             $links = array_map( static fn ( $class ) => '[[:Category:' . $class . ' Equipment|' . $class . ']]', self::CLASSES );
             $paragraphs = array_map( static fn ( $chunk ) => implode( ' · ', $chunk ), array_chunk( $links, 4 ) );
@@ -177,14 +229,26 @@ class EQLSyncItemReaderCopy extends Maintenance {
         }
         $expected = $old;
         if ( $key === 'itempage' ) {
+            $expected = $this->normalizedSource( $old );
             foreach ( self::UNKNOWN_FIELDS as $field => $messages ) {
                 $before = '{{{' . $field . "|<ul class='esec'><li> <span class='esec'>" . $messages[0] . '</span> </li></ul>}}}';
                 $after = '{{#if: {{{' . $field . '|}}} | {{{' . $field . "}}} | <ul class='esec'><li> <span class='esec'>" . $messages[1] . '</span> </li></ul>}}';
+                if ( substr_count( $expected, $after ) === 1 && !str_contains( $expected, $before ) ) {
+                    continue;
+                }
                 if ( substr_count( $expected, $before ) !== 1 ) {
                     $this->fatalError( 'Itempage differs from the reviewed fallback structure; review a new source.' );
                 }
                 $expected = str_replace( $before, $after, $expected );
             }
+            $focus = '|focus_effect = {{{focus_effect|}}}';
+            $help = 'For Rogue-usable piercing weapons,';
+            if ( substr_count( $expected, $focus ) !== 2 || substr_count( $expected, $help ) !== 1 ) {
+                $this->fatalError( 'Itempage differs from the reviewed item boxes or template instructions.' );
+            }
+            $expected = str_replace( [ $focus, $help ], [
+                $focus . "\n" . self::NEG_PARAMETER, self::NEG_HELP . "\n\n" . $help
+            ], $expected );
         } elseif ( $key === 'item-lore-missing' ) {
             $replacements = [
                 '<includeonly><span style="background: #7d684640;">' => '<includeonly><span class="eql-item-lore-missing" style="background: #7d684640;">',
@@ -203,6 +267,39 @@ class EQLSyncItemReaderCopy extends Maintenance {
         if ( $this->normalizedSource( $source ) !== $this->normalizedSource( $expected ) ) {
             $this->fatalError( 'Source changes more than the reviewed reader-copy replacement; publication refused.' );
         }
+    }
+
+    private function applyItemNote( string $key, string $old, string $note ): string {
+        $heading = "\n" . self::NOTE_HEADINGS[$key] . "\n";
+        $note = $this->normalizedSource( $note );
+        if ( substr_count( $old, $heading ) !== 1 ) {
+            $this->fatalError( 'Missing or ambiguous contribution section.' );
+        }
+        if ( str_contains( $old, $heading . $note . "\n\n" ) ) { return $old; }
+        if ( str_contains( $old, $note ) ) { $this->fatalError( 'Review the existing contribution note.' ); }
+        return str_replace( $heading, $heading . $note . "\n\n", $old );
+    }
+
+    private function applyItemBlueprint( string $old ): string {
+        // Only patch the reviewed item section. Retain the rest of Help:Contents byte for byte.
+        $pattern = '~^=== Item Page Blueprint ===\n.*?</pre>~ms';
+        if ( preg_match_all( $pattern, $old, $matches, PREG_OFFSET_CAPTURE ) !== 1 ) {
+            $this->fatalError( 'Expected one Item Page Blueprint.' );
+        }
+        [ $section, $offset ] = $matches[0][0];
+        $before = $section;
+        foreach ( self::BLUEPRINT_INSERTIONS as $anchor => $line ) {
+            $before = str_replace( $anchor . "\n" . $line . "\n", $anchor . "\n", $before );
+        }
+        // Help:Contents 199710, from the item heading through its closing pre tag.
+        if ( hash( 'sha256', $before ) !== 'bac475175d8ae8dbb768cdbd6fce088a78ef0902ff40c59824a0c2055a93ea9b' ) {
+            $this->fatalError( 'The Item Page Blueprint has changed. Review it before publication.' );
+        }
+        $after = $before;
+        foreach ( self::BLUEPRINT_INSERTIONS as $anchor => $line ) {
+            $after = str_replace( $anchor . "\n", $anchor . "\n" . $line . "\n", $after );
+        }
+        return substr_replace( $old, $after, $offset, strlen( $section ) );
     }
 
     private function applyZoneLabels( string $old ): string {

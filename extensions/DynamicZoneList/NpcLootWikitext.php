@@ -6,6 +6,20 @@
 final class EqlNpcLootWikitext {
 	private const MAX_BYTES = 524288;
 
+	/** Only an explicit, literal Neg=yes on a single Itempage changes the curve. */
+	public static function itemAmplifiesNegatives( string $source ): bool {
+		if ( !str_contains( $source, 'Neg' ) ) { return false; }
+		$document = self::document( $source );
+		if ( $document === null ) { return false; }
+		$cards = array_values( array_filter( $document['templates'], static fn ( $card ) =>
+			$card['name'] === 'itempage' ) );
+		if ( count( $cards ) !== 1 || $cards[0]['invocationKey'] !== 'Itempage' ) { return false; }
+		foreach ( $cards[0]['parts'] as $part ) {
+			if ( preg_match( '/^\s*Neg\s*=\s*(?i:yes)\s*$/D', $part ) ) { return true; }
+		}
+		return false;
+	}
+
 	/** Public effect facts only: literal card fields, never inferred item stats. */
 	public static function itemEffects( string $source ): array {
 		$document = self::document( $source );
@@ -83,7 +97,7 @@ final class EqlNpcLootWikitext {
 		}
 		$result['questContext'] = ( $parameterNames['relatedquests'] ?? '' ) === 'relatedquests' && trim( $fields['relatedquests'] ?? '' ) !== '';
 		$known = [ 'itemname', 'statsblock', 'dropsfrom', 'drops_from', 'lucy_img_id', 'lucy_img_ID', 'icon', 'icon_id',
-			'notes', 'soldby', 'merchant_value', 'recipes', 'relatedquests', 'foraged' ];
+			'notes', 'soldby', 'merchant_value', 'recipes', 'relatedquests', 'foraged', 'Neg' ];
 		if ( trim( $fields['itemname'] ?? '' ) === '' || trim( $fields['statsblock'] ?? '' ) === '' ||
 			( isset( $fields['dropsfrom'] ) && isset( $fields['drops_from'] ) ) ) { return $result; }
 		foreach ( $fields as $key => $value ) {
@@ -91,6 +105,7 @@ final class EqlNpcLootWikitext {
 			// MediaWiki named parameters are case-sensitive. A differently cased
 			// ignored field cannot borrow literal metadata proof from a real one.
 			if ( !in_array( $parameterNames[$key], $known, true ) ) { return $result; }
+			if ( $key === 'neg' && !in_array( strtolower( trim( $value ) ), [ 'yes', 'no' ], true ) ) { return $result; }
 			if ( in_array( $key, [ 'itemname', 'lucy_img_id', 'icon', 'icon_id' ], true ) && preg_match( '/\{\{|\}\}/', $value ) ) { return $result; }
 			if ( $key !== 'statsblock' && !self::literalCardContext( $value ) ) { return $result; }
 		}

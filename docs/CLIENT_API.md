@@ -383,6 +383,12 @@ the new PHP/JSON and run the existing metadata/skin checks for touched contracts
 The desktop independently tests named-session transport, exhaustive receipt
 validation, unknown-write retries and persistent outbox semantics.
 
+The optional case-sensitive Itempage field `Neg=yes` maps to the rich item
+boolean `amplifyNegatives: true`. Omitted, blank and `no` use the default
+reduction. Preserve authored fields on unrelated edits. +11 Amplification
+belongs to an individual preview or observation. Never infer it from a rank,
+an Augmented label or the sign of a stat.
+
 For article drafts, preserve current Help blueprint revisions, canonical identity,
 normal/raid selection, item onlyinclude and guarded per-page partial retry.
 Monster locations keep the wiki/log convention **Y, X, Z**, not internal viewer

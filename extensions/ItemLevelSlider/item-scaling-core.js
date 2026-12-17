@@ -38,9 +38,8 @@
 	}
 	function statFamily( key ) {
 		key = canonicalStatKey( key );
-		// Intrinsic Void scales like other resists, but cannot qualify generated Void.
-		if ( key === 'SV_CORRUPTION' || PRIMARY.indexOf( key ) !== -1 ) { return 'primary'; }
-		if ( FLAT.indexOf( key ) !== -1 ) { return 'flat'; }
+		if ( PRIMARY.indexOf( key ) !== -1 ) { return 'primary'; }
+		if ( key === 'SV_CORRUPTION' || FLAT.indexOf( key ) !== -1 ) { return 'flat'; }
 		return ( { DMG: 'damage', BACKSTAB: 'backstab', RANGE: 'range', WT: 'weight' } )[ key ] || null;
 	}
 	function exactKeys( object, keys ) {
@@ -55,11 +54,12 @@
 	}
 	/** Unknown algorithms/fields and unreasonable coefficients fail closed. */
 	function validateRules( rules ) {
-		if ( !exactKeys( rules, [ 'schemaVersion', 'engineVersion', 'revision', 'maxTier', 'primary',
+		if ( !exactKeys( rules, [ 'schemaVersion', 'engineVersion', 'revision', 'maxTier', 'mergeMaxTier', 'amplification', 'primary',
 			'damage', 'backstab', 'range', 'flat', 'weight', 'accuracy', 'void' ] ) ||
-			rules.schemaVersion !== 1 || rules.engineVersion !== 1 || rules.maxTier !== 10 ||
+			rules.schemaVersion !== 1 || rules.engineVersion !== 2 || rules.maxTier !== 11 || rules.mergeMaxTier !== 10 ||
 			!numberIn( rules.revision, 1, Number.MAX_SAFE_INTEGER, true ) ) { return false; }
 		var sections = [
+			[ 'amplification', { percent: [ 0, 100, true ], voidBonus: [ 0, 100, true ] } ],
 			[ 'primary', { smallThreshold: [ 1, 100, true ], divisor: [ 1, 1000 ] } ],
 			[ 'damage', { divisor: [ 1, 1000 ] } ], [ 'backstab', { divisor: [ 1, 1000 ] } ],
 			[ 'range', { perTier: [ 0, 1000, true ] } ], [ 'flat', { perTier: [ 0, 100, true ] } ],
@@ -81,9 +81,7 @@
 		} );
 		return Object.freeze( value );
 	}
-	function excelRound( value ) {
-		return value >= 0 ? Math.floor( value + 0.5 ) : Math.ceil( value - 0.5 );
-	}
+
 	function decimalFraction( value ) {
 		var parts = String( value ).split( /e/i ), decimal = parts[ 0 ].split( '.' ),
 			numerator = Number( decimal.join( '' ) ), power = ( decimal[ 1 ] || '' ).length - Number( parts[ 1 ] || 0 ), denominator;
@@ -114,7 +112,7 @@
 		function normalizeRank( full, fraction ) {
 			full = Math.max( 0, Math.min( rules.maxTier, Math.floor( Number( full ) || 0 ) ) );
 			var denom = Math.pow( 2, full );
-			fraction = full === 0 || full === rules.maxTier ? 0 :
+			fraction = full === 0 || full >= rules.mergeMaxTier ? 0 :
 				Math.max( 0, Math.min( denom - 1, Math.floor( Number( fraction ) || 0 ) ) );
 			return { full: full, fraction: fraction, denom: denom };
 		}
@@ -122,14 +120,16 @@
 			var state = normalizeRank( full, fraction );
 			return state.full + state.fraction / state.denom;
 		}
+		function mergeLevel( state ) {
+			return state.fraction ? Math.log2( state.denom + state.fraction ) : state.full;
+		}
 		function accuracyBonus( full, fraction ) {
 			var state = normalizeRank( full, fraction ), factor = Math.pow( 10, rules.accuracy.precision );
-			return state.full <= 0 ? 0 : Math.floor( factor * rules.accuracy.perLog2 *
-				( Math.log( Math.pow( 2, state.full ) + state.fraction ) / Math.LN2 ) ) / factor;
+			return state.full <= 0 ? 0 : Math.floor( factor * rules.accuracy.perLog2 * mergeLevel( state ) + 1e-9 ) / factor;
 		}
 		function voidEligible( stats ) {
 			var keys = Array.isArray( stats ) ? stats : Object.keys( stats || {} ).filter( function ( key ) {
-				return stats[ key ] !== null && stats[ key ] !== undefined && Number.isFinite( Number( stats[ key ] ) );
+				return Number.isFinite( Number( stats[ key ] ) ) && Number( stats[ key ] ) > 0;
 			} ), found = {};
 			keys.forEach( function ( key ) {
 				key = canonicalStatKey( key );
@@ -137,8 +137,16 @@
 			} );
 			return Object.keys( found ).length >= rules.void.minimumQualifiers;
 		}
-		function voidBonus( stats, full ) {
-			return voidEligible( stats ) ? normalizeRank( full, 0 ).full * rules.void.perTier : 0;
+		function voidBonus( stats, full, amplified ) {
+			var rank = normalizeRank( full, 0 ).full;
+			return ( voidEligible( stats ) ? rank * rules.void.perTier : 0 ) +
+				( rank === rules.maxTier && amplified === true ? rules.amplification.voidBonus : 0 );
+		}
+		function amplification( base, state, options ) {
+			if ( state.full !== rules.maxTier || options.amplified !== true ) { return 0; }
+			var slots = Array.isArray( options.slots ) ? options.slots.join( ' ' ) : String( options.slots || '' );
+			if ( /^\s*AMMO(?:\s+AMMO)*\s*$/i.test( slots ) ) { return 0; }
+			return Math.floor( Math.abs( base ) * rules.amplification.percent / 100 );
 		}
 		function weaponEligible( stats, slots ) {
 			var damage = Object.keys( stats || {} ).some( function ( key ) {
@@ -152,27 +160,34 @@
 			if ( base === null ) { return null; }
 			key = canonicalStatKey( key );
 			base = Number( base );
-			var state = normalizeRank( full, options.fraction ), effective = effectiveLevel( state.full, state.fraction );
+			var state = normalizeRank( full, options.fraction );
 			if ( !Number.isFinite( base ) || state.full <= 0 ) { return base; }
 			var family = statFamily( key );
 			if ( family === 'primary' ) {
 				if ( base === 0 ) { return 0; }
-				if ( base > 0 && base <= rules.primary.smallThreshold ) { return base + state.full; }
-				if ( base > rules.primary.smallThreshold ) { return Math.floor( base + base * effective / rules.primary.divisor ); }
-				return Math.min( 0, base + ( Math.abs( base ) <= rules.primary.smallThreshold ? state.full :
-					excelRound( Math.abs( base ) * effective / rules.primary.divisor ) ) );
+				var magnitude = Math.abs( base ), small = magnitude <= rules.primary.smallThreshold;
+				if ( base < 0 && options.amplifyNegatives !== true ) {
+					return Math.min( 0, base + ( small ? state.full :
+						Math.floor( magnitude * mergeLevel( state ) / rules.primary.divisor ) ) );
+				}
+				// Neg=yes mirrors the positive curve, including truncation before restoring the sign.
+				var scaled = small ? magnitude + state.full :
+					Math.floor( magnitude + magnitude * mergeLevel( state ) / rules.primary.divisor );
+				scaled += amplification( base, state, options );
+				return base < 0 ? -scaled : scaled;
 			}
 			if ( family === 'damage' || family === 'backstab' ) {
-				return base > 0 ? base + Math.floor( base * effective / rules[ family ].divisor ) : base;
+				var level = family === 'damage' ? mergeLevel( state ) : effectiveLevel( state.full, state.fraction );
+				return base > 0 ? base + Math.floor( base * level / rules[ family ].divisor ) +
+					amplification( base, state, options ) : base;
 			}
-			if ( family === 'range' ) { return base >= 0 ? base + rules.range.perTier * state.full : base; }
+			if ( family === 'range' ) { return base > 0 ? base + rules.range.perTier * state.full : base; }
 			if ( family === 'flat' ) { return base > 0 ? base + rules.flat.perTier * state.full : base; }
 			if ( family === 'weight' && base > rules.weight.minimumBase ) {
 				var factor = Math.pow( 10, rules.weight.precision ), whole = state.fraction === 0 ?
 					wholeRankWeight( base, state.full, rules.weight.perLog2, factor ) : null;
 				if ( whole !== null ) { return Math.max( 0, whole ); }
-				return Math.max( 0, Math.ceil( base * ( 1 - rules.weight.perLog2 *
-					( state.fraction === 0 ? state.full : Math.log( Math.pow( 2, state.full ) + state.fraction ) / Math.LN2 ) ) * factor ) / factor );
+				return Math.max( 0, Math.ceil( base * ( 1 - rules.weight.perLog2 * mergeLevel( state ) ) * factor ) / factor );
 			}
 			if ( key === 'ACCURACY' && options.weapon && options.accuracyPercent ) {
 				return base + accuracyBonus( state.full, state.fraction );
@@ -186,14 +201,16 @@
 			keys.forEach( function ( key ) {
 				if ( canonicalStatKey( key ) === 'ACCURACY' ) { accuracyKey = key; }
 				Object.defineProperty( result, key, { value: scaleStat( key, stats[ key ], full, {
-					fraction: options.fraction, weapon: weapon, accuracyPercent: options.accuracyPercent
+					fraction: options.fraction, weapon: weapon, accuracyPercent: options.accuracyPercent,
+					amplifyNegatives: options.amplifyNegatives, amplified: options.amplified, slots: options.slots
 				} ), writable: true, enumerable: true, configurable: true } );
 			} );
 			if ( normalizeRank( full, 0 ).full > 0 ) {
 				if ( weapon && !accuracyKey ) { result.ACCURACY = accuracyBonus( full, options.fraction ); }
 				// Explicit Void scales from its own base; only generate a missing field.
-				if ( !keys.some( function ( key ) { return canonicalStatKey( key ) === 'SV_CORRUPTION'; } ) && voidEligible( stats ) ) {
-					result.SV_CORRUPTION = voidBonus( stats, full );
+				var generatedVoid = voidBonus( stats, full, options.amplified );
+				if ( generatedVoid && !keys.some( function ( key ) { return canonicalStatKey( key ) === 'SV_CORRUPTION'; } ) ) {
+					result.SV_CORRUPTION = generatedVoid;
 				}
 			}
 			return result;
@@ -203,6 +220,6 @@
 			accuracyBonus: accuracyBonus, voidEligible: voidEligible, voidBonus: voidBonus,
 			weaponEligible: weaponEligible, scaleStat: scaleStat, scaleItemStats: scaleItemStats } );
 	}
-	return Object.freeze( { schemaVersion: 1, engineVersion: 1, validateRules: validateRules,
+	return Object.freeze( { schemaVersion: 1, engineVersion: 2, validateRules: validateRules,
 		createEngine: createEngine, canonicalStatKey: canonicalStatKey, statFamily: statFamily } );
 } ) );

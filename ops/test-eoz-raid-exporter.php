@@ -87,6 +87,7 @@ $fixtures['Synthetic various normal'] = [ 'text' => str_replace( '[[Various]]', 
 $fixtures['Synthetic various raid'] = [ 'text' => $npc( $zone, 10 ) . "\n= Raid Instance =\n" . str_replace( '[[Various]]', 'Various', $npc( 'Various', 60 ) ) ];
 $fixtures['Synthetic contextual card'] = [ 'text' => str_replace( "\n}}", "\n|relatedquests=* [[Synthetic quest]]\n|foraged=* [[Synthetic Vale]]\n}}", $item( 'Synthetic contextual card', '' ) ) ];
 $fixtures['Synthetic omitted modifier'] = [ 'text' => str_replace( "\n}}", "\n|custom_modifier=Powerful\n}}", $item( 'Synthetic omitted modifier', '' ) ) ];
+$fixtures['Synthetic stronger penalty'] = [ 'text' => "{{Itempage\n|itemname=Synthetic stronger penalty\n|statsblock=HP: -25<br>SV Void: -25\n|Neg = YES\n}}" ];
 $fixtures['Synthetic long card'] = [ 'text' => "{{Itempage\n|itemname=Synthetic long card\n|statsblock=" . implode( '<br>', array_fill( 0, 16, 'WT: 0.1' ) ) . "<br>Effect: Hidden at line seventeen\n|dropsfrom=\n}}" ];
 foreach ( [ 'Synthetic intrinsic Void' => 'SV MAGIC: +15 SV FIRE: +15 SV VOID: +30',
     'Synthetic zero Void' => 'SV Corruption: 0',
@@ -212,6 +213,9 @@ $npcDrops = static fn ( string $itemName, string $npcName ) => array_values( arr
 $expect( $items['Synthetic item']['contributionCard'], [ 'schemaVersion' => 1, 'complete' => true, 'questContext' => false ], 'Actual rich item exports complete bounded card proof' );
 $expect( $items['Synthetic contextual card']['contributionCard'], [ 'schemaVersion' => 1, 'complete' => true, 'questContext' => true ], 'The actual exporter preserves acquisition and quest-link context without declaring importance' );
 $expect( $items['Synthetic omitted modifier']['contributionCard']['complete'], false, 'An unexported custom modifier prevents quiet-card proof' );
+$expect( $items['Synthetic stronger penalty']['amplifyNegatives'], true, 'Export an explicit Neg=yes with the item' );
+$expect( (array)$items['Synthetic stronger penalty']['stats'], [ 'HP' => -25, 'SV_CORRUPTION' => -25 ], 'Leave signed bases unscaled in the pack' );
+$expect( isset( $items['Synthetic contextual card']['amplifyNegatives'] ), false, 'Existing items need no extra field' );
 $expect( count( $items['Synthetic long card']['displayLines'] ), 16, 'Existing display-line bound remains sixteen' );
 $expect( $items['Synthetic long card']['contributionCard']['complete'], false, 'The actual exporter cannot hide line seventeen behind complete proof' );
 $expect( $byTitle( 'Synthetic canonical helm' )['dropSources'][0]['name'], 'Synthetic loot priest', 'NPC loot joins canonical item page despite a differing display name' );

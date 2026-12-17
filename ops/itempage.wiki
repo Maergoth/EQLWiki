@@ -5,6 +5,7 @@
 |statsblock   =
 {{{statsblock}}}
 |focus_effect = {{{focus_effect|}}}
+|Neg          = {{{Neg|no}}}
 }}</span></div>
 |
 {{#if: {{{second_image|}}} | [[ File:{{{second_image}}}|thumb|350x420px|{{{second_imagetext|}}} ]] }}
@@ -18,6 +19,7 @@ __NOTOC__
 |statsblock   =
 {{{statsblock}}}
 |focus_effect = {{{focus_effect|}}}
+|Neg          = {{{Neg|no}}}
 }}
 
 {{#if: {{{notes|}}} | {{{notes}}} <br>}}
@@ -62,6 +64,8 @@ This item can be foraged:
 This is the template page for items.
 
 Item pages should call this template once inside <code><nowiki><onlyinclude></nowiki></code>. The template automatically renders a full item page when viewed directly, and only an item hover link when transcluded into loot lists.
+
+Enter the item's unmodified stats in <code>statsblock</code>. Add <code>|Neg=yes</code> on its own line if motes make negative attributes, ordinary resists, AC, HP, mana or endurance stronger. At rank 5, −25 becomes −37. With <code>|Neg=no</code>, a blank field or no field, it becomes −13. Negative regeneration, haste and SV Void stay fixed. The '''Amplified''' checkbox previews a filled Amplification Exaltation slot at +11. It is independent of <code>Neg</code>.
 
 For Rogue-usable piercing weapons, Backstab damage defaults to the listed weapon damage. Add an explicit <code>BACKSTAB:</code> line to the item's stats block when the value differs.
 

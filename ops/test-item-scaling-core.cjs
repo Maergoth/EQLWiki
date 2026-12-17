@@ -11,11 +11,12 @@ const engine = core.createEngine( rules );
 const clone = value => JSON.parse( JSON.stringify( value ) );
 
 assert.equal( core.validateRules( rules ), true );
-assert.equal( engine.revision, 4 );
+assert.equal( core.engineVersion, 2 );
+assert.equal( engine.revision, 5 );
 assert.equal( engine.statFamily( 'Backstab DMG' ), 'backstab' );
 assert.equal( engine.statFamily( 'Mana' ), 'primary' );
 assert.equal( engine.statFamily( 'Endurance Regen' ), 'flat' );
-assert.equal( engine.statFamily( 'SV Void' ), 'primary' );
+assert.equal( engine.statFamily( 'SV Void' ), 'flat' );
 assert.equal( engine.statFamily( 'Cold DMG' ), null );
 assert.deepEqual( engine.normalizeRank( 0, 40 ), { full: 0, fraction: 0, denom: 1 } );
 assert.deepEqual( engine.normalizeRank( 10, 1000 ), { full: 10, fraction: 0, denom: 1024 } );
@@ -29,19 +30,19 @@ const cases = [
 	// Independent screenshot observations, using the current wiki stats as bases.
 	[ 'HP', 50, 5, 4, 75 ], [ 'AC', 14, 6, 5, 22 ], [ 'HP', 50, 4, 4, 71 ],
 	[ 'HP', 100, 4, 8, 145 ], [ 'STR', -4, 3, 0, -1 ], [ 'STR', -4, 5, 0, 0 ],
-	// No screenshot establishes negative rounding; retain its existing behavior.
-	[ 'HP', -50, 5, 4, -24 ],
-	[ 'HP', -30, 5, 0, -15 ], [ 'HP', -11, 9, 511, 0 ], [ 'HP', 100, 10, 900, 200 ],
+	// Hammered Golden Hoop, Bracer of the Witless and fractional damage observations.
+	[ 'HP', -50, 5, 4, -25 ], [ 'AC', -15, 1, 0, -14 ], [ 'DMG', 11, 5, 13, 17 ],
+	[ 'HP', -30, 5, 0, -15 ], [ 'HP', -11, 9, 511, -1 ], [ 'HP', 100, 10, 900, 200 ],
 	[ 'DMG', 20, 4, 8, 29 ], [ 'DMG', -4, 5, 0, -4 ], [ 'DMG', 0, 5, 0, 0 ],
 	[ 'BACKSTAB_DMG', 12, 5, 0, 15 ], [ 'BACKSTAB', 9, 4, 8, 11 ],
 	[ 'BACKSTAB', -4, 10, 0, -4 ], [ 'BACKSTAB', 0, 10, 0, 0 ],
-	[ 'RANGE', 100, 4, 15, 140 ], [ 'RANGE', -10, 4, 0, -10 ], [ 'RANGE', 0, 2, 0, 20 ],
+	[ 'RANGE', 100, 4, 15, 140 ], [ 'RANGE', -10, 4, 0, -10 ], [ 'RANGE', 0, 2, 0, 0 ],
 	[ 'HP_REGEN', 4, 4, 15, 8 ], [ 'HASTE', 0, 4, 0, 0 ], [ 'MANA_REGEN', -2, 4, 0, -2 ],
-	// Intrinsic Void uses the same primary curve as the other saves.
-	[ 'SV_CORRUPTION', 3, 5, 4, 8 ], [ 'SV_VOID', 20, 5, 31, 31 ],
-	[ 'SV_CORRUPTION', 25, 5, 16, 38 ], [ 'SV_CORRUPTION', -25, 5, 16, -11 ],
+	// Intrinsic Void gains one per whole rank only on a positive base.
+	[ 'SV_CORRUPTION', 3, 5, 4, 8 ], [ 'SV_VOID', 20, 5, 31, 25 ],
+	[ 'SV_CORRUPTION', 25, 5, 16, 30 ], [ 'SV_CORRUPTION', -25, 5, 16, -25 ],
 	[ 'SV_CORRUPTION', 3, 10, 900, 13 ], [ 'SV_CORRUPTION', 0, 5, 0, 0 ],
-	[ 'SV_CORRUPTION', -3, 5, 0, 0 ], [ 'SV_CORRUPTION', null, 5, 0, null ],
+	[ 'SV_CORRUPTION', -3, 5, 0, -3 ], [ 'SV_CORRUPTION', null, 5, 0, null ],
 	// Decimal display ceiling must not add a tenth at an exact boundary.
 	[ 'WT', 10, 1, 0, 9.1 ], [ 'WT', 10, 10, 0, 1 ], [ 'WT', 0.1, 10, 0, 0.1 ],
 	[ 'WT', 2.5, 8, 0, 0.7 ], [ 'WT', 2.5, 10, 0, 0.3 ], [ 'WT', 1, 10, 0, 0.1 ],
@@ -54,10 +55,65 @@ for ( const [ key, base, full, fraction, expected ] of cases ) {
 	assert.equal( engine.scaleStat( key, base, full, { fraction } ), expected,
 		`${key} ${base} at ${full}+${fraction}` );
 }
+// Neg=yes mirrors the positive stat, including the logarithmic merge curve.
+const amplified = { amplifyNegatives: true };
+assert.equal( engine.scaleStat( 'HP', -25, 5, amplified ), -37 );
+assert.equal( engine.scaleStat( 'HP', -25, 5, { ...amplified, fraction: 16 } ), -38 );
+assert.equal( engine.scaleStat( 'STR', -4, 5, amplified ), -9 );
+assert.equal( engine.scaleStat( 'AC', -10, 5, { ...amplified, fraction: 31 } ), -15 );
+assert.equal( engine.scaleStat( 'Mana', -11, 5, amplified ), -16 );
+assert.equal( engine.scaleStat( 'HP', -25, 0, amplified ), -25 );
+assert.equal( engine.scaleStat( 'HP', -25, 10, { ...amplified, fraction: 15 } ), -50 );
+for ( const key of [ 'HP_REGEN', 'MANA_REGEN', 'END_REGEN', 'HASTE' ] ) {
+	assert.equal( engine.scaleStat( key, -2, 5, amplified ), -2, `Neg does not affect negative ${key}` );
+}
+for ( const amplifyNegatives of [ undefined, false, 'no', 1 ] ) {
+	assert.equal( engine.scaleStat( 'HP', -25, 5, { amplifyNegatives } ), -13 );
+}
+assert.deepEqual( engine.scaleItemStats( {
+	HP: -25, AC: 25, STR: -4, DEX: 0, MP: null, SV_FIRE: -25, SVVoid: -25, BACKSTAB: -2, RANGE: -10
+}, 5, { ...amplified, fraction: 16 } ), {
+	HP: -38, AC: 38, STR: -9, DEX: 0, MP: null, SV_FIRE: -38, SVVoid: -25, BACKSTAB: -2, RANGE: -10
+}, 'item context applies to primary penalties only' );
+assert.deepEqual( engine.scaleItemStats( { HP: -25, STR: -4 }, 5, amplified ),
+	{ HP: -37, STR: -9 }, 'penalties cannot generate Void' );
+assert.equal( engine.scaleStat( 'MP', -45, 1, { ...amplified, fraction: 1 } ), -52 );
+assert.equal( engine.scaleStat( 'HP', 85, 1, { fraction: 1 } ), 98 );
+assert.deepEqual( engine.normalizeRank( 11, 512 ), { full: 11, fraction: 0, denom: 2048 } );
+const bow = { DMG: 45, HP: 50, STR: 5, RANGE: 200, WT: 4 };
+assert.deepEqual( engine.scaleItemStats( bow, 11 ), {
+	DMG: 94, HP: 105, STR: 16, RANGE: 310, WT: 0.1, ACCURACY: 27.5, SV_CORRUPTION: 11
+} );
+const slot = { amplified: true };
+// Paired +11 examine windows, same base and other Exaltations in both views.
+const ring = { AC: 20, HP: 5, MP: 20, END: 20, STR: 5, WT: 0.1 };
+assert.deepEqual( engine.scaleItemStats( ring, 11 ),
+	{ AC: 42, HP: 16, MP: 42, END: 42, STR: 16, WT: 0.1, SV_CORRUPTION: 11 } );
+assert.deepEqual( engine.scaleItemStats( ring, 11, slot ),
+	{ AC: 46, HP: 17, MP: 46, END: 46, STR: 17, WT: 0.1, SV_CORRUPTION: 13 } );
+const fist = { DMG: 16, DELAY: 22, DMG_BONUS: 13, WT: 0.5 };
+assert.deepEqual( engine.scaleItemStats( fist, 10 ),
+	{ DMG: 32, DELAY: 22, DMG_BONUS: 13, WT: 0.1, ACCURACY: 25 } );
+assert.deepEqual( engine.scaleItemStats( fist, 11 ),
+	{ DMG: 33, DELAY: 22, DMG_BONUS: 13, WT: 0.1, ACCURACY: 27.5 } );
+assert.deepEqual( engine.scaleItemStats( fist, 11, slot ),
+	{ DMG: 36, DELAY: 22, DMG_BONUS: 13, WT: 0.1, ACCURACY: 27.5, SV_CORRUPTION: 2 } );
+assert.deepEqual( engine.scaleItemStats( bow, 11, slot ), {
+	DMG: 103, HP: 115, STR: 17, RANGE: 310, WT: 0.1, ACCURACY: 27.5, SV_CORRUPTION: 13
+} );
+assert.deepEqual( engine.scaleItemStats( bow, 10, slot ), engine.scaleItemStats( bow, 10 ) );
+assert.deepEqual( engine.scaleItemStats( { DMG: 60, INT: -200, MP: -500, SV_MAGIC: 10 }, 11, { ...slot, ...amplified } ),
+	{ DMG: 138, INT: -460, MP: -1150, SV_MAGIC: 23, ACCURACY: 27.5, SV_CORRUPTION: 2 } );
+assert.deepEqual( engine.scaleItemStats( { DMG: 11, COLD_DMG: 4 }, 11, { ...slot, slots: [ 'AMMO' ] } ),
+	{ DMG: 23, COLD_DMG: 4, SV_CORRUPTION: 2 } );
+assert.deepEqual( engine.scaleItemStats( { DMG: 11 }, 11, { ...slot, slots: 'RANGE AMMO' } ),
+	{ DMG: 25, ACCURACY: 27.5, SV_CORRUPTION: 2 } );
+assert.deepEqual( engine.scaleItemStats( { HP: -25, SV_VOID: 25, HASTE: 5, BACKSTAB: 12 }, 11, slot ),
+	{ HP: 0, SV_VOID: 36, HASTE: 16, BACKSTAB: 20 } );
 let weightCases = 0;
 // Independent integer oracle for every displayed base tenth through weight100.
 for ( let tenths = 0; tenths <= 1000; tenths++ ) {
-	for ( let rank = 0; rank <= 10; rank++ ) {
+	for ( let rank = 0; rank <= 11; rank++ ) {
 		const expected = Math.floor( ( tenths * ( 100 - 9 * rank ) + 99 ) / 100 ) / 10;
 		assert.equal( engine.scaleStat( 'WT', tenths / 10, rank ), expected,
 			`decimal ceiling for ${tenths}/10 at rank ${rank}` );
@@ -97,12 +153,12 @@ for ( const [ full, fraction, expected ] of [ [ 0, 0, 0 ], [ 1, 0, 2.5 ], [ 4, 1
 assert.equal( engine.scaleStat( 'ACCURACY', 1.5, 5, { fraction: 4, weapon: true, accuracyPercent: true } ), 14.4 );
 assert.equal( engine.scaleStat( 'ACCURACY', 4, 5, { weapon: true } ), 4, 'untyped Accuracy stays unchanged' );
 assert.equal( engine.scaleStat( 'HP', null, 4 ), null, 'unknown stats stay unknown' );
-assert.equal( engine.voidEligible( { STR: 0, DEX: 0 } ), true, 'known zero fields qualify' );
+assert.equal( engine.voidEligible( { STR: 0, DEX: 0 } ), false, 'zero fields do not qualify' );
 assert.equal( engine.voidEligible( { STR: 4, DEX: null } ), false, 'unknown fields do not qualify' );
 assert.equal( engine.voidEligible( [ 'STR', 'Strength' ] ), false, 'aliases count once' );
 assert.equal( engine.voidBonus( [ 'STR', 'DEX' ], 5 ), 5 );
 assert.equal( engine.voidBonus( [ 'HP', 'AC' ], 5 ), 5 );
-assert.equal( engine.voidEligible( { AC: 0, HP: 0 } ), true, 'known zero primary fields still qualify' );
+assert.equal( engine.voidEligible( { AC: 0, HP: 0 } ), false, 'zero fields do not qualify' );
 for ( const test of [
 	{ name: 'Diamondine Earring', stats: { AC: 2, HP: 12, STR: 3 }, rank: 5, expected: 5 },
 	{ name: 'Talisman of Kejaar Kerrath', stats: { HP_REGEN: 2, MANA_REGEN: 2, END_REGEN: 2 }, rank: 5, expected: 5 },
@@ -124,11 +180,11 @@ const voidAliases = [ 'SV_CORRUPTION', 'SV Corruption', 'SV.Corruption', 'SVCorr
 for ( const alias of voidAliases ) {
 	assert.equal( engine.canonicalStatKey( alias ), 'SV_CORRUPTION', `${alias}: canonical identity` );
 	for ( const base of [ 0, -3, 3, 20, null ] ) {
-		for ( const [ full, fraction, rank ] of [ [ -2, 10, 0 ], [ 0, 5, 0 ], [ 5, 31, 5 ], [ 11, 1, 10 ] ] ) {
+		for ( const [ full, fraction, rank ] of [ [ -2, 10, 0 ], [ 0, 5, 0 ], [ 5, 31, 5 ], [ 11, 1, 11 ] ] ) {
 			const stats = { STR: 5, DEX: 5, [ alias ]: base };
 			assert.deepEqual( engine.scaleItemStats( stats, full, { fraction } ), {
 				STR: rank ? 5 + rank : 5, DEX: rank ? 5 + rank : 5,
-				[ alias ]: engine.scaleStat( 'SV_FIRE', base, full, { fraction } )
+				[ alias ]: base > 0 ? base + rank : base
 			}, `${alias}/${base}: exact explicit field suppresses a generated duplicate at ${full}+${fraction}` );
 		}
 	}
@@ -138,16 +194,16 @@ for ( const alias of voidAliases ) {
 		`${alias}: intrinsic Void is not a second generated-Void qualifier` );
 }
 assert.deepEqual( engine.scaleItemStats( { AC: 0, HP: 0 }, 5, { fraction: 31 } ),
-	{ AC: 0, HP: 0, SV_CORRUPTION: 5 }, 'absent Void still uses qualified whole-tier generation' );
+	{ AC: 0, HP: 0 }, 'zeroes do not generate Void' );
 assert.deepEqual( engine.scaleItemStats( { DMG: 3 }, 5, { slots: [ 'AMMO' ] } ),
 	{ DMG: 4 }, 'an absent unqualified field is not assumed to have base zero' );
 let voidParityCases = 0;
-for ( let full = 0; full <= 10; full++ ) {
+for ( let full = 0; full <= 11; full++ ) {
 	for ( let fraction = 0; fraction < ( full > 0 && full < 10 ? 2 ** full : 1 ); fraction++ ) {
 		for ( const base of [ null, 0, 1, 3, 10, 11, 25, 100, -3, -10, -11, -25, -100 ] ) {
 			assert.equal( engine.scaleStat( 'SV_CORRUPTION', base, full, { fraction } ),
-				engine.scaleStat( 'SV_FIRE', base, full, { fraction } ),
-				`intrinsic Void/save parity for ${base} at ${full}+${fraction}` );
+				base > 0 ? base + full : base,
+				`intrinsic Void flat scaling for ${base} at ${full}+${fraction}` );
 			voidParityCases++;
 		}
 	}
@@ -156,12 +212,13 @@ assert.equal( engine.weaponEligible( { DMG: 18 }, [ 'AMMO' ] ), false );
 assert.equal( engine.weaponEligible( { DMG: 18 }, [ 'RANGE', 'AMMO' ] ), true );
 assert.equal( engine.weaponEligible( { COLD_DMG: 18 }, [ 'PRIMARY' ] ), false );
 assert.deepEqual( engine.scaleItemStats( { BACKSTAB_DMG: 12, DMG: 20, STR: 0, DEX: 5, HP: null },
-	5, { slots: [ 'PRIMARY' ] } ), { BACKSTAB_DMG: 15, DMG: 30, STR: 0, DEX: 10, HP: null, ACCURACY: 12.5, SV_CORRUPTION: 5 } );
+	5, { slots: [ 'PRIMARY' ] } ), { BACKSTAB_DMG: 15, DMG: 30, STR: 0, DEX: 10, HP: null, ACCURACY: 12.5 } );
 assert.deepEqual( engine.scaleItemStats( { STR: 0, DEX: 5, SV_CORRUPTION: 3 }, 0 ),
 	{ STR: 0, DEX: 5, SV_CORRUPTION: 3 }, 'tier zero does not generate contextual fields' );
 
-for ( const mutate of [ value => { value.schemaVersion = 2; }, value => { value.engineVersion = 2; },
-	value => { value.maxTier = 11; }, value => { value.revision = 0; }, value => { value.extra = 1; },
+for ( const mutate of [ value => { value.schemaVersion = 2; }, value => { value.engineVersion = 1; },
+	value => { value.engineVersion = 3; },
+	value => { value.maxTier = 10; }, value => { value.mergeMaxTier = 11; }, value => { value.amplification.percent = -1; }, value => { value.revision = 0; }, value => { value.extra = 1; },
 	value => { value.primary.divisor = 0; }, value => { value.weight.perLog2 = 10; },
 	value => { value.accuracy.precision = 4; }, value => { value.flat.perTier = NaN; },
 	value => { value.range.perTier = -1; }, value => { value.primary = []; },
@@ -170,7 +227,7 @@ for ( const mutate of [ value => { value.schemaVersion = 2; }, value => { value.
 	assert.equal( core.validateRules( invalid ), false );
 	assert.throws( () => core.createEngine( invalid ), /Unsupported/ );
 }
-const changed = clone( rules ); changed.revision = 4; changed.range.perTier = 20;
+const changed = clone( rules ); changed.revision++; changed.range.perTier = 20;
 const changedEngine = core.createEngine( changed ); changed.range.perTier = 99;
 assert.equal( changedEngine.scaleStat( 'RANGE', 100, 2 ), 140, 'validated rules own an immutable copy' );
 assert.equal( engine.scaleStat( 'RANGE', 100, 2 ), 120, 'existing engine remains stable during review' );
@@ -182,6 +239,6 @@ assert.equal( browser.EQLItemScalingCore.createEngine( rules ).scaleStat( 'BACKS
 	'the exact same bytes run as a browser script without require/eval of downloaded data' );
 assert.equal( browser.EQLItemScalingCore.createEngine( rules ).scaleStat( 'WT', 2.5, 8 ), 0.7,
 	'the browser engine uses the same exact decimal weight ceiling' );
-assert.equal( browser.EQLItemScalingCore.createEngine( rules ).scaleStat( 'SVVoid', 25, 5, { fraction: 16 } ), 38,
+assert.equal( browser.EQLItemScalingCore.createEngine( rules ).scaleStat( 'SVVoid', 25, 5, { fraction: 16 } ), 30,
 	'the browser and CommonJS engine preserve the same intrinsic Void base' );
 console.log( `Shared item scaling: ${cases.length} stat cases, ${weightCases} weight boundaries/states, ${voidParityCases} intrinsic Void/save states, contextual fields, strict JSON validation, versioning and browser/CommonJS parity pass.` );

@@ -111,10 +111,13 @@ its final conversion filters relation attributes. This is a link hint, not a cra
 block or an indexing policy; existing `noindex` handling and staging protections
 remain separate.
 
-Four reviewed database content changes live under `ops/`:
+The reviewed database content changes live under `ops/`:
 
 - `itempage.wiki` describes empty optional source/quest/crafting fields as
   undocumented, preserving authored values, headings, classes and the hover path.
+- `item-blueprint-neg.json` adds the optional `Neg` field and its instructions
+  to the Item Page Blueprint in `Help:Contents`. See the
+  [item template release steps](../PROJECT.md#item-mote-penalties).
 - `item-lore-missing.wiki` keeps the maintenance categories and contribution link,
   with compact reader copy; template-editing instructions stay in documentation.
 - `equipment-by-class.wiki` retains the JavaScript builder and adds sixteen
@@ -125,7 +128,7 @@ Four reviewed database content changes live under `ops/`:
 Git deployment does not publish these pages. Install the reviewed
 `ops/sync-item-reader-copy.php` privately and use its fixed target, reviewed
 source, freshly checked `--expected-revision` and a fresh private `--backup`.
-The fixed target names are `itempage`, `item-lore-missing`,
+The fixed target names are `itempage`, `item-blueprint`, `item-lore-missing`,
 `equipment-by-class` and `zones-map-labels`.
 The helper refuses unrelated content changes and concurrent revisions. Run its
 `--help` first. Publish and verify each target on staging before the same reviewed
