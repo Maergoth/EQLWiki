@@ -505,7 +505,7 @@ otherwise. The [publication guide](../PROJECT.md#item-mote-penalties) covers
 both templates and the Item Page Blueprint in `Help:Contents`.
 
 Itembox retains the Rogue-usable piercing Backstab default. Missing
-weapon damage bonuses are generated at character level 50 using the Dual Wield
+weapon damage bonuses are generated at character level 55 using the Dual Wield
 calculator's working formula and floor display rounding: 0.8 for one-handed
 melee weapons, 1.1 for two-handed weapons, the greater of damage and character
 level, and delay capped at 50. Generation requires PRIMARY, a supported melee skill,

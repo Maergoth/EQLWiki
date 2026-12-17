@@ -288,7 +288,7 @@ from their private backups with edit-conflict protection if needed.
 
 [`ops/itembox.wiki`](ops/itembox.wiki) is the reviewed `Template:Itembox` source,
 based on public revision 209482. It generates missing damage bonuses at
-character level 50 using the Dual Wield calculator's working model and floor
+[character level 55](https://www.everquestlegends.com/rulers-of-kunark) using the Dual Wield calculator's working model and floor
 display rounding, while retaining explicit values and the existing Backstab
 default. The template uses listed base weapon stats; item ranks do not alter
 the generated value. No item articles need to be edited or backfilled.

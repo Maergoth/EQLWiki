@@ -94,8 +94,8 @@ class EQLTestItembox extends Maintenance {
         $this->check( $this->bonusCount( $card ) === 1, "$description must render one damage bonus." );
         $this->check( $this->generatedCounts[0] === 1, "$description must mark its generated value." );
         $this->check(
-            preg_match( '/\bDMG Bonus:\s*' . $expected . '\s*@\s*lvl\s*50\b/i', $card ) === 1,
-            "$description must display damage bonus $expected at character level 50. Got: $card"
+            preg_match( '/\bDMG Bonus:\s*' . $expected . '\s*@\s*lvl\s*55\b/i', $card ) === 1,
+            "$description must display damage bonus $expected at character level 55. Got: $card"
         );
     }
 
@@ -122,20 +122,21 @@ class EQLTestItembox extends Maintenance {
             }
         );
 
-        $this->checkBonus( $this->stats( '2H Blunt', '45', '50' ), 34, 'Two-handed default' );
-        $this->checkBonus( $this->stats(), 25, 'One-handed default' );
-        $this->checkBonus( $this->stats( '2H Slashing', '45', '52' ), 34, 'Delay contribution cap' );
-        $this->checkBonus( $this->stats( '2H Piercing', '60', '40' ), 33, 'Damage greater than character level' );
-        $this->checkBonus( $this->stats( '1H Slashing', '10', '24', 'Primary / Secondary' ), 12, 'Mixed-case primary slot' );
-        $this->checkBonus( $this->stats( 'Hand to Hand', '10', '25' ), 12, 'Hand-to-hand weapon' );
-        $this->checkBonus( $this->stats( '1H Blunt', '13', '26', 'RANGE PRIMARY' ), 13, 'Primary-capable ranged-slot melee weapon' );
-        $this->checkBonus( $this->stats( '1H Blunt', '10', '27' ), 13, 'Fractional result floors to an integer' );
+        $this->checkBonus( $this->stats( '2H Blunt', '45', '50' ), 41, 'Two-handed default' );
+        $this->checkBonus( $this->stats(), 30, 'One-handed default' );
+        $this->checkBonus( $this->stats( '2H Slashing', '45', '52' ), 41, 'Delay contribution cap' );
+        $this->checkBonus( $this->stats( '2H Piercing', '60', '40' ), 36, 'Damage greater than character level' );
+        $this->checkBonus( $this->stats( '1H Slashing', '10', '24', 'Primary / Secondary' ), 14, 'Mixed-case primary slot' );
+        $this->checkBonus( $this->stats( 'Hand to Hand', '10', '25' ), 15, 'Hand-to-hand weapon' );
+        $this->checkBonus( $this->stats( 'Hand to Hand', '16', '22' ), 13, 'Level 55 fist at ranks 10 and 11' );
+        $this->checkBonus( $this->stats( '1H Blunt', '13', '26', 'RANGE PRIMARY' ), 15, 'Primary-capable ranged-slot melee weapon' );
+        $this->checkBonus( $this->stats( '1H Blunt', '10', '27' ), 16, 'Fractional result floors to an integer' );
         $this->checkBonus( $this->stats( '1H Blunt', '10', '1' ), 0, 'Generated zero remains visible' );
-        $this->checkBonus( str_replace( '<br>', '<BR />', $this->stats() ), 25, 'Uppercase self-closing line breaks' );
-        $this->checkBonus( str_replace( 'DMG: 40', 'DAMAGE: 40', $this->stats() ), 25, 'Full damage field label' );
-        $this->checkBonus( str_replace( ': ', ":\t  ", $this->stats() ), 25, 'Tabs and multiple spaces after field labels' );
+        $this->checkBonus( str_replace( '<br>', '<BR />', $this->stats() ), 30, 'Uppercase self-closing line breaks' );
+        $this->checkBonus( str_replace( 'DMG: 40', 'DAMAGE: 40', $this->stats() ), 30, 'Full damage field label' );
+        $this->checkBonus( str_replace( ': ', ":\t  ", $this->stats() ), 30, 'Tabs and multiple spaces after field labels' );
         $inlineStats = str_replace( 'DMG: 40<br>', 'DMG: 40  AC: 3<br>', $this->stats() );
-        $this->checkBonus( $inlineStats, 25, 'Base damage followed by an inline stat' );
+        $this->checkBonus( $inlineStats, 30, 'Base damage followed by an inline stat' );
         $this->check(
             str_contains( $this->render( $this->item( $inlineStats ) )[0], 'AC: 3' ),
             'Generated bonus must preserve inline stats after base damage.'
@@ -194,10 +195,10 @@ class EQLTestItembox extends Maintenance {
             $this->item( $this->stats(), 'Synthetic one-hander' )
         );
         $this->check( count( $cards ) === 4, 'Multiple item cards must render independently.' );
-        $this->check( preg_match( '/DMG Bonus:\s*34\b/', $cards[0] ) === 1, 'First card must use its own two-handed stats.' );
+        $this->check( preg_match( '/DMG Bonus:\s*41\b/', $cards[0] ) === 1, 'First card must use its own two-handed stats.' );
         $this->check( $this->bonusCount( $cards[1] ) === 0, 'Ammunition must not inherit prior weapon values.' );
         $this->check( str_contains( $cards[2], 'Dmg Bon: 0' ) && $this->bonusCount( $cards[2] ) === 1, 'Explicit-zero card must remain authoritative.' );
-        $this->check( preg_match( '/DMG Bonus:\s*25\b/', $cards[3] ) === 1, 'Last card must not inherit prior override or handedness.' );
+        $this->check( preg_match( '/DMG Bonus:\s*30\b/', $cards[3] ) === 1, 'Last card must not inherit prior override or handedness.' );
         $this->check( $this->generatedCounts === [ 1, 0, 0, 1 ], 'Generated markers must remain isolated to eligible cards.' );
 
         $this->output( "Passed {$this->checks} real-parser Itembox checks using an in-memory template revision. No wiki pages saved.\n" );

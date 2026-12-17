@@ -71,7 +71,7 @@ class EQLSyncItembox extends Maintenance {
         }
         $updater->setContent( SlotRecord::MAIN, ContentHandler::makeContent( $source, $title ) );
         $revision = $updater->saveRevision( CommentStoreComment::newUnsavedComment(
-            'Let item editors opt into stronger negative stats from motes with Neg=yes.'
+            'Use character level 55 for generated weapon damage bonuses and support Neg=yes.'
         ), EDIT_MINOR | EDIT_UPDATE );
         if ( !$updater->getStatus()->isOK() || !$revision ) {
             $this->fatalError( 'Itembox publication failed; recovery copy retained.' );
@@ -94,7 +94,7 @@ class EQLSyncItembox extends Maintenance {
             '{{{itemname}}}', '{{{lucy_img_ID}}}', '{{{statsblock|}}}',
             'itembox_stats', 'itembox_classline', 'itembox_rogusable',
             'itembox_db_skill}}|PIERCING', 'BACKSTAB:', 'itembox_bs_value', 'itembox_bs_override',
-            'focus_effect', 'itemeff', 'itembox_db_damage_token', 'DMG Bonus:'
+            'focus_effect', 'itemeff', 'itembox_db_damage_token', 'DMG Bonus:', '@ lvl 55', 'itembox_db_damage}} > 55', '(55 / 100)'
         ] as $marker ) {
             if ( !str_contains( $source, $marker ) ) {
                 $this->fatalError( 'Itembox source is missing a required DOM, Neg, Backstab, or damage-bonus contract.' );

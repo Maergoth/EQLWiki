@@ -191,7 +191,7 @@ layout and native keyboard behavior still need a browser check.
 | Spell rank caps | `node ops/test-spell-level-slider.cjs` | jsdom; categories, cap shorthand, split markup, base restoration, pets, and dynamic cards |
 | Shared item scaling kernel | `node ops/test-item-scaling-core.cjs` | No dependencies; numeric boundaries, contextual fields, unknown values, JSON validation/versioning, immutable engines and identical browser/CommonJS execution |
 | Item ranks and weapon stat layout | `node ops/test-item-level-slider.cjs` | jsdom and bundled jQuery; loads the shared engine/rules and checks intrinsic/generated Void, Backstab aliases and screenshot values, Accuracy eligibility/formatting, bows, throwing weapons, ammo, fractional ranks, base restoration, multiple/dynamic cards, and DMG/bonus/Ratio ordering with generated and explicit values |
-| Itembox damage bonus | `php maintenance/run.php ./ops/test-itembox.php` | Configured local wiki with ParserFunctions string functions and Variables; supplies the reviewed template in memory, parses synthetic cards, and saves no pages. Covers handedness, level-50 rounding, delay cap, explicit/zero overrides, Backstab, excluded items, and per-card isolation |
+| Itembox damage bonus | `php maintenance/run.php ./ops/test-itembox.php` | Configured local wiki with ParserFunctions string functions and Variables; supplies the reviewed template in memory, parses synthetic cards, and saves no pages. Covers handedness, level-55 rounding, delay cap, explicit/zero overrides, Backstab, excluded items, and per-card isolation |
 | Interactive Character sheets | `php maintenance/run.php ./ops/test-character-sheet.php`, `node ops/test-character-sheet.cjs` and `node ops/build-character-sheet-templates.cjs --check` | Configured local wiki for unsaved two-template parser checks, observed modifiers/unknowns and distinct accuracy fields; jsdom for collapsed/keyboard/dynamic behavior. No page/account/upload writes; [separate publication contract](CHARACTER_SHEETS.md) |
 | Character-image ownership | `php ops/test-character-screenshot-ownership.php`; configured native wiki: `php maintenance/run.php ./ops/test-character-screenshot.php` | Synthetic owner/foreign/anonymous/maintenance, ambiguous names, upload/stash/revert/move authorization and bounded completion lifecycle; native unsaved title/parser checks preserve totals and media dependencies. No actual upload or account/page creation; normal reads may populate native caches. |
 | Upload image conversion | `node ops/test-upload-converter.cjs` | jsdom with real FileReader and GIF encoder, mocked image decode/canvas/FileList, and core upload source selection; destination-driven PNG/JPEG/WebP/GIF conversion, PNG repair, broad input formats, matching JPEG/WebP/GIF preservation, native filename autofill, submitter and field preservation, failure/retry, cancellation, duplicate initialization and async source/destination/account changes. Browser pixel conversion and server acceptance require separate checks. |
@@ -264,8 +264,9 @@ the skin module directly; no Common.js edit or private host-script install is
 needed. Leave MediaWiki's MIME and upload authorization checks enabled.
 
 For Itembox, use a synthetic primary-capable 2H Blunt weapon with DMG 45 and
-Atk Delay 52: the generated bonus should be `34 @ lvl 50`. A 1H weapon with
-DMG 40 and delay 50 should show 25. Check existing explicit values on the DMG
+Atk Delay 52: the generated bonus should be `41 @ lvl 55`. A 1H weapon with
+DMG 40 and delay 50 should show 30. A hand-to-hand weapon with DMG 16 and delay 22
+should show 13, including both +11 Amplification states. Check existing explicit values on the DMG
 line, delay line, and their own line, plus zero; no second bonus should appear.
 With the slider active, check the [example damage row](images/item-slider-damage-row.png).
 AC on the DMG line moves next to Backstab when present. Check that cards

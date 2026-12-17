@@ -1,7 +1,7 @@
 <includeonly><div class="itemtopbg"><div class="itemtitle">{{{itemname}}}</div></div>
 <div class="itembg"><div class="itemdata" data-ils-neg="{{#ifeq:{{lc:{{{Neg|no}}}}}|yes|1|0}}"><div class="itemicon">[[File:item_{{{lucy_img_ID}}}.png|right|link=]]</div><!--
 -->{{#vardefine:itembox_stats|{{{statsblock|}}}}}<!--
- Damage bonus uses the Dual Wield calculator display model at character level 50.
+ Damage bonus uses the Dual Wield calculator display model at character level 55.
  Explicit bonus labels always win; item rank does not change this base-stat default.
 -->{{#vardefine:itembox_db_stats|{{#replace:{{#replace:{{uc:{{#var:itembox_stats}}}}|<BR />|<BR>}}|<BR/>|<BR>}}}}<!--
 -->{{#vardefine:itembox_db_override|{{#if:{{#pos:{{#var:itembox_db_stats}}|DMG BONUS:}}|1|{{#if:{{#pos:{{#var:itembox_db_stats}}|DMG BON:}}|1|{{#if:{{#pos:{{#var:itembox_db_stats}}|DAMAGE BONUS:}}|1|{{#if:{{#pos:{{#var:itembox_db_stats}}|DAMAGE BON:}}|1|}}}}}}}}}}<!--
@@ -16,7 +16,7 @@
 -->{{#vardefine:itembox_db_damage_token|{{#if:{{#var:itembox_db_damage_line}}|{{#explode:{{anchorencode:{{lc:{{#var:itembox_db_damage_line}}}}}}|_|0|2}}}}}}<!--
 -->{{#vardefine:itembox_db_damage|{{#iferror:{{#expr:0 + {{#var:itembox_db_damage_token}}}}|0}}}}<!--
 -->{{#vardefine:itembox_db_delay|{{#iferror:{{#expr:0 + {{#explode:{{#explode:{{#explode:{{#var:itembox_db_stats}}|ATK DELAY:|1|2}}|<BR>|0|2}}| |0|2}}}}|0}}}}<!--
--->{{#vardefine:itembox_db_value|{{#if:{{#var:itembox_db_override}}||{{#if:{{#pos:{{#var:itembox_db_slots}}|PRIMARY}}|{{#if:{{#var:itembox_db_hand}}|{{#ifexpr:{{#var:itembox_db_damage}} > 0 and {{#var:itembox_db_delay}} > 0|{{#expr:floor ({{#var:itembox_db_hand}} * {{#ifexpr:{{#var:itembox_db_damage}} > 50|{{#var:itembox_db_damage}}|50}} * {{#ifexpr:{{#var:itembox_db_delay}} > 50|50|{{#var:itembox_db_delay}}}} / 40 * (50 / 100))}}|}}|}}|}}}}}}<!--
+-->{{#vardefine:itembox_db_value|{{#if:{{#var:itembox_db_override}}||{{#if:{{#pos:{{#var:itembox_db_slots}}|PRIMARY}}|{{#if:{{#var:itembox_db_hand}}|{{#ifexpr:{{#var:itembox_db_damage}} > 0 and {{#var:itembox_db_delay}} > 0|{{#expr:floor ({{#var:itembox_db_hand}} * {{#ifexpr:{{#var:itembox_db_damage}} > 55|{{#var:itembox_db_damage}}|55}} * {{#ifexpr:{{#var:itembox_db_delay}} > 50|50|{{#var:itembox_db_delay}}}} / 40 * (55 / 100))}}|}}|}}|}}}}}}<!--
  Reuse the numeric base DMG token. Preserve the full authored row, including
  adjacent stats, and insert a default only when the item has no Backstab field.
  Read Class from the normalized copy so Race: ALL on the next row cannot qualify a card.
@@ -27,7 +27,7 @@
 -->{{#if:{{#var:itembox_bs_value}}|<!--
 -->{{#vardefine:itembox_bs_tail|{{#replace:{{#replace:{{#replace:{{#replace:{{#replace:{{#explode:{{#var:itembox_stats}}|DMG:|1|2}}|<br />|<br>}}|<br/>|<br>}}|<BR />|<br>}}|<BR/>|<br>}}|<BR>|<br>}}}}<!--
 -->{{#explode:{{#var:itembox_stats}}|DMG:|0|2}}DMG: {{#explode:{{#var:itembox_bs_tail}}|<br>|0|2}}<br>BACKSTAB: {{#var:itembox_bs_value}}<br>{{#explode:{{#var:itembox_bs_tail}}|<br>|1|2}}|{{#var:itembox_stats}}}}<!--
--->{{#if:{{#var:itembox_db_value}}|{{#ifeq:{{#sub:{{#var:itembox_db_stats}}|-4}}|<BR>||<br>}}<span class="eql-generated-damage-bonus">DMG Bonus: {{#var:itembox_db_value}} @ lvl 50</span><br>}}<!--
+-->{{#if:{{#var:itembox_db_value}}|{{#ifeq:{{#sub:{{#var:itembox_db_stats}}|-4}}|<BR>||<br>}}<span class="eql-generated-damage-bonus">DMG Bonus: {{#var:itembox_db_value}} @ lvl 55</span><br>}}<!--
 -->{{#if:{{{focus_effect|}}}|Focus Effect: [[{{{focus_effect}}}|<span class="itemeff">{{{focus_effect}}}</span>]]<br>}}
 </div></div><div class="itembotbg"></div></includeonly><noinclude>
 ===Description===
@@ -39,9 +39,9 @@ Enter the item's unmodified stats in <code>statsblock</code>. Add <code>|Neg=yes
 
 For Rogue-usable piercing weapons, Backstab defaults to the positive base <code>DMG</code> value. Other stats can share the same line. Explicit <code>BACKSTAB</code>, <code>BACKSTAB DMG</code> and <code>BACKSTAB DAMAGE</code> fields take precedence, including zero.
 
-For primary-capable melee weapons without an explicit <code>DMG Bonus:</code>, <code>Dmg Bon:</code>, <code>Damage Bonus:</code>, or <code>Damage Bon:</code> field (case insensitive), damage bonus is generated at character level 50 from the listed base weapon damage and attack delay:
+For primary-capable melee weapons without an explicit <code>DMG Bonus:</code>, <code>Dmg Bon:</code>, <code>Damage Bonus:</code>, or <code>Damage Bon:</code> field (case insensitive), damage bonus is generated at character level 55 from the listed base weapon damage and attack delay:
 
-<pre>floor(Hand Modifier * max(50, Damage) * min(Delay, 50) / 40 * (50 / 100))</pre>
+<pre>floor(Hand Modifier * max(55, Damage) * min(Delay, 50) / 40 * (55 / 100))</pre>
 
 The hand modifier is 0.8 for one-handed weapons (including Piercing and Hand to Hand) and 1.1 for two-handed weapons. The weapon must list PRIMARY, a supported melee skill, positive standalone DMG/DAMAGE, and positive Atk Delay. Ranged-only weapons, ammo, and secondary-only weapons receive no generated field.
 
