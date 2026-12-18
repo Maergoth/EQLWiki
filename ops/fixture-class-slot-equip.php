@@ -1,0 +1,49 @@
+<?php
+// Render the real equipment table with synthetic Itempage content, without a wiki.
+namespace MediaWiki\Title {
+	class Title {
+		public function __construct( public string $name ) {}
+		public static function newFromText( $name ) { return new self( $name ); }
+		public static function makeTitle( $namespace, $name ) { return new self( $name ); }
+		public function getText() { return $this->name; }
+		public function getDBkey() { return $this->name; }
+	}
+}
+
+namespace MediaWiki {
+	class MediaWikiServices {
+		public static array $items;
+		public static function getInstance() { return new self(); }
+		public function getDBLoadBalancer() { return $this; }
+		public function getConnection( $role ) { return $this; }
+		public function addQuotes( $value ) { return "'$value'"; }
+		public function select() {
+			foreach ( self::$items as $name => $stats ) {
+				yield (object)[ 'page_namespace' => NS_MAIN, 'page_title' => $name ];
+			}
+		}
+		public function getWikiPageFactory() { return $this; }
+		public function newFromTitle( $title ) {
+			return new class( self::$items[$title->getText()] ) {
+				public function __construct( private string $stats ) {}
+				public function getContent() { return $this; }
+				public function getText() { return '{{Itempage|statsblock=' . $this->stats . '}}'; }
+			};
+		}
+	}
+}
+
+namespace {
+	if ( PHP_SAPI !== 'cli' ) {
+		exit;
+	}
+	const DB_REPLICA = 1;
+	const NS_MAIN = 0;
+	class SpecialPage {
+		public function __construct( $name ) {}
+	}
+	require __DIR__ . '/../extensions/ClassSlotEquip/ClassSlotEquip_body.php';
+	\MediaWiki\MediaWikiServices::$items = json_decode( stream_get_contents( STDIN ), true, 512, JSON_THROW_ON_ERROR );
+	$render = new ReflectionMethod( ClassSlotEquip::class, 'buildEquipmentListWikitext' );
+	echo $render->invoke( new ClassSlotEquip(), [ 'Warrior' ], 'Any' );
+}

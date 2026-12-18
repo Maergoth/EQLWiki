@@ -406,6 +406,11 @@ content; historical template fields and rendered structures are contracts.
 | [`DynamicZoneList`](../extensions/DynamicZoneList/) | `{{Special:DynamicZoneList/Zone Name}}` creates zone tables; native NPC loot and item Drops From sections also resolve reciprocal sources | Legacy zone names remain supported; a new canonical public main-namespace page with its own active Category:Zones declaration and matching membership is also admitted, without inventing map IDs or raid filtering. Independent public lookups verify actual `Itempage.dropsfrom` and `Namedmobpage.known_loot/common_loot` fields, preserve native zone lists and instance scopes, analyze affected-field exact/broad/unsupported coverage, resolve finite public collections and canonical zone/NPC duplicates and purge affected caches after saves/link updates/moves/deletes. Generated NPC rows show item names only; items with more than five distinct authored monster sources default to Common Loot unless manually classified on the NPC. See [reciprocal drop links](NPC_RECORDED_LOOT.md) for bounds and parser limits. |
 | [`DynamicQuestItemList`](../extensions/DynamicQuestItemList/) | `{{Special:DynamicQuestItemList}}`, optional category subpage; `dqil_action=chunk` API-like endpoint | Renders a filter/table shell then sequentially fetches 500 rows per chunk. Completed HTML caches 12 hours in localStorage (sessionStorage fallback). `dqil:v8` key includes category/count/limit, **not item revisions**: unchanged membership can leave edited rows stale. Emits `wikipage.content`; preserves Notes/Lore without adding unwanted categories to the listing page. |
 
+ClassSlotEquip sorts **Damage/Delay** by the unrounded damage divided by delay.
+PHP sets `data-sort-type="number"` on the header and `data-sort-value` on each
+valid damage cell. The builder updates both the attribute and jQuery's cached
+`sortValue` when the slider changes damage. The displayed ratio can stay rounded.
+
 The hover stack uses `span.ih a`, a shared `#itemHoverContainer`, `itemeff`,
 merchant and spell markers. EQLImmersive's `item-hover.js` handles mouse entry
 and keyboard focus on item links, including observed drops inserted after load.

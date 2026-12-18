@@ -380,12 +380,18 @@
 								source.textContent
 							);
 
-							if ( !isNaN( delay ) && delay > 0 && !isNaN( damage ) ) {
+							if ( Number.isFinite( delay ) && delay > 0 && Number.isFinite( damage ) ) {
+								var ratioValue = damage / delay;
 								var ratio = document.createElement( 'span' );
 								var values = document.createElement( 'span' );
 
+								cell.setAttribute( 'data-sort-value', ratioValue );
+								// MediaWiki tablesorter reads jQuery's cached value after the first sort.
+								if ( window.jQuery ) {
+									jQuery( cell ).data( 'sortValue', ratioValue );
+								}
 								ratio.className = 'ddb';
-								ratio.textContent = '(' + Number( ( damage / delay ).toFixed( 3 ) ) + ') ';
+								ratio.textContent = '(' + Number( ratioValue.toFixed( 3 ) ) + ') ';
 								values.textContent = source.textContent + ' / ' + delay;
 
 								cell.textContent = '';
