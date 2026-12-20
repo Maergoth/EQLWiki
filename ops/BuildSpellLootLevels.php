@@ -57,8 +57,9 @@ final class BuildSpellLootLevels extends Maintenance {
             $levels = array_map( 'intval', $m[1] );
             $canonical = preg_replace( '/^Spell:\s*/i', '', $page );
             $names = [ $canonical, $name ];
-            // A verified article redirect used in the observed scroll reports.
+            // Verified article redirects used in authored or observed loot.
             if ( $page === 'Wind of Tishanian' ) { $names[] = 'Wind of Tashanian'; }
+            if ( $page === 'Nature Walkers Behest' ) { $names[] = "Nature Walker's Behest"; }
             foreach ( $names as $label ) {
                 foreach ( [ $label, str_replace( [ "\x60", '’' ], "'", $label ) ] as $alias ) {
                     $candidates['Spell: ' . $alias][$page] = [
