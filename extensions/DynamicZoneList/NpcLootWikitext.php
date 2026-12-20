@@ -557,10 +557,16 @@ final class EqlNpcLootWikitext {
 	/** A public self-labelled stub bounds uncertainty to its own identity, not positive loot. */
 	public static function literalSourceLeaf( string $source, string $title ): bool {
 		if ( strlen( $source ) > self::MAX_BYTES || preg_match( '//u', $source ) !== 1 ) { return false; }
+		$name = self::title( $title, true );
+		if ( $name === null ) { return false; }
+		// A single literal image with the article's own name has no member
+		// list. Reject captions, other options, dynamic names and extra text.
+		if ( preg_match( '/\A\s*\[\[(?:File|Image):([^\[\]{}<>|#\r\n]+)\.(?:png|jpe?g|gif|webp)(?:\|thumb(?:nail)?)?\]\]\s*\z/i', $source, $image ) ) {
+			return self::title( $image[1], true ) === $name;
+		}
 		$text = trim( preg_replace( '/<!--[\s\S]*?(?:-->|$)/', '', $source ) );
 		if ( $text === '' || preg_match( '/[{}\[\]<>\r\n]/', $text ) ) { return false; }
-		$name = self::title( $title, true );
-		return $name !== null && self::title( $text, true ) === $name;
+		return self::title( $text, true ) === $name;
 	}
 
 	/** Reviewed catalog closure supplies possible members only, never item-drop facts. */

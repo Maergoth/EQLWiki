@@ -178,6 +178,14 @@ class BuildEyeOfZommPack extends Maintenance {
         $items = $this->mergeNpcLootSources( $items, $wikiPageFactory );
         $npcs = $this->enrichNpcRedirectAliases( $npcs, $dbr, $wikiPageFactory );
         $lootSourceCounts = $this->lootCounts->catalog( fn ( string $name ) => $this->resolveLootCountTitle( $name, $wikiPageFactory ) );
+        // Keep build diagnostics aggregate-only. The public pack carries
+        // source evidence, never scan errors or unreadable page identities.
+        $countStatus = $this->lootCounts->diagnostics();
+        $verifiedCounts = array_sum( array_column( $lootSourceCounts, 'lootSourceCountComplete' ) );
+        $this->output( "Complete global loot counts: {$verifiedCounts}/" . count( $lootSourceCounts ) . "\n" );
+        if ( !$countStatus['complete'] ) {
+            $this->output( 'Incomplete global loot scan: ' . json_encode( $countStatus['incompleteReasons'] ) . "\n" );
+        }
         foreach ( $items as &$item ) { $item = array_replace( $item, $lootSourceCounts[$item['wikiTitle']] ?? [ 'lootSourceCount' => 0, 'lootSourceCountComplete' => false, 'lootSourceNpcs' => [] ] ); }
         unset( $item );
         $npcs = $this->sortNpcRecords( $npcs );

@@ -499,6 +499,12 @@ replace account preference lists.
 
 ## Maintenance scripts are not routine tests
 
+For global loot counts, run `php ops/test-eoz-loot-counts.php` and review
+the complete count total and any aggregate scan errors in the build log.
+If all counts are incomplete, check unbounded groups and their public source
+revisions before trusting Unique classifications. See the
+[loot source investigation](LOOT_SOURCE_GROUP_COUNTS.md).
+
 For Eye of Zomm producer changes, run the source-only regression above and lint
 `maintenance/BuildEyeOfZommPack.php`. Keep the corresponding producer and catalog
 in the [desktop repository](https://github.com/Maergoth/EQL-EOZ/tree/codex/wiki-map-integration-audit)
