@@ -78,6 +78,44 @@ identities. The unrelated control item kept its exact count. Neither image
 created a member, item count entry or confirmed drop. Check the exporter log
 for aggregate failure reasons and the count total on each full refresh.
 
+## Direct item evidence
+
+The global parser accepts a single Itempage with repeated literal `notes`
+keys when the loot field is a nonempty list of linked monsters with optional
+linked zone headings. It still rejects duplicate loot fields, conflicting
+aliases, mixed-case keys, malformed cards and qualified or dynamic lists in
+this recovery path. In [revision 214801](https://eqlwiki.com/index.php?oldid=214801)
+the second notes field formerly obscured the linked Girgak the Bloody.
+The regular renderer, contribution and rich-card parsers retain their own
+rules. A single well-formed card whose entire direct field is `* None` can
+prove an empty direct list. It cannot erase sources from an NPC page.
+
+An uncategorized item may already have been read while resolving a public
+NPC link. The collector keeps parsed evidence from up to 512 such public
+current revisions, with at most 2,048 additional monster name lookups before
+redirect resolution. It requires a single static Itempage, an exact match
+between its literal item name and canonical title, a literal linked source
+list and no deletion or disambiguation marker. Mismatches and overflow
+withhold proof on the affected title. A lookup alone cannot add a catalog
+entry. A separate positive NPC reference is required, and the exporter
+creates no rich item or editing capability.
+
+The build log reports `incompleteUnderSix` and `incompleteCommon` as
+aggregate counts by one primary reason per title. A failed global scan takes
+precedence, followed by possible membership, direct item evidence and the
+first unresolved monster or limit. `linkedItemsUsed` counts referenced items
+whose cached card was considered, including cards that withheld proof.
+The histograms reset for each aggregation. They contain no page names or
+revision content and do not change the public pack schema.
+
+The December 20 public snapshot had 429 incomplete counts below six and
+532 incomplete counts already at six or more. In a targeted source replay,
+13 repeated notes and three explicit empty lists became readable. All 69
+low-count pages without direct coverage differed from the canonical item
+title and remained unverified. This replay establishes individual parser
+behavior only. A complete global rebuild must also check NPC uncertainty,
+redirects, groups and source validity before publishing revised counts.
+
 ## Producer contract
 
 `SOURCE_GROUP_DOMAINS` is a deliberately small reviewed registry. The Research

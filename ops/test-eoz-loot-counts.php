@@ -101,6 +101,64 @@ namespace {
     $counts = new EqlItemLootSourceCounts();
     $counts->item( 'Shared Relic', '{{Itempage|dropsfrom=[[Guardian One]]|drops_from=[[Guardian Two]]}}' );
     checkLootCount( !$counts->apply( $records, $resolve )[0]['lootSourceCountComplete'], 'Conflicting authored source fields do not become a complete zero' );
+    $notesCard = "{{Itempage|itemname=Shared Relic|notes=Earlier [[Guardian Six]]|statsblock=AC: 4|notes={{Item Lore|Revised}}|dropsfrom=\n[[The Vale]]\n* [[Guardian One]]\n* [[Guardian Alias]]}}";
+    checkLootCount( EqlNpcLootWikitext::analyseItemPage( $notesCard, $parsed, true ) === null && !$parsed &&
+        !EqlNpcLootWikitext::itemContributionCard( $notesCard )['complete'], 'Export-only notes compatibility preserves strict renderer and contribution proofs' );
+    $counts = new EqlItemLootSourceCounts();
+    $counts->item( 'Shared Relic', $notesCard );
+    $counts->npc( 'Guardian Two', $npc( 'known_loot' ) );
+    $verified = $counts->catalog( $resolve )['Shared Relic'];
+    checkLootCount( $verified['lootSourceCountComplete'] && $verified['lootSourceNpcs'] === [ 'Guardian One', 'Guardian Two' ],
+        'Repeated notes do not hide a literal monster, add a note link or count a redirect twice' );
+    foreach ( [
+        'notes=a|Notes=b|dropsfrom=* [[Guardian One]]',
+        'notes=a|notes=b|dropsfrom=* [[Guardian One]]|dropsfrom=* [[Guardian Two]]',
+        'notes=a|notes=b|dropsfrom=* [[Guardian One]]|drops_from=* [[Guardian Two]]',
+        'notes=a|notes=b|{{unknown}}=value|dropsfrom=* [[Guardian One]]',
+        'notes=a|notes=b|dropsfrom=* [[Guardian One]] or other monsters',
+        'notes=a|notes=b|dropsfrom=* <s>[[Guardian One]]</s>',
+        'notes=a|notes=b|dropsfrom={{Conditional|[[Guardian One]]}}',
+        'notes=a|notes=b|dropsfrom=* [[Guardian One]] {{Unknown}}',
+        'notes=a|notes=b|dropsfrom=[[The Vale]]',
+        'notes=a|notes=b|dropsfrom=* [[Guardian One]]}}{{Itempage|dropsfrom=* [[Guardian Two]]',
+        'notes=a|notes=b|dropsfrom=* [[Guardian One]]{{Unclosed',
+        'notes=a|notes=b',
+        'notes=a|notes=b|statsblock=x|statsblock=y|dropsfrom=* [[Guardian One]]',
+        'notes=a|notes=b|dropsfrom=* [[Guardian One]]}}{{Unrelated|field=x|field=y',
+        'dropsfrom=* None|drops_from=* [[Guardian Two]]',
+        'dropsfrom=* None|{{unknown}}=value',
+        'dropsfrom=* None known'
+    ] as $fields ) {
+        $rows = EqlNpcLootWikitext::globalItemSources( '{{Itempage|itemname=Shared Relic|' . $fields . '}}', $parsed, $reason );
+        checkLootCount( !$parsed && $reason && !$rows, 'Unsupported, conflicting and dynamic item sources stay incomplete: ' . $fields );
+    }
+    $counts = new EqlItemLootSourceCounts();
+    $counts->item( 'Shared Relic', $item( "\n* none\n" ) );
+    $counts->npc( 'Guardian One', $npc( 'known_loot' ) );
+    $verified = $counts->catalog( $resolve )['Shared Relic'];
+    checkLootCount( $verified['lootSourceCountComplete'] && $verified['lootSourceNpcs'] === [ 'Guardian One' ],
+        'An explicit empty direct list cannot suppress authored NPC sources' );
+    $counts = new EqlItemLootSourceCounts( 1 );
+    $counts->referencedItem( 'Shared Relic', $item( "* [[Guardian One]]\n* [[Guardian Two]]" ) );
+    $counts->npc( 'Guardian Three', $npc( 'known_loot' ) );
+    $verified = $counts->catalog( $resolve )['Shared Relic'];
+    checkLootCount( !$verified['lootSourceCountComplete'] && $verified['lootSourceNpcs'] === [ 'Guardian Three' ] &&
+        $counts->diagnostics()['itemCounts']['incompleteUnderSix'] === [ 'linked-source-limit' => 1 ],
+        'The linked source lookup budget cannot hide uncertainty or discard an independent NPC row' );
+    $counts = $five();
+    $counts->npc( 'Guardian One', $npc( 'known_loot' ) );
+    $counts->npc( 'Guardian Six', $npc( 'common_loot' ) );
+    $counts->item( 'Shared Relic', $item( '* [[Private guardian]]' ) );
+    $counts->item( 'Second Relic', $item( 'Unknown group' ) );
+    $counts->catalog( $resolve );
+    $diagnostics = $counts->diagnostics()['itemCounts'];
+    checkLootCount( $diagnostics['incompleteUnderSix'] === [ 'unsupported-drop-field' => 1 ] &&
+        $diagnostics['incompleteCommon'] === [ 'unresolved-npc' => 1 ] && !str_contains( json_encode( $diagnostics ), 'guardian' ),
+        'Build diagnostics count one reason per item, without including public or private article names' );
+    $counts->incomplete( 'fixture-partial-scan' );
+    $counts->catalog( $resolve );
+    checkLootCount( $counts->diagnostics()['itemCounts']['incompleteUnderSix'] === [ 'global-scan' => 1 ],
+        'Reason counts reset on replay and global scan failure overrides local evidence' );
     $counts = new EqlItemLootSourceCounts();
     $counts->item( 'Crystallized Sulfur', '{{Itempage|itemname=Crystallized Sulfur|dropsfrom=}}' );
     foreach ( [ 'Guardian One', 'Guardian Two', 'Guardian Three', 'Guardian Four', 'Guardian Five', 'Guardian Six' ] as $name ) { $counts->npc( $name, $npc( 'common_loot', 'Crystallized Sulfur' ) ); }
@@ -336,6 +394,8 @@ namespace {
         public function resolve($name) { return $this->resolveLootTitle($name, $GLOBALS["lootFactory"]); }
         public function remember($kind, $name) { $title = \MediaWiki\Title\Title::newFromText($name); $this->rememberPublicLootSource($kind, $title, $GLOBALS["lootFactory"]->newFromTitle($title)); }
         public function catalog() { $this->lootCounts->sets($this->lootSets); return $this->lootCounts->catalog(fn($name) => $this->resolve($name)); }
+        public function typedCatalog() { $this->lootCounts->sets($this->lootSets); return $this->lootCounts->catalog(fn($name) => $this->resolveLootCountTitle($name, $GLOBALS["lootFactory"])); }
+        public function diagnostics() { return $this->lootCounts->diagnostics(); }
         public function coverage() { return $this->wikiRelationshipCoverage; }
         public function collections() { return $this->lootSets; }
         public function aliases($npcs, $db) { return $this->enrichNpcRedirectAliases($npcs, $db, $GLOBALS["lootFactory"]); }
@@ -380,6 +440,38 @@ namespace {
         public function getWikiPageFactory() { return $GLOBALS['lootFactory']; }
     };
     $candidates = new LootProducerFixture();
+    $GLOBALS['lootPages']['Linked Relic'] = [ 'id' => 901, 'text' => '{{Itempage|itemname=Linked Relic|dropsfrom=* [[Public alias]]}}' ];
+    $GLOBALS['lootPages']['Linked Alias'] = [ 'id' => 902, 'redirect' => 'Linked Relic', 'text' => '#REDIRECT [[Linked Relic]]' ];
+    $GLOBALS['lootPages']['Linked Guardian'] = [ 'id' => 903, 'text' => '{{Namedmobpage|known_loot=* [[Linked Alias]]}}' ];
+    $linked = new LootProducerFixture();
+    $linked->resolve( 'Linked Alias' );
+    checkLootCount( !$linked->typedCatalog(), 'An uncategorized public item discovered by alias lookup alone creates no count row' );
+    $linked->remember( 'npc', 'Linked Guardian' );
+    $result = $linked->typedCatalog();
+    checkLootCount( array_keys( $result ) === [ 'Linked Relic' ] && $result['Linked Relic']['lootSourceCountComplete'] &&
+        $result['Linked Relic']['lootSourceNpcs'] === [ 'Linked Guardian', 'Public guardian' ] &&
+        $linked->diagnostics()['itemCounts']['linkedItemsUsed'] === 1,
+        'An actual NPC link admits a previously read uncategorized Itempage and unions canonical direct sources' );
+    $saved = $GLOBALS['lootPages']['Linked Relic'];
+    foreach ( [
+        '{{Itempage|itemname=Different Relic|dropsfrom=* [[Public guardian]]}}',
+        '{{Itempage|itemname=Linked relic|dropsfrom=* [[Public guardian]]}}',
+        '{{Itempage|itemname=Linked Relic}}',
+        '{{Itempage|itemname=Linked Relic|dropsfrom=}}',
+        '{{Itempage|itemname=Linked Relic|dropsfrom=* [[Public guardian]] (unconfirmed)}}',
+        '{{Itempage|itemname=Linked Relic|dropsfrom=* [[Missing guardian]]}}',
+        '{{Itempage|itemname=Linked Relic|dropsfrom=* [[Private guardian]]}}',
+        '{{Itempage|itemname=Linked Relic|dropsfrom=* [[Suppressed guardian]]}}',
+        '{{delete}}' . $saved['text'], '{{Disambig3|[[Another Relic]]}}' . $saved['text']
+    ] as $sourceText ) {
+        $GLOBALS['lootPages']['Linked Relic']['text'] = $sourceText;
+        $linked = new LootProducerFixture();
+        $linked->remember( 'npc', 'Linked Guardian' );
+        $result = $linked->typedCatalog()['Linked Relic'];
+        checkLootCount( !$result['lootSourceCountComplete'] && $result['lootSourceNpcs'] === [ 'Linked Guardian' ],
+            'A disputed, indirect or unverified linked source cannot add a monster or prove completeness' );
+    }
+    $GLOBALS['lootPages']['Linked Relic'] = $saved;
     $candidates->remember( 'npc', 'Public alias' );
     checkLootCount( $candidates->resolve( 'Public alias' ) === [ 'title' => 'Public guardian', 'pageId' => 20, 'public' => true, 'complete' => true ], 'A categorized redirect candidate cannot preseed its own page ID as canonical' );
     $candidates->remember( 'npc', 'Public guardian' );

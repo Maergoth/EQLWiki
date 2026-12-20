@@ -1190,6 +1190,78 @@ final class EqlNpcLootWikitext {
 			$complete = false;
 			return [];
 		}
+		return self::itemSourcesFromDocument( $document, $complete, $allowMainColon );
+	}
+
+	/** The pack counts sources independently of the renderer and contribution permissions. */
+	public static function globalItemSources( string $source, ?bool &$complete = null, ?string &$reason = null,
+		?string $referencedTitle = null ): array {
+		$complete = false;
+		$reason = 'malformed-or-conflicting-card';
+		$document = self::document( $source );
+		$repeatedNotes = $document === null;
+		if ( $repeatedNotes ) {
+			// Retry only a single literal item card with repeated lower-case notes.
+			// Never relax stray braces, nested cards, or acquisition field conflicts.
+			$document = self::document( $source, false, false, true );
+			if ( $document === null ) { return []; }
+		}
+		$cards = array_filter( $document['templates'], static fn ( $t ) => $t['name'] === 'itempage' );
+		if ( !$cards ) { $reason = 'no-item-card'; return []; }
+		$card = reset( $cards );
+		$value = $card['fields']['dropsfrom'] ?? $card['fields']['drops_from'] ?? null;
+		$literalNone = count( $cards ) === 1 && preg_match( '/^\s*\*\s*none\s*$/iD', $value ?? '' );
+		if ( $repeatedNotes || $referencedTitle !== null || $literalNone ) {
+			if ( count( $cards ) !== 1 ) { $reason = 'multiple-item-cards'; return []; }
+			if ( $card['invocationKey'] !== 'Itempage' ) { return []; }
+			if ( $referencedTitle !== null ) {
+				$reason = 'unverified-item-identity';
+				if ( self::title( $card['fields']['itemname'] ?? '', true ) !== $referencedTitle ) { return []; }
+				foreach ( $document['templates'] as $template ) {
+					if ( preg_match( '/^(?:delete|disambig)/', $template['name'] ) ) { return []; }
+				}
+				$reason = 'malformed-or-conflicting-card';
+			}
+			foreach ( $card['parts'] as $part ) {
+				if ( !preg_match( '/^\s*([A-Za-z][A-Za-z0-9_ ]*)\s*=/', $part, $named ) ) { return []; }
+				$key = trim( $named[1] );
+				if ( preg_match( '/^(?:drops_?from|itemname)$/i', $key ) && $key !== strtolower( $key ) ) { return []; }
+			}
+			if ( $value === null ) { $reason = 'missing-drop-field'; return []; }
+			if ( isset( $card['fields']['dropsfrom'], $card['fields']['drops_from'] ) ) { return []; }
+			// Literal negative evidence is local to this field. NPC sources still count.
+			if ( $literalNone && !$repeatedNotes && $referencedTitle === null ) {
+				$complete = true;
+				$reason = null;
+				return [];
+			}
+			// Newly admitted sources must be a literal list. A qualified row,
+			// an empty field, a conditional wrapper or a bare heading cannot prove it.
+			$reason = 'nonliteral-drop-list';
+			$heading = false;
+			$expected = [];
+			foreach ( preg_split( '/\r\n?|\n/', $value ) as $line ) {
+				if ( trim( $line ) === '' ) { continue; }
+				if ( !preg_match( '/^\s*([*#]?)\s*\[\[([^\[\]{}<>|#]+)(?:\|[^\[\]{}<>|]+)?\]\]\s*$/', $line, $m ) ) { return []; }
+				if ( $heading && !$m[1] ) { return []; }
+				$heading = !$m[1];
+				$title = self::title( $m[2], true );
+				if ( $title === null ) { return []; }
+				if ( !$heading ) { $expected[$title] = true; }
+			}
+			if ( $heading || !$expected ) { return []; }
+		}
+		$complete = true;
+		$rows = self::itemSourcesFromDocument( $document, $complete, true );
+		if ( isset( $expected ) && ( !$complete || array_diff( array_keys( $expected ), array_column( $rows, 'npc' ) ) ) ) {
+			$complete = false;
+			return [];
+		}
+		$reason = $complete ? null : 'unsupported-drop-field';
+		return $rows;
+	}
+
+	private static function itemSourcesFromDocument( array $document, bool &$complete, bool $allowMainColon ): array {
 		$results = [];
 		$seenScopes = [];
 		foreach ( $document['templates'] as $template ) {
@@ -1307,7 +1379,8 @@ final class EqlNpcLootWikitext {
 	}
 
 	/** Top-level balanced templates only; nested examples never become pages. */
-	private static function roots( string $source, bool $globalExport = false, bool $duplicateStaticFields = false ): ?array {
+	private static function roots( string $source, bool $globalExport = false, bool $duplicateStaticFields = false,
+		bool $allowItemNotes = false ): ?array {
 		$roots = [];
 		$stack = [];
 		$start = 0;
@@ -1345,8 +1418,10 @@ final class EqlNpcLootWikitext {
 					foreach ( $parts as $part ) {
 						if ( preg_match( '/^\s*([A-Za-z][A-Za-z0-9_ ]*)\s*=([\s\S]*)$/', $part, $field ) ) {
 							$key = strtolower( trim( $field[1] ) );
-							if ( array_key_exists( $key, $fields ) && !$duplicateStaticFields && !( $globalExport && $name === 'namedmobpage' && $parameterNames[$key] === trim( $field[1] ) ) ) {
-								return null;
+							if ( array_key_exists( $key, $fields ) && !$duplicateStaticFields ) {
+								$npc = $globalExport && $name === 'namedmobpage';
+								$notes = $allowItemNotes && $name === 'itempage' && trim( $field[1] ) === 'notes';
+								if ( !( $npc || $notes ) || $parameterNames[$key] !== trim( $field[1] ) ) { return null; }
 							}
 							$parameterNames[$key] = trim( $field[1] );
 							$fields[$key] = $field[2];
@@ -1381,10 +1456,11 @@ final class EqlNpcLootWikitext {
 		return $parts;
 	}
 
-	private static function document( string $source, bool $globalExport = false, bool $duplicateStaticFields = false ): ?array {
+	private static function document( string $source, bool $globalExport = false, bool $duplicateStaticFields = false,
+		bool $allowItemNotes = false ): ?array {
 		if ( strlen( $source ) > self::MAX_BYTES || preg_match( '//u', $source ) !== 1 ) { return null; }
 		$active = self::active( $source );
-		$templates = self::roots( $active, $globalExport, $duplicateStaticFields );
+		$templates = self::roots( $active, $globalExport, $duplicateStaticFields, $allowItemNotes );
 		if ( $templates === null ) { return null; }
 		$outline = $active;
 		foreach ( array_reverse( $templates ) as $template ) {

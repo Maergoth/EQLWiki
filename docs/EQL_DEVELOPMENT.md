@@ -503,6 +503,13 @@ replace account preference lists.
 
 For global loot counts, run `php ops/test-eoz-loot-counts.php` and review
 the complete count total and any aggregate scan errors in the build log.
+Run `php ops/test-eoz-relationship-coverage.php`, `php ops/test-contribution-coverage.php`
+and `php ops/test-npc-loot-source.php` when source parsing changes.
+For a full refresh, compare the two reason histograms in
+`Global loot item diagnostics` with the count index. Their sum should equal
+the number of incomplete rows. Only the under-six histogram describes items
+that still need source evidence for classification. Display-name collisions
+in the client are independent of these producer counts.
 If all counts are incomplete, check unbounded groups and their public source
 revisions before trusting Unique classifications. See the
 [loot source investigation](LOOT_SOURCE_GROUP_COUNTS.md).

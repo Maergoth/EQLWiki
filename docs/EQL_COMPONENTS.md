@@ -868,6 +868,14 @@ calls retain strict parsing. Reviewed metadata-only templates are ignored, while
 zero-argument legacy item templates require a separately verified public current
 revision containing a literal unconditional item hover. Template proof keys
 preserve case after the first letter.
+The global item parser can recover a literal source list from a single
+Itempage with repeated lower-case `notes`. A sole `* None` is an explicit
+empty direct list. NPC-side evidence still contributes. These concessions
+do not change renderer parsing, contribution permissions or quiet-card proof.
+For linked public Itempages outside Category:Items the collector reuses
+already-read revisions and requires exact item identity. See
+[source limits and aggregate diagnostics](LOOT_SOURCE_GROUP_COUNTS.md#direct-item-evidence).
+
 `meta.lootSetsVersion = 1` identifies an additive `lootSets` map from canonical
 set title to `{items, complete, source}`. Literal positional members of public top-level
 `Gear Set` cards and approved unconditional list pools establish membership.
