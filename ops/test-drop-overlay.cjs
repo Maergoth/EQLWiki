@@ -171,6 +171,15 @@ function fixture( get, options = {} ) {
     assert.equal( variants.root.querySelectorAll( 'details li' ).length, 1 );
     assert.equal( variants.root.querySelectorAll( 'details .eql-drop-observed' ).length, 1 );
     variants.close();
+    const note = fixture( null, { html: card( '<ul><li id="note">Spells <span class="drare">(Uncommon)</span></li></ul>' ) } );
+    const authoredNote = note.root.querySelector( '#note' );
+    assert.equal( note.root.querySelector( 'details, a' ), null, 'Leave a general note alone without named scrolls.' );
+    note.render( [ row( { item: 'Spell: Torpor', itemTitle: null } ) ] );
+    assert.equal( note.root.querySelector( 'details #note' ), authoredNote );
+    assert.equal( note.root.querySelector( 'summary' ).textContent, 'Level 60 Spells' );
+    note.render( [] );
+    assert.equal( authoredNote.closest( 'details' ), null );
+    note.close();
     const spellName = 'Spell: Touch of Zin`ara';
     const scroll = fixture( null, { html: card( '<ul>' +
         '<li id="scroll">  <div class="hbdiv"><a href="/wiki/Spell:_Touch_of_Zin%60ara">Scroll label</a>' +

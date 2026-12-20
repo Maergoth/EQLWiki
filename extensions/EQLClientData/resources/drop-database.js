@@ -5,6 +5,7 @@
     var mounted = new WeakSet(), requests = Object.create( null );
     var spellLevels = typeof require === 'function' ? require( './spell-loot-levels.json' ) : {};
     var scrolls = new WeakMap();
+    var spellNotes = new WeakSet();
     var ROOTS = '.eql-mobpage';
     var LOOT_PANELS = '.eql-mobpage-hero-loot, .eql-mobpage-loot, .eql-mobpage-common-loot';
     const POOL_PAGE_SIZE = 500;
@@ -259,6 +260,11 @@
             if ( list.closest( '.hb, .itembg, .itemtopbg, .itembotbg' ) ) { return; }
             Array.prototype.forEach.call( list.children, function ( li ) {
                 if ( li.tagName !== 'LI' || li.matches( '.eql-drop-generated, .eql-spell-loot-group' ) ) { return; }
+                // A general rarity note is not an item called "Spells".
+                if ( /^Spells\b/i.test( li.textContent.trim() ) && plainMarkup( li ) &&
+                    /^Spells$/i.test( plainItem( li.textContent )?.title ) ) {
+                    spellNotes.add( li );return;
+                }
                 var entry = manualEntry( li );if ( !entry ) { return; }
                 if ( scrollKey( entry.key ) ) { scrolls.set( li, entry.key ); }
                 if ( li.classList.toggle( 'eql-drop-suppressed-item', hiddenLootEntry( entry ) ) ) { return; }
@@ -390,11 +396,12 @@
         var lists = new Map();
         root.querySelectorAll( 'li' ).forEach( function ( li ) {
             var wrapper = li.closest( '.eql-spell-loot-group' );
-            if ( !scrolls.has( li ) && wrapper !== li ) { return; }
+            if ( !scrolls.has( li ) && !spellNotes.has( li ) && wrapper !== li ) { return; }
             var list = ( wrapper || li ).parentElement;
-            if ( !lists.has( list ) ) { lists.set( list, { rows: [], min: Infinity, max: 0 } ); }
+            if ( !lists.has( list ) ) { lists.set( list, { notes: [], rows: [], min: Infinity, max: 0 } ); }
             var group = lists.get( list );
             if ( wrapper === li ) { group.wrapper = li;return; }
+            if ( spellNotes.has( li ) ) { group.notes.push( li );return; }
             if ( li.classList.contains( 'eql-drop-suppressed-item' ) ) { return; }
             group.rows.push( li );
             var level = spellLevels[ scrolls.get( li ) ];
@@ -406,7 +413,10 @@
         lists.forEach( function ( group, list ) {
             var wrapper = group.wrapper;
             if ( !group.rows.length ) {
-                if ( wrapper ) { wrapper.hidden = true; }
+                if ( wrapper ) {
+                    group.notes.forEach( function ( li ) { list.insertBefore( li, wrapper ); } );
+                    wrapper.hidden = true;
+                }
                 return;
             }
             if ( !wrapper ) {
@@ -420,7 +430,7 @@
             var range = group.min === group.max ? group.min : group.min + '-' + group.max;
             wrapper.querySelector( 'summary' ).textContent = group.max ? 'Level ' + range + ' Spells' : 'Spells';
             var target = wrapper.querySelector( 'ul' );
-            group.rows.forEach( function ( li ) {
+            group.notes.concat( group.rows ).forEach( function ( li ) {
                 if ( li.parentElement !== target ) { target.appendChild( li ); }
             } );
         } );

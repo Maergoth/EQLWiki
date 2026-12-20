@@ -55,6 +55,8 @@ levels in that list. Unlisted scrolls remain accessible and contribute no
 level. If none have known levels, the heading reads **Spells**. The overlay
 keeps the disclosure open if a reader expands it before reports arrive.
 Both `[[Torpor|Spell: Torpor]]` and `Spell: [[Torpor]]` identify a scroll.
+A general note such as `Spells (Uncommon)` stays inside the disclosure
+when there are named scrolls. It remains visible on its own otherwise.
 Eye of Zomm also consumes explicitly named scrolls from public NPC loot fields,
 restricted to the applicable spawn zone and instance. That optional display
 field does not establish new confirmed item sources.
