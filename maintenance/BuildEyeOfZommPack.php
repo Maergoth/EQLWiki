@@ -183,6 +183,7 @@ class BuildEyeOfZommPack extends Maintenance {
         $countStatus = $this->lootCounts->diagnostics();
         $verifiedCounts = array_sum( array_column( $lootSourceCounts, 'lootSourceCountComplete' ) );
         $this->output( "Complete global loot counts: {$verifiedCounts}/" . count( $lootSourceCounts ) . "\n" );
+        $this->output( 'Global loot item diagnostics: ' . json_encode( $countStatus['itemCounts'] ) . "\n" );
         if ( !$countStatus['complete'] ) {
             $this->output( 'Incomplete global loot scan: ' . json_encode( $countStatus['incompleteReasons'] ) . "\n" );
         }
@@ -703,12 +704,14 @@ class BuildEyeOfZommPack extends Maintenance {
     }
 
     /** Counts and alias metadata use anonymous, current public revisions only. */
-    private function publicLootText( Title $title, $page ): ?string {
+    private function publicLootText( Title $title, $page, ?int &$revisionId = null ): ?string {
+        $revisionId = null;
         $services = MediaWikiServices::getInstance();
         if ( !$services->getPermissionManager()->userCan( 'read', $services->getUserFactory()->newAnonymous(), $title ) ) { return null; }
         $revision = $page->getRevisionRecord();
         $content = $revision ? $revision->getContent( 'main', \MediaWiki\Revision\RevisionRecord::FOR_PUBLIC ) : null;
         if ( !$content || $content->getModel() !== 'wikitext' || !method_exists( $content, 'getText' ) ) { return null; }
+        if ( method_exists( $revision, 'getId' ) ) { $revisionId = (int)$revision->getId(); }
         $text = $content->getText();
         return strlen( $text ) <= 524288 ? $text : null;
     }
@@ -1078,11 +1081,17 @@ class BuildEyeOfZommPack extends Maintenance {
                 }
                 $page = $wikiPageFactory->newFromTitle( $title );
                 $this->maybePause();
-                $publicText = $this->publicLootText( $title, $page );
+                $publicText = $this->publicLootText( $title, $page, $revisionId );
                 if ( $publicText === null ) { break; }
                 $target = $services->getRedirectLookup()->getRedirectTarget( $title );
                 if ( !$target ) {
                     $this->lootSourceKinds[$title->getText()] = $this->publicLootSourceKind( $publicText, $title->getText() );
+                    // Reuse the already-read anonymous revision when an NPC links
+                    // an Itempage outside Category:Items. Do not create a rich card.
+                    if ( $revisionId > 0 && $title->getArticleID() > 0 && isset( $this->lootCounts ) &&
+                        $this->lootSourceKinds[$title->getText()] === 'item' && !isset( $this->wikiItemCandidates[$title->getText()] ) ) {
+                        $this->lootCounts->referencedItem( $title->getText(), $publicText );
+                    }
                     return $this->lootTitleMemo[$key] = [ 'title' => $title->getText(),
                         'pageId' => (int)$title->getArticleID() ?: null, 'public' => true, 'complete' => true ];
                 }
