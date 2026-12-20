@@ -278,6 +278,19 @@ namespace {
         checkLootCount( !$bounded, 'Changed, dynamic, protected, conditional, malformed or invalid catalogs cannot bound a historical group' );
     }
     checkLootCount( EqlNpcLootWikitext::literalSourceLeaf( 'Shared_Relic<!-- editorial -->', 'Shared Relic' ), 'A literal self-title stub bounds only its own possible identity' );
+    foreach ( [ '[[File:Shared Relic.png|thumb]]', " \n[[Image:Shared_Relic.JPG|thumbnail]]\n", '[[File:Shared Relic.webp]]' ] as $image ) {
+        checkLootCount( EqlNpcLootWikitext::literalSourceLeaf( $image, 'Shared Relic' ), 'A standalone, identically named image can only bound its own identity' );
+    }
+    checkLootCount( EqlNpcLootWikitext::literalSourceLeaf( "[[File:Scout's Mantle.png|thumb]]", "Scout's Mantle" ), 'An apostrophe in a literal filename is safe' );
+    foreach ( [
+        '[[File:Other Relic.png|thumb]]', '[[File:Shared relic.png|thumb]]', '[[File:Shared Relic.svg|thumb]]',
+        '[[File:Shared Relic.png|thumb|Other Relic]]', '[[File:Shared Relic.png|link=Other Relic]]',
+        '[[File:Shared Relic.png|thumb]] or another item', "[[File:Shared Relic.png|thumb]]\n{{:Other Relic}}",
+        '[[File:Shared Relic.png|thumb]][[File:Shared Relic.png|thumb]]', '[[File:{{PAGENAME}}.png|thumb]]',
+        '[[:File:Shared Relic.png|thumb]]', '[[File:Shared Relic.png|thumb]]<!--', '[[File:Shared Relic.png|thumb]]{{Set}}'
+    ] as $image ) {
+        checkLootCount( !EqlNpcLootWikitext::literalSourceLeaf( $image, 'Shared Relic' ), 'Other identities, extra markup, options and unreviewed formats must stay unresolved' );
+    }
     foreach ( [ 'Other Relic', '{{:Shared Relic}}', '[[Shared Relic]]', "Shared Relic\nOther Relic", '<nowiki>Shared Relic</nowiki>' ] as $unsafeLeaf ) {
         checkLootCount( !EqlNpcLootWikitext::literalSourceLeaf( $unsafeLeaf, 'Shared Relic' ), 'Arbitrary prose, markup and another identity cannot borrow self-title proof' );
     }
@@ -399,6 +412,34 @@ namespace {
     $domains->remember( 'npc', 'Public leaf guardian' );
     $leaf = $domains->collections()['Public self leaf'];
     checkLootCount( $leaf['possibleRule'] === 'literal-self-title' && $leaf['possibleItems'] === [ 'Public self leaf' ] && !$leaf['complete'] && !$leaf['items'], 'Actual adapter keeps a self-labelled public stub uncertainty-only' );
+    // Both a plain loot link and a transclusion previously disabled unrelated counts.
+    $GLOBALS['lootPages']['Picture only'] = [ 'id' => 61, 'text' => '[[File:Picture only.png|thumb]]' ];
+    $GLOBALS['lootPages']["Scout's Mantle"] = [ 'id' => 62, 'text' => "[[File:Scout's Mantle.png|thumb]]" ];
+    $GLOBALS['lootPages']['Picture guardian'] = [ 'id' => 63, 'text' => '{{Namedmobpage|known_loot=* [[Picture only]]}}' ];
+    $GLOBALS['lootPages']['Mantle guardian'] = [ 'id' => 64, 'text' => "{{Namedmobpage|known_loot=<ul><li>{{:Scout's Mantle}} <span class='drare'></span></li></ul>}}" ];
+    $pictures = new LootProducerFixture();
+    $pictures->remember( 'item', 'Public material' );
+    foreach ( [ 'Picture guardian' => 'Picture only', 'Mantle guardian' => "Scout's Mantle" ] as $guardian => $stub ) {
+        $pictures->remember( 'npc', $guardian );
+        $collection = $pictures->collections()[$stub];
+        checkLootCount( $collection['possibleRule'] === 'literal-self-title' && $collection['possibleItems'] === [ $stub ] &&
+            $collection['possibleItemsComplete'] && !$collection['complete'] && !$collection['items'] &&
+            $collection['source'] === [ 'wikiTitle' => $stub, 'revisionId' => $GLOBALS['lootPages'][$stub]['id'] * 10 ], 'Thumbnail stubs are revision-backed possible identities only' );
+        $covered = $pictures->coverage()[$guardian];
+        checkLootCount( !$covered['edges'] && !$covered['complete'] && !$covered['collectionRefs'][0]['complete'], 'The image proves no positive drop or field completeness' );
+    }
+    $pictureCounts = $pictures->catalog();
+    checkLootCount( array_keys( $pictureCounts ) === [ 'Public material' ] && $pictureCounts['Public material']['lootSourceCountComplete'] &&
+        $pictureCounts['Public material']['lootSourceCount'] === 1, 'Unrelated verified counts survive both image stubs without promoting either image to an item' );
+    foreach ( [ 'private' => true, 'hidden' => true, 'text' => '[[File:Picture only.png|thumb]] {{Unknown}}' ] as $flag => $value ) {
+        $original = $GLOBALS['lootPages']['Picture only'];
+        $GLOBALS['lootPages']['Picture only'][$flag] = $value;
+        $unsupported = new LootProducerFixture();
+        $unsupported->remember( 'item', 'Public material' );
+        $unsupported->remember( 'npc', 'Picture guardian' );
+        checkLootCount( !$unsupported->catalog()['Public material']['lootSourceCountComplete'], 'Unavailable or unbounded pages still withhold complete counts' );
+        $GLOBALS['lootPages']['Picture only'] = $original;
+    }
     foreach ( [ 'private' => true, 'hidden' => true, 'text' => $catalogText . '{{Unknown}}' ] as $flag => $value ) {
         $GLOBALS['lootPages']['Spell Research Materials'][$flag] = $value;
         $unsafe = new LootProducerFixture(); $unsafe->remember( 'npc', 'Public research guardian' );

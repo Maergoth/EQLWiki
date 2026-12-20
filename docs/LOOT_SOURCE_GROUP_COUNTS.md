@@ -55,6 +55,29 @@ on Orc scoutsman (Crushbone), revision 164900, cannot establish a complete
 Itempage or finite collection. Its uncertainty is bounded to that exact possible
 identity; it never creates a positive drop or an item count entry for a stub.
 
+## Standalone images, 20 December 2026
+
+The 09:34 UTC public pack had no complete counts across 11,784 titles.
+Two unbounded references could each reproduce the global failure on their own.
+
+| NPC revision | Referenced article revision | Reference |
+| --- | --- | --- |
+| [Guard Nash](https://eqlwiki.com/index.php?oldid=203772) | [Head of Guard Nash](https://eqlwiki.com/index.php?oldid=203775) | Link in known loot |
+| [Advisor C`Zatl](https://eqlwiki.com/index.php?oldid=204628) | [Tier'Dal Chainmail Tunic](https://eqlwiki.com/index.php?oldid=204631) | Transclusion in known loot |
+
+Both referenced revisions contained only a thumbnail. A single literal
+`File:` or `Image:` link qualifies as a self-title stub when its filename
+matches the article after normal title whitespace handling. The supported
+extensions are PNG, JPEG, JPG, GIF and WebP. The only optional argument is
+`thumb` or `thumbnail`. Another filename, extra markup, a caption or a
+dynamic name cannot supply this proof. Public access and current revision
+checks still apply.
+
+Replaying the four revisions with the exporter isolated the two uncertain
+identities. The unrelated control item kept its exact count. Neither image
+created a member, item count entry or confirmed drop. Check the exporter log
+for aggregate failure reasons and the count total on each full refresh.
+
 ## Producer contract
 
 `SOURCE_GROUP_DOMAINS` is a deliberately small reviewed registry. The Research
