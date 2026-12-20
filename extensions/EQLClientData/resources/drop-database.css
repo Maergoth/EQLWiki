@@ -5,8 +5,9 @@
 }
 .eql-spell-loot-group summary {
     display: list-item;
+    list-style-position: outside;
     width: fit-content;
-    padding: 0.25em 0.4em;
+    padding: 0.25em 0;
     cursor: pointer;
     color: #e4c585;
     font-weight: 600;

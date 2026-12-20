@@ -700,6 +700,7 @@ final class EqlNpcLootWikitext {
 						$stack[] = [ 'level' => strlen( $heading[1] ), 'label' => $heading[2] ];
 						continue;
 					}
+				if ( $globalExport && $allowMainColon ) { $line = self::countedLootLine( $line ); }
 				foreach ( self::npcSourceReferences( $line, $allowMainColon, $globalExport, $verifiedItemTemplates ) as $item ) {
 					foreach ( ( $analysis['zones'] ?: [ '' ] ) as $zone ) {
 						$row = [ 'item' => $item, 'npc' => $npc, 'zone' => $zone, 'instance' => self::stackInstance( $stack, $instance ), 'lootKind' => $kind ];
@@ -856,7 +857,18 @@ final class EqlNpcLootWikitext {
 		return $cardName !== null && self::templateInvocationKey( $cardName ) === self::templateInvocationKey( $name ) ? $name : null;
 	}
 
-	/** Direct article references in an active native loot field, without expanding templates. */
+	/** A quantity or rarity can precede a single item. Do not promote links in explanatory text. */
+	private static function countedLootLine( string $line ): string {
+		$lineText = trim( preg_replace( '~</?span(?:\s+class=["\x27](?:drare|ddb)["\x27])?>~i', '', $line ) );
+		$rarity = '\((?:common|uncommon|rare|(?:very|ultra)[ -]rare|[0-9]{1,2}(?:\.\d+)?%\??)\)';
+		$item = '(?:\{\{:[^{}|\[\]<>]+\}\}|\[\[[^{}|\[\]<>]+\]\])';
+		if ( !preg_match( '~^[*#]*\s*(?:0-[1-9]|' . $rarity . ')\s+(' . $item . ')(?:\s+' .
+			$rarity . ')?(?:\s+\[Overall:\s*\d+(?:\.\d+)?%(?:\s+x\s+\d+)?\])?$~iD', $lineText, $m ) ) {
+			return $line;
+		}
+		return $m[1];
+	}
+
 	/** Literal loot rows and explicit quantity prose, excluding incidental note links. */
 	private static function npcSourceReferences( string $field, bool $allowMainColon = false, bool $globalExport = false, array $verifiedItemTemplates = [] ): array {
 		$items = [];
@@ -1193,6 +1205,107 @@ final class EqlNpcLootWikitext {
 		return self::itemSourcesFromDocument( $document, $complete, $allowMainColon );
 	}
 
+	/** A second reading of a legacy list requires one static, unambiguous card. */
+	public static function globalCountCard( string $source ): ?array {
+		$document = self::document( $source );
+		if ( !$document ) { return null; }
+		$card = null;
+		foreach ( $document['templates'] as $template ) {
+			if ( preg_match( '/^(?:delete|disambig|namedmobpage|npcpage|merchantpage)/', $template['name'] ) ) {
+				return null;
+			}
+			if ( $template['name'] !== 'itempage' ) { continue; }
+			if ( $card || $template['invocationKey'] !== 'Itempage' ) { return null; }
+			foreach ( $template['parts'] as $part ) {
+				if ( !preg_match( '/^\s*([A-Za-z][A-Za-z0-9_ ]*)\s*=/', $part, $m ) ) { return null; }
+				$key = trim( $m[1] );
+				if ( preg_match( '/^(?:drops_?from|itemname)$/i', $key ) && $key !== strtolower( $key ) ) { return null; }
+			}
+			$card = $template['fields'];
+		}
+		if ( !$card || isset( $card['dropsfrom'], $card['drops_from'] ) ) { return null; }
+		$name = self::title( $card['itemname'] ?? '', true );
+		$value = trim( $card['dropsfrom'] ?? $card['drops_from'] ?? '' );
+		return $name && $value !== '' ? [ 'name' => $name, 'value' => $value ] : null;
+	}
+
+	/**
+	 * Global counts only. Read a whole legacy list or leave the original proof
+	 * untouched. The caller must verify every heading as a public zone before
+	 * using this result. Do not infer an NPC from a location or vice versa.
+	 */
+	public static function globalAcquisitionList( string $field ): ?array {
+		if ( strlen( $field ) > 16384 ) { return null; }
+		$lines = array_values( array_filter( array_map( 'trim', preg_split( '/\R/', $field ) ), 'strlen' ) );
+		if ( !$lines || count( $lines ) > 256 ) { return null; }
+		$link = '\[\[([^\[\]{}|#<>]+)(?:\|[^\[\]{}|#<>]+)?\]\]';
+		$zones = $names = $plain = [];
+		$needsRow = $ground = $special = $locations = false;
+		foreach ( $lines as $i => $line ) {
+			$line = trim( preg_replace( '~<br\s*/?>$~iD', '', $line ) );
+			if ( !preg_match( '/^(\*{0,3})\s*(.+)$/D', $line, $row ) ) { return null; }
+			$depth = strlen( $row[1] );
+			$body = $row[2];
+			// A plain candidate still needs a public NPC card. Never use a
+			// partial match in plural/group prose or a list of locations.
+			if ( !$locations && ( count( $lines ) === 1 || $depth === 1 ) &&
+				preg_match( '/^an? [\pL\x27\x60-]+(?: [\pL\x27\x60-]+){1,4}$/iuD', $body ) &&
+				!preg_match( '/\b(?:spawn|pet|ground|random|other|unknown|various|any)\b/i', $body ) ) {
+				$plain[] = $names[] = self::title( $body, true );
+				$needsRow = $ground = false;
+				$special = true;
+				continue;
+			}
+			if ( $locations ) {
+				if ( $depth || !preg_match( '~^' . $link . '$~D', $body, $m ) ) { return null; }
+				$zones[] = self::title( $m[1], true );
+				continue;
+			}
+			if ( !$depth && $names && $body === '<u>Located in the following locations:</u>' ) {
+				$locations = $special = true;
+				continue;
+			}
+			if ( !$depth || ( $depth === 1 && str_starts_with( $lines[$i + 1] ?? '', '**' ) &&
+				!preg_match( '/^(?:Ground Spawns?\b|\{\{Loc\|)/i', $body ) ) ) {
+				if ( $needsRow ) { return null; }
+				$needsRow = true;
+				$ground = false;
+				if ( preg_match( '~^' . $link . '(?:,\s*' . $link . ')*$~D', $body ) ) {
+					preg_match_all( '~' . $link . '~', $body, $matches );
+					foreach ( $matches[1] as $name ) { $zones[] = self::title( $name, true ); }
+					if ( $depth || count( $matches[1] ) > 1 || count( $zones ) > count( array_unique( $zones ) ) ) {
+						$special = true;
+					}
+				} elseif ( $body === 'Various Zones' && !$depth && !$i ) {
+					$special = true;
+				} elseif ( preg_match( '/^[\p{L}][\p{L} \x27\x60-]{2,80}$/uD', $body ) ) {
+					$zones[] = self::title( $body, true );
+					$special = true;
+				} else { return null; }
+				continue;
+			}
+			$needsRow = false;
+			if ( $depth >= 2 && $ground && preg_match(
+				'~^\{\{Loc\|[^{}|\[\]<>]+\|[+0-9.,() \t-]+\|[+0-9.,() \t-]+\}\}$~D', $body ) ) {
+				continue;
+			}
+			$ground = false;
+			if ( preg_match( '/^(?:A )?Ground Spawns?(?:(?: at)?\s*\(?[+-]?\d+(?:\.\d+)?(?:,\s*[+-]?\d+(?:\.\d+)?){1,2}\)?)?$/iD', $body ) ||
+				preg_match( '~^\{\{Loc\|[^{}|\[\]<>]+\|[+0-9.,() \t-]+\|Ground Spawns?\}\}$~D', $body ) ) {
+				$ground = $special = true;
+			} elseif ( preg_match( '~^' . $link . '$~D', $body, $m ) ) {
+				$names[] = self::title( $m[1], true );
+			} elseif ( preg_match( '/^[\p{L}\p{N}][\p{L}\p{N} \x27\x60.-]{0,175} pet$/iuD', $body ) ) {
+				// Keep the aggregator's explicit pet exclusion authoritative.
+				$names[] = self::title( $body, true );
+				$special = true;
+			} else { return null; }
+		}
+		if ( !$special || $needsRow || ( $locations && !$zones ) || count( $zones ) > 48 || count( $plain ) > 12 ||
+			in_array( null, $names, true ) || in_array( null, $zones, true ) ) { return null; }
+		return [ 'names' => array_unique( $names ), 'zones' => array_unique( $zones ), 'plain' => $plain ];
+	}
+
 	/** The pack counts sources independently of the renderer and contribution permissions. */
 	public static function globalItemSources( string $source, ?bool &$complete = null, ?string &$reason = null,
 		?string $referencedTitle = null ): array {
@@ -1201,6 +1314,10 @@ final class EqlNpcLootWikitext {
 		$document = self::document( $source );
 		$repeatedNotes = $document === null;
 		if ( $repeatedNotes ) {
+			// A malformed trailing category after a finished transclusion is
+			// outside the card. Never repair braces in the card or its fields.
+			$source = preg_replace( '~(</onlyinclude>\s*(?:\[\[Category:[^{}\[\]\r\n]+\]\]\s*)*)' .
+				'\[\[Category:[^{}\[\]\r\n]+\}\}\s*\z~i', '$1', $source );
 			// Retry only a single literal item card with repeated lower-case notes.
 			// Never relax stray braces, nested cards, or acquisition field conflicts.
 			$document = self::document( $source, false, false, true );
@@ -1252,7 +1369,7 @@ final class EqlNpcLootWikitext {
 			if ( $heading || !$expected ) { return []; }
 		}
 		$complete = true;
-		$rows = self::itemSourcesFromDocument( $document, $complete, true );
+		$rows = self::itemSourcesFromDocument( $document, $complete, true, true );
 		if ( isset( $expected ) && ( !$complete || array_diff( array_keys( $expected ), array_column( $rows, 'npc' ) ) ) ) {
 			$complete = false;
 			return [];
@@ -1261,7 +1378,8 @@ final class EqlNpcLootWikitext {
 		return $rows;
 	}
 
-	private static function itemSourcesFromDocument( array $document, bool &$complete, bool $allowMainColon ): array {
+	private static function itemSourcesFromDocument( array $document, bool &$complete, bool $allowMainColon,
+		bool $countOnly = false ): array {
 		$results = [];
 		$seenScopes = [];
 		foreach ( $document['templates'] as $template ) {
@@ -1280,6 +1398,10 @@ final class EqlNpcLootWikitext {
 				return [];
 			}
 			$dropText = $fields['dropsfrom'] ?? $fields['drops_from'] ?? '';
+			if ( $countOnly && preg_match( '/^\s*These drops need confirm(?:ed|ation)\.?\s*$/im', $dropText ) ) {
+				$complete = false;
+				continue;
+			}
 			if ( $allowMainColon && !self::sourceSyntaxComplete( $dropText, false ) ) { $complete = false; }
 			foreach ( self::structuredSources( $dropText, $base, 0, $allowMainColon ) as $row ) {
 				$results[$row['npc'] . '|' . $row['zone'] . '|' . $row['instance']] ??= $row;
@@ -1287,13 +1409,29 @@ final class EqlNpcLootWikitext {
 			$lines = self::lines( self::fieldText( $dropText, false ) );
 			$events = [];
 			$unscopedSafe = true;
+			$unconfirmed = false;
 			foreach ( $lines as $line ) {
+				if ( $countOnly && preg_match( '/^\s*\*\s*Unconfirmed\s*:\s*$/iD', $line ) ) {
+					$unconfirmed = true;
+					$complete = false;
+					continue;
+				}
+				if ( $unconfirmed ) {
+					if ( !trim( $line ) || preg_match( '/^\s*\*{2,}/', $line ) ) { continue; }
+					$unconfirmed = false;
+				}
 				if ( preg_match( '/^(={1,6})[ \t]*(.*?)[ \t]*\1[ \t]*$/', trim( $line ), $heading ) ) {
 					$events[] = [ 'kind' => 'section', 'level' => strlen( $heading[1] ), 'label' => $heading[2] ];
 					continue;
 				}
 				$bullet = preg_match( '/^\s*[*#]+\s*/', $line, $prefix ) === 1;
 				$reference = self::leadingReference( $bullet ? substr( $line, strlen( $prefix[0] ) ) : $line, false, $allowMainColon );
+				if ( $countOnly && $bullet && $reference && preg_match(
+					'/^\s*(?:\?|(?:\(|\[)\s*(?:verify|needs? confirmation|unconfirmed|not confirmed)\s*\??(?:\)|\]))\s*$/iD',
+					$reference['tail'] ) ) {
+					$complete = false;
+					continue;
+				}
 				if ( $reference === null || ( !$bullet && trim( $reference['tail'] ) !== '' ) ) {
 					if ( trim( $line ) !== '' ) { $unscopedSafe = false; $complete = false; }
 					continue;

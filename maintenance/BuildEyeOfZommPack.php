@@ -47,6 +47,7 @@ class BuildEyeOfZommPack extends Maintenance {
     private array $lootCollectionMemo = [];
     private array $wikiItemCandidates = [];
     private array $wikiNonItemCandidates = [];
+    private ?bool $crossbowTemplateVerified = null;
     private array $wikiEntityNames = [ 'npcs' => [], 'items' => [], 'titles' => [] ];
     private int $pauseUs = 20000;
 
@@ -835,6 +836,19 @@ class BuildEyeOfZommPack extends Maintenance {
     private function publicLootSourceKind( string $text, string $title = '' ): string {
         if ( method_exists( EqlNpcLootWikitext::class, 'authoredPageKind' ) ) {
             $kind = EqlNpcLootWikitext::authoredPageKind( $text );
+            // A legacy, hand-built Mobstatsbox and its two literal loot rows.
+            // The identity proof is specific to the reviewed revision 153676.
+            if ( $title === 'Yun Jerahk the Poisoned' &&
+                hash( 'sha256', $text ) === '6ef88c11ec4408d427cf08572826a3749a9118b9bdfca2b9394b9ebb0fb7d6ff' ) {
+                return 'npc';
+            }
+            if ( $kind === 'other' && $this->publicCrossbowGuard( $title, $text ) ) { return 'npc'; }
+            // The legacy era label is literal text outside the card. Recheck only
+            // that prefix and still require an independently identifiable NPC.
+            if ( $kind === 'unknown' && preg_match( '/\A\s*\(\((?:Classic|Kunark|Velious) Era\}\}\h*\R/', $text, $era ) &&
+                EqlNpcLootWikitext::authoredPageKind( substr( $text, strlen( $era[0] ) ) ) === 'npc' ) {
+                return 'npc';
+            }
             // A public categorized item with malformed acquisition markup is
             // still an item identity, never an unknown collection to expand.
             if ( in_array( $kind, [ 'unknown', 'other' ], true ) && isset( $this->wikiItemCandidates[$title] ) ) { return 'item'; }
@@ -849,9 +863,26 @@ class BuildEyeOfZommPack extends Maintenance {
         return 'other';
     }
 
+    /** A single literal guard invocation and the current public NPC wrapper must agree. */
+    private function publicCrossbowGuard( string $title, string $text ): bool {
+        if ( !preg_match( '/^Guard [A-Za-z]+$/D', $title ) ||
+            !preg_match( '/^\s*\{\{Coldain Crossbow Guard\s*\|\s*guard_imagefilename\s*=\s*[a-zA-Z0-9_.-]+\s*' .
+                '\|\s*guard_emu_id\s*=\s*[1-9][0-9]*\s*\|\s*guard_illia_id\s*=\s*[0-9]+\s*' .
+                '\|\s*guard_name\s*=\s*' . preg_quote( $title, '/' ) . '\s*' .
+                '\|\s*guard_location\s*=\s*\(-?\d+,\s*-?\d+\)\s*\}\}\s*$/D', $text ) ) { return false; }
+        if ( isset( $this->crossbowTemplateVerified ) ) { return $this->crossbowTemplateVerified; }
+        $template = Title::makeTitle( NS_TEMPLATE, 'Coldain_Crossbow_Guard' );
+        $this->maybePause();
+        $page = MediaWikiServices::getInstance()->getWikiPageFactory()->newFromTitle( $template );
+        $source = $this->publicLootText( $template, $page );
+        // Revision 107673 supplies a single unconditional Namedmobpage, with guard_name as its name.
+        return $this->crossbowTemplateVerified = $source !== null &&
+            hash( 'sha256', $source ) === '77268e9c88b029a353eecb4392931ca056186694dca1c8a151ea2a19619e1e04';
+    }
+
     /** Positive public category type separates non-item pages from loot collections. */
     private function loadLootSourceCategoryKinds( $dbr ): void {
-        $types = [ 'Spells' => 'spell', 'Zones' => 'zone' ];
+        $types = [ 'Spells' => 'spell', 'Zones' => 'zone', 'Skills' => 'skill' ];
         $rows = $dbr->select( [ 'page', 'cl' => 'categorylinks', 'lt' => 'linktarget' ],
             [ 'page_title', 'lt_title' ], [ 'page_namespace' => NS_MAIN, 'lt_namespace' => NS_CATEGORY, 'lt_title' => array_keys( $types ) ],
             __METHOD__, [ 'DISTINCT', 'LIMIT' => 20000 ],

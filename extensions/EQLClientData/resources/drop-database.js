@@ -457,6 +457,9 @@
         var aliases = manualAliases( rows ), seen = new Set(), groups = lootSets( root, rows, redirects );
         var panel = root.querySelector( '.eql-mobpage-hero-loot, .eql-mobpage-loot' ) || root;
         var appendList = panel.querySelector( 'ul:not(.eql-drop-generated-list)' );
+        // Late arrivals (including treasure sets) go before the disclosure. Keeping
+        // the disclosure in place preserves focus and its open state during refresh.
+        var spells = appendList && appendList.querySelector( ':scope > .eql-spell-loot-group' );
         rows.forEach( function ( row ) {
             var item = scrollKey( row.itemTitle || row.item ) || titleKey( row.itemTitle || row.item );
             if ( seen.has( item ) ) { return; }
@@ -494,7 +497,7 @@
                 itemRow.appendChild( link( row, scroll ) );
                 if ( row.reports >= MIN_NPC_PERCENTAGE_REPORTS ) { itemRow.appendChild( badge( row ) ); }
             }
-            appendList.appendChild( itemRow );
+            appendList.insertBefore( itemRow, spells );
         } );
         groupSpells( root );
     }

@@ -90,13 +90,33 @@ The regular renderer, contribution and rich-card parsers retain their own
 rules. A single well-formed card whose entire direct field is `* None` can
 prove an empty direct list. It cannot erase sources from an NPC page.
 
+For legacy item lists the collector checks each zone header against a
+current public zone and each plain monster name against a public NPC.
+Nested lists, repeated zone labels, numeric ground locations, explicit pets
+and the verified Forage skill can occur alongside named drops. A room,
+skill, pet or ground location contributes no monster. A trailing broken
+category after a closed transclusion can be isolated from a literal card.
+The separate `REVIEWED_DROP_NOTES` registry records public revision IDs for
+incidental prose. It accepts primary linked bullets only while the complete
+source and title match their reviewed signature. Disputed sublists and
+verification requests withhold completeness. Independent NPC evidence survives.
+
+On the NPC side a recognized quantity or rarity can precede one literal
+item. A malformed literal era prefix still requires an intact NPC card.
+The Coldain guard wrapper requires a single matching, static invocation and
+the reviewed public template. A hand-built NPC card is recognized only by
+its reviewed title and full source. These exceptions affect global counts only.
+
 An uncategorized item may already have been read while resolving a public
 NPC link. The collector keeps parsed evidence from up to 512 such public
 current revisions, with at most 2,048 additional monster name lookups before
-redirect resolution. It requires a single static Itempage, an exact match
-between its literal item name and canonical title, a literal linked source
-list and no deletion or disambiguation marker. Mismatches and overflow
-withhold proof on the affected title. A lookup alone cannot add a catalog
+redirect resolution. It requires a single static Itempage, a literal linked
+source list and no deletion or disambiguation marker. The item name must
+match the canonical title to supply new sources. A case, apostrophe, leading
+article or parenthetical display variant can confirm completeness only if
+every named monster independently links that exact page in a loot field.
+The collector never merges titles on that basis. Other mismatches and
+overflow withhold proof on the affected title. A lookup alone cannot add a catalog
 entry. A separate positive NPC reference is required, and the exporter
 creates no rich item or editing capability.
 

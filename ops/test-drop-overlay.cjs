@@ -142,6 +142,7 @@ function fixture( get, options = {} ) {
     const details = grouped.root.querySelector( 'details' );
     assert.equal( details.open, false );
     assert.equal( details.querySelector( 'summary' ).textContent, 'Level 53-60 Spells' );
+    assert.equal( grouped.window.getComputedStyle( details.querySelector( 'summary' ) ).listStylePosition, 'outside' );
     assert.equal( details.querySelectorAll( 'li' ).length, 3 );
     assert.equal( grouped.root.querySelector( '#normal' ).closest( 'details' ), null );
     details.open = true;
@@ -157,6 +158,17 @@ function fixture( get, options = {} ) {
     assert.equal( details.querySelectorAll( '.eql-drop-observed' ).length, 4 );
     assert.equal( details.querySelector( '.eql-drop-observed-item a' ).pathname, '/wiki/Sacrifice' );
     assert.equal( grouped.calls.length, 1, 'No additional requests for spell levels.' );
+    const withTreasure = observed.concat( [ row(), ...[ 'Gem', 'Coin' ].map( item =>
+        row( { item, itemTitle: item, lootSet: 'Classic High Tier Treasures' } ) ) ] );
+    const summary = details.querySelector( 'summary' );
+    summary.focus();
+    for ( let i = 0; i < 2; i++ ) {
+        grouped.render( withTreasure );
+        assert.equal( details.parentElement.previousElementSibling.textContent, 'Classic High Tier Treasures' );
+        assert.equal( details.parentElement.nextElementSibling, null );
+        assert.equal( grouped.document.activeElement, summary );
+        assert.equal( details.open, true );
+    }
     grouped.close();
     const only = fixture( null, { html: card( '<ul><li>Sword</li></ul>' ) } );
     only.render( [ row( { item: 'Spell: Torpor', itemTitle: null } ) ] );

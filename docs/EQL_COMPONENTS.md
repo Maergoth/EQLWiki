@@ -338,7 +338,9 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
   ordinary wikilinks override generated rows while preserving labels, rarity
   and hover source. For scrolls, the overlay matches the full `Spell: ` item
   name even when `itemTitle` is absent. The spell effect keeps a separate
-  identity. The module groups scrolls in a closed native disclosure per list.
+  identity. Each list ends with a closed native disclosure aligned with
+  item names. Incoming loot and treasure sets go before it so keyboard
+  focus and the reader's open state survive a refresh.
   Its packaged `spell-loot-levels.json` supplies the class learning range without
   article requests. Eye of Zomm ships the same reference and receives scoped
   `npc.spellLoot` from the exporter independently of global item counts.
@@ -876,8 +878,11 @@ The global item parser can recover a literal source list from a single
 Itempage with repeated lower-case `notes`. A sole `* None` is an explicit
 empty direct list. NPC-side evidence still contributes. These concessions
 do not change renderer parsing, contribution permissions or quiet-card proof.
-For linked public Itempages outside Category:Items the collector reuses
-already-read revisions and requires exact item identity. See
+The count parser also validates nested zone lists, separate ground locations
+and a small registry of reviewed annotations against public evidence. It
+excludes explicitly unconfirmed sublists from positive counts. For public
+Itempages outside Category:Items a display variant can only corroborate
+literal NPC references to that exact page. See
 [source limits and aggregate diagnostics](LOOT_SOURCE_GROUP_COUNTS.md#direct-item-evidence).
 
 `meta.lootSetsVersion = 1` identifies an additive `lootSets` map from canonical

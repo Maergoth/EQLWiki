@@ -447,7 +447,9 @@ For a scroll, test a same-wiki `Spell:` link against a matching raw item name
 with no `itemTitle`. Expect one manual entry with its original hover and rarity.
 Check that an authored rate still wins and the effect link remains distinct.
 Check the closed scroll group before reports return. Expand it and verify
-the same disclosure stays open when more scrolls arrive. Run
+the same disclosure stays open when more scrolls arrive. Check that treasure
+sets precede the disclosure after the pool loads and the summary text starts
+in the same column as ordinary item links on desktop and mobile. Run
 `php ops/test-eoz-spell-loot.php` for the scoped Eye of Zomm export.
 
 To update the reviewed spell reference, run
@@ -524,6 +526,11 @@ For a full refresh, compare the two reason histograms in
 the number of incomplete rows. Only the under-six histogram describes items
 that still need source evidence for classification. Display-name collisions
 in the client are independent of these producer counts.
+When extending count parsing, test missing and wrong-type targets as well
+as successful resolutions. For a reviewed annotation verify the entire
+public card, including every link and qualification. The review key binds
+the canonical title, one LF and the complete public source using SHA-256.
+An edit must invalidate that exception. Never encode a count in the registry.
 If all counts are incomplete, check unbounded groups and their public source
 revisions before trusting Unique classifications. See the
 [loot source investigation](LOOT_SOURCE_GROUP_COUNTS.md).

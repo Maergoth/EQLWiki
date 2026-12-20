@@ -23,6 +23,7 @@ namespace MediaWiki\Title {
 }
 namespace {
     const NS_MAIN = 0;
+    const NS_TEMPLATE = 10;
     use MediaWiki\Title\Title;
     require __DIR__ . '/../maintenance/ItemLootSourceCounts.php';
     $checks = 0;
@@ -40,6 +41,86 @@ namespace {
         $name = $aliases[$name] ?? $name;
         return [ 'title' => $name, 'pageId' => $ids[$name] ?? null, 'public' => true, 'complete' => true ];
     };
+    $typed = static function ( $name ) use ( $resolve ) {
+        if ( in_array( $name, [ 'East Vale', 'Lower Vale' ], true ) ) {
+            return [ 'pageId' => 84, 'kind' => 'zone', 'title' => $name, 'public' => true, 'complete' => true ];
+        }
+        if ( $name === 'a hill guard' ) { $name = 'Guardian One'; }
+        if ( $name === 'Forage' ) {
+            return [ 'pageId' => 85, 'kind' => 'skill', 'title' => 'Skill Forage', 'public' => true, 'complete' => true ];
+        }
+        $row = $resolve( $name );
+        return $row + [ 'kind' => !$row['pageId'] ? 'missing' : ( $name === 'Shared Relic' ? 'item' : 'npc' ) ];
+    };
+    foreach ( [
+        "[[East Vale]]\n* Ground Spawn\n** {{Loc|East Vale|(-4, +5)|(-4, +5)}}" => [],
+        "* [[East Vale]]\n** Ground Spawns" => [],
+        "[[East Vale]]\n* Guardian One pet\n* A ground spawn at -26, 7" => [],
+        "[[East Vale]]\n* [[Guardian One]]\n* Ground Spawn\n** {{Loc|East Vale|1,2,3|(1, 2, 3)}}" => [ 'Guardian One' ],
+        "[[East Vale]]\n* [[Guardian One]]\n* [[Forage]]" => [ 'Guardian One' ],
+        "* [[East Vale]]\n** [[Guardian One]]" => [ 'Guardian One' ],
+        "[[East Vale]], [[Lower Vale]]\n* [[Guardian One]]" => [ 'Guardian One' ],
+        "Various Zones\n* [[Guardian One]]" => [ 'Guardian One' ],
+        "East Vale\n* [[Guardian One]]" => [ 'Guardian One' ],
+        "a hill guard" => [ 'Guardian One' ],
+        "[[East Vale]]\n* a hill guard" => [ 'Guardian One' ],
+        "[[East Vale|Upper]]\n* [[Guardian One]]\n[[East Vale|Lower]]\n* [[Guardian Two]]" => [ 'Guardian One', 'Guardian Two' ],
+        "* [[Guardian One]]\n<u>Located in the following locations:</u><br>\n[[East Vale]]<br>" => [ 'Guardian One' ]
+    ] as $source => $expected ) {
+        $candidate = new EqlItemLootSourceCounts();
+        $candidate->item( 'Shared Relic', $item( $source ) );
+        $result = $candidate->catalog( $typed )['Shared Relic'];
+        checkLootCount( $result['lootSourceCountComplete'] && $result['lootSourceNpcs'] === $expected,
+            'Each literal role is independently verified: ' . $source );
+    }
+    foreach ( [
+        "* [[East Vale]]", "East Vale\n* Various", "[[East Vale]]\n* Ground Spawn near [[Guardian One]]",
+        "[[East Vale]]\n* Ground Spawn\n* or other creatures", "[[East Vale]]\n* Ground Spawn\n** {{Loc|East Vale|1|[[Guardian One]]}}",
+        "a missing guardian", "Private guardian\n* Ground Spawn", "Read failure\n* Ground Spawn",
+        "Various Zones\n* Various Monsters", "* [[East Vale]]\n** Unknown", "[[East Vale]]\n* [[Guardian One]]?",
+        "[[East Vale]]\n* [[Guardian One]] (unconfirmed)", "[[East Vale]]\n* Ground Spawn\n* {{Dynamic|[[Guardian One]]}}",
+        "[[East Vale]]\n* [[Guardian One]]\n* Unconfirmed:\n** [[Guardian Two]]",
+        "These drops need confirmed.\n[[East Vale]]\n* [[Guardian Two]]",
+    ] as $source ) {
+        $candidate = new EqlItemLootSourceCounts();
+        $candidate->item( 'Shared Relic', $item( $source ) );
+        $result = $candidate->catalog( $typed )['Shared Relic'];
+        checkLootCount( !$result['lootSourceCountComplete'] && !in_array( 'Guardian Two', $result['lootSourceNpcs'], true ),
+            'Unknown or disputed acquisitions stay unresolved: ' . $source );
+    }
+    $candidate = new EqlItemLootSourceCounts();
+    $candidate->item( 'Shared Relic', $item( "[[East Vale]]\n* [[Guardian One]]\n* Unconfirmed:\n** [[Guardian Two]]\n* [[Guardian Three]]" ) );
+    $candidate->npc( 'Guardian Two', $npc( 'known_loot' ) );
+    $result = $candidate->catalog( $typed )['Shared Relic'];
+    checkLootCount( !$result['lootSourceCountComplete'] && $result['lootSourceCount'] === 3, 'Independent NPC evidence survives a disputed sublist' );
+    foreach ( [
+        [ 'Shared relic', '* [[Guardian One]]', true ],
+        [ 'Shared Relic Two', '* [[Guardian One]]', false ],
+        [ 'Shared relic', "* [[Guardian One]]\n* [[Guardian Two]]", false ],
+        [ 'Shared relic', '* [[Missing guardian]]', false ],
+        [ 'Shared relic', '* [[Guardian One]] (unconfirmed)', false ],
+    ] as [ $display, $field, $complete ] ) {
+        $candidate = new EqlItemLootSourceCounts();
+        $candidate->referencedItem( 'Shared Relic', '{{Itempage|itemname=' . $display . '|dropsfrom=' . $field . '}}' );
+        $candidate->npc( 'Guardian One', $npc( 'known_loot' ) );
+        $result = $candidate->catalog( $typed )['Shared Relic'];
+        checkLootCount( $result['lootSourceCountComplete'] === $complete && $result['lootSourceNpcs'] === [ 'Guardian One' ],
+            'Display variants can corroborate reciprocal canonical links only' );
+    }
+    $candidate = new EqlItemLootSourceCounts();
+    $candidate->item( 'Shared Relic', '<onlyinclude>' . $item( '* [[Guardian One]]' ) . '</onlyinclude>[[Category:Quest items}}' );
+    $result = $candidate->catalog( $typed )['Shared Relic'];
+    checkLootCount( $result['lootSourceCountComplete'] && $result['lootSourceNpcs'] === [ 'Guardian One' ],
+        'A malformed trailing category outside the closed card leaves its sources intact' );
+    foreach ( [ '0-2', '(common)', '(25%?)', '(rare)' ] as $prefix ) {
+        $card = '{{Namedmobpage|known_loot=<ul><li>' . $prefix . ' {{:Shared Relic}} <span class="drare">(Rare)</span></li></ul>}}';
+        $found = EqlNpcLootWikitext::npcLootSources( $card, $parsed, true, true );
+        checkLootCount( $parsed && array_column( $found, 'item' ) === [ 'Shared Relic' ], 'A quantity or rarity is a prefix on a single item' );
+        checkLootCount( !EqlNpcLootWikitext::npcLootSources( $card, $parsed, true ), 'No expanded editing/renderer grammar' );
+    }
+    foreach ( [ '(common) [[Shared Relic]] was removed', 'see (Rare) [[Shared Relic]]', '0-1 [[Shared Relic]] or others' ] as $line ) {
+        checkLootCount( !EqlNpcLootWikitext::npcLootSources( '{{Namedmobpage|known_loot=* ' . $line . '}}', $parsed, true, true ), 'Incidental prose is not a new item' );
+    }
     $five = static function () use ( $item, $npc ): EqlItemLootSourceCounts {
         $counts = new EqlItemLootSourceCounts();
         $counts->item( 'Shared Relic', $item( "[[Zone One]]\n* [[Guardian One]]\n* [[Guardian Alias]]\n== Raid Instance ==\n[[Zone Two]]\n* [[Guardian One]]" ) );
@@ -384,9 +465,13 @@ namespace {
     preg_match( '/    private const SOURCE_GROUP_DOMAINS = \[[\s\S]*?\n    \];/', $source, $domainConstant );
     // Exercise the actual registry adapter with synthetic reviewed signatures.
     $producerGroupSource = 'Synthetic reviewed source group.';
+    $guardTemplate = '{{Namedmobpage|name={{{guard_name}}}|known_loot=* [[Synthetic bow]]}}';
+    $methods = str_replace( '77268e9c88b029a353eecb4392931ca056186694dca1c8a151ea2a19619e1e04',
+        hash( 'sha256', $guardTemplate ), $methods );
     $domainConstant[0] = preg_replace( "/('sourceSha256' => ')[a-f0-9]{64}/", '${1}' . hash( 'sha256', $producerGroupSource ), $domainConstant[0] );
     $domainConstant[0] = preg_replace( "/('introSha256' => ')[a-f0-9]{64}/", '${1}' . $domainHash, $domainConstant[0] );
     eval( 'class LootProducerFixture {
+        private ?bool $crossbowTemplateVerified = null;
         private $lootCounts; private array $lootTitleMemo=[]; private array $lootSourceKinds=[];
         private array $wikiRelationshipCoverage=[]; private array $lootSets=[]; private array $lootCollectionMemo=[];
         public function __construct() { $this->lootCounts=new EqlItemLootSourceCounts(); }
@@ -440,6 +525,24 @@ namespace {
         public function getWikiPageFactory() { return $GLOBALS['lootFactory']; }
     };
     $candidates = new LootProducerFixture();
+    $guard = '{{Coldain Crossbow Guard|guard_imagefilename=test.png|guard_emu_id=123|guard_illia_id=2|guard_name=Guard Test|guard_location=(12, 20)}}';
+    $GLOBALS['lootPages']['Synthetic bow'] = [ 'id' => 911, 'text' => '{{Itempage|itemname=Synthetic bow|dropsfrom=* [[Guard Test]]}}' ];
+    foreach ( [
+        [ $guard, $guardTemplate, false, true ],
+        [ str_replace( 'Guard Test', 'Guard Wrong', $guard ), $guardTemplate, false, false ],
+        [ $guard, $guardTemplate . ' changed', false, false ],
+        [ $guard, $guardTemplate, true, false ],
+        [ "((Classic Era}}\n{{Namedmobpage|name=Guard Test}}", '', false, true ],
+        [ "((Classic Era}}\n{{Itempage|itemname=Guard Test}}", '', false, false ],
+    ] as [ $text, $wrapper, $private, $valid ] ) {
+        $GLOBALS['lootPages']['Coldain Crossbow Guard'] = [ 'id' => 912, 'text' => $wrapper, 'private' => $private ];
+        $GLOBALS['lootPages']['Guard Test'] = [ 'id' => 913, 'text' => $text ];
+        $guards = new LootProducerFixture();
+        $guards->remember( 'item', 'Synthetic bow' );
+        $bow = $guards->typedCatalog()['Synthetic bow'];
+        checkLootCount( $bow['lootSourceCountComplete'] === $valid && $bow['lootSourceCount'] === (int)$valid,
+            'Verify both sides of a public wrapper or a complete NPC card after a literal era prefix' );
+    }
     $GLOBALS['lootPages']['Linked Relic'] = [ 'id' => 901, 'text' => '{{Itempage|itemname=Linked Relic|dropsfrom=* [[Public alias]]}}' ];
     $GLOBALS['lootPages']['Linked Alias'] = [ 'id' => 902, 'redirect' => 'Linked Relic', 'text' => '#REDIRECT [[Linked Relic]]' ];
     $GLOBALS['lootPages']['Linked Guardian'] = [ 'id' => 903, 'text' => '{{Namedmobpage|known_loot=* [[Linked Alias]]}}' ];
