@@ -4,6 +4,9 @@ require_once __DIR__ . '/../extensions/DynamicZoneList/NpcLootWikitext.php';
 
 final class EqlItemLootSourceCounts {
     private array $direct = [];
+    private array $linked = [];
+    private int $linkedSources = 0;
+    private array $itemDiagnostics = [];
     private array $references = [];
     private array $missingItems = [];
     private array $sets = [];
@@ -23,7 +26,7 @@ final class EqlItemLootSourceCounts {
     public function diagnostics(): array {
         return [ 'complete' => $this->complete, 'incompleteReasons' => $this->incompleteReasons,
             'items' => count( $this->direct ), 'references' => count( $this->references ), 'collections' => count( $this->sets ),
-            'uncertainItems' => count( $this->uncertainItems ) ];
+            'uncertainItems' => count( $this->uncertainItems ), 'itemCounts' => $this->itemDiagnostics ];
     }
 
     /** Public, canonical set metadata supplied by the bounded producer adapter. */
@@ -33,10 +36,24 @@ final class EqlItemLootSourceCounts {
     }
 
     public function item( string $title, string $text ): void {
-        $parsed = true;
-        $analysis = EqlNpcLootWikitext::analyseItemPage( $text, $parsed, true );
-        $this->direct[$title] = [ 'complete' => $parsed && $analysis !== null,
-            'names' => array_column( $analysis['existingSources'] ?? [], 'npc' ) ];
+        $this->direct[$title] = self::itemEvidence( $text );
+    }
+
+    private static function itemEvidence( string $text, ?string $referencedTitle = null ): array {
+        $rows = EqlNpcLootWikitext::globalItemSources( $text, $parsed, $reason, $referencedTitle );
+        return [ 'reason' => $parsed ? null : $reason, 'names' => array_values( array_unique( array_column( $rows, 'npc' ) ) ) ];
+    }
+
+    /** Cache evidence only. An actual NPC reference must independently admit the item. */
+    public function referencedItem( string $title, string $text ): void {
+        if ( isset( $this->direct[$title] ) || isset( $this->linked[$title] ) || count( $this->linked ) >= 512 ) { return; }
+        $evidence = self::itemEvidence( $text, $title );
+        // Bound the additional monster identity lookups across the whole export.
+        if ( $this->linkedSources + count( $evidence['names'] ) > min( $this->maxReferences, 2048 ) ) {
+            $evidence = [ 'reason' => 'linked-source-limit', 'names' => [] ];
+        }
+        $this->linkedSources += count( $evidence['names'] );
+        $this->linked[$title] = $evidence;
     }
 
     public function npc( string $title, string $text, array $verifiedItemTemplates = [] ): void {
@@ -105,33 +122,42 @@ final class EqlItemLootSourceCounts {
     private function aggregate( array $items, callable $resolve, array $references ): array {
         $index = [];
         $rows = [];
-        $complete = [];
+        $issues = [];
+        $this->itemDiagnostics = [ 'incompleteUnderSix' => [], 'incompleteCommon' => [], 'linkedItemsUsed' => 0 ];
         $folded = [];
         foreach ( $items as $i => $item ) {
             $title = $item['wikiTitle'];
             $index[$title] = $i;
             $folded[EqlNpcLootWikitext::identity( $title )][] = $i;
             $rows[$i] = [];
-            $complete[$i] = ( $this->direct[$title]['complete'] ?? isset( $this->missingItems[$title] ) ) && !isset( $this->uncertainItems[$title] );
+            $evidence = $this->direct[$title] ?? $this->linked[$title] ?? null;
+            if ( !isset( $this->direct[$title] ) && $evidence ) { $this->itemDiagnostics['linkedItemsUsed']++; }
+            $issues[$i] = $evidence['reason'] ?? null;
+            if ( !$evidence && !isset( $this->missingItems[$title] ) ) { $issues[$i] = 'no-direct-evidence'; }
+            if ( isset( $this->uncertainItems[$title] ) ) { $issues[$i] = 'possible-membership'; }
         }
-        $add = function ( int $i, string $name ) use ( &$rows, &$complete, $resolve ): void {
+        $add = function ( int $i, string $name ) use ( &$rows, &$issues, $resolve ): void {
             if ( self::nonMonsterSource( $name ) ) { return; }
-            try { $npc = $resolve( $name ); } catch ( Throwable $error ) { $complete[$i] = false; return; }
-            if ( !( $npc['complete'] ?? false ) || !( $npc['public'] ?? false ) ) { $complete[$i] = false; return; }
+            try { $npc = $resolve( $name ); } catch ( Throwable $error ) { $issues[$i] ??= 'unresolved-npc'; return; }
+            if ( !( $npc['complete'] ?? false ) || !( $npc['public'] ?? false ) ) { $issues[$i] ??= 'unresolved-npc'; return; }
             // Version 2 producer adapters prove an actual public NPC card.
             // Redlinks and arbitrary existing pages remain relationship
             // evidence, but never inflate the verified monster lower bound.
-            if ( isset( $npc['kind'] ) && $npc['kind'] !== 'npc' ) { $complete[$i] = false; return; }
+            if ( isset( $npc['kind'] ) && $npc['kind'] !== 'npc' ) {
+                $issues[$i] ??= $npc['kind'] === 'missing' ? 'missing-npc' : 'non-npc-target';
+                return;
+            }
             if ( self::nonMonsterSource( $npc['title'] ) ) { return; }
             $id = $npc['pageId'] ?? null;
             $key = $id ? 'id:' . $id : 'missing:' . EqlNpcLootWikitext::identity( $npc['title'] );
-            if ( !isset( $rows[$i][$key] ) && count( $rows[$i] ) >= $this->maxNpcs ) { $complete[$i] = false; return; }
+            if ( !isset( $rows[$i][$key] ) && count( $rows[$i] ) >= $this->maxNpcs ) { $issues[$i] ??= 'npc-limit'; return; }
             $rows[$i][$key] = [ 'title' => $npc['title'], 'pageId' => $id,
                 'spellings' => array_values( array_unique( array_merge( $rows[$i][$key]['spellings'] ?? [],
                     [ EqlNpcLootWikitext::identity( $name ), EqlNpcLootWikitext::identity( $npc['title'] ) ] ) ) ) ];
         };
         foreach ( $items as $i => $item ) {
-            foreach ( $this->direct[$item['wikiTitle']]['names'] ?? [] as $name ) { $add( $i, $name ); }
+            $title = $item['wikiTitle'];
+            foreach ( $this->direct[$title]['names'] ?? $this->linked[$title]['names'] ?? [] as $name ) { $add( $i, $name ); }
         }
         foreach ( $references as $reference ) {
             $target = $reference['target'];
@@ -159,7 +185,12 @@ final class EqlItemLootSourceCounts {
             usort( $names, 'strcmp' );
             $item['lootSourceNpcs'] = $names;
             $item['lootSourceCount'] = count( $names );
-            $item['lootSourceCountComplete'] = $this->complete && $complete[$i];
+            $issue = $this->complete ? $issues[$i] : 'global-scan';
+            $item['lootSourceCountComplete'] = $issue === null;
+            if ( $issue !== null ) {
+                $bucket = count( $names ) < 6 ? 'incompleteUnderSix' : 'incompleteCommon';
+                $this->itemDiagnostics[$bucket][$issue] = ( $this->itemDiagnostics[$bucket][$issue] ?? 0 ) + 1;
+            }
         }
         unset( $item );
         return $items;
