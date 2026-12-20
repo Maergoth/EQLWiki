@@ -115,6 +115,9 @@ source list and no deletion or disambiguation marker. The item name must
 match the canonical title to supply new sources. A case, apostrophe, leading
 article or parenthetical display variant can confirm completeness only if
 every named monster independently links that exact page in a loot field.
+An NPC can also link the literal display name when the public resolver
+proves it redirects to this canonical item. Redirect proof must succeed
+for each such reference. A mention in prose or a vendor list is insufficient.
 The collector never merges titles on that basis. Other mismatches and
 overflow withhold proof on the affected title. A lookup alone cannot add a catalog
 entry. A separate positive NPC reference is required, and the exporter

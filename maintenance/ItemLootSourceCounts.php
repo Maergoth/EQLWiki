@@ -98,11 +98,15 @@ final class EqlItemLootSourceCounts {
         $evidence = self::itemEvidence( $text, $title );
         if ( $evidence['reason'] === 'unverified-item-identity' ) {
             $card = EqlNpcLootWikitext::globalCountCard( $text );
-            if ( $card && self::displayVariant( $title, $card['name'] ) ) {
+            if ( $card && !preg_match( '/\b(?:duplicate|disputed|obsolete|disambig|removed|unconfirmed)\b/',
+                EqlNpcLootWikitext::identity( $title ) ) ) {
                 // This list may corroborate an existing exact NPC reference,
                 // never establish one or change the canonical item title.
                 $check = self::itemEvidence( $text, $card['name'] );
-                if ( !$check['reason'] && $check['names'] ) { $evidence['check'] = $check['names']; }
+                if ( !$check['reason'] && $check['names'] ) {
+                    $evidence['check'] = $check['names'];
+                    $evidence['display'] = $card['name'];
+                }
             }
         }
         // Bound the additional monster identity lookups across the whole export.
@@ -179,19 +183,26 @@ final class EqlItemLootSourceCounts {
     private static function displayVariant( string $title, string $name ): bool {
         $article = EqlNpcLootWikitext::identity( $title );
         $display = EqlNpcLootWikitext::identity( $name );
-        if ( preg_match( '/\b(?:duplicate|disputed|obsolete|disambig|removed|unconfirmed)\b/', $article ) ) { return false; }
         if ( $article === $display ) { return true; }
         if ( preg_match( '/^(.+) \([\pL\pN \x27-]{1,60}\)$/uD', $article, $match ) ) { return $match[1] === $display; }
         return 'a ' . $article === $display || 'a ' . $display === $article;
     }
 
     /** Require mutual, literal links for every source, without folding either page's identity. */
-    private function corroborated( string $title, array $check, callable $resolve ): bool {
+    private function corroborated( string $title, string $display, array $check, callable $resolve ): bool {
+        $variant = self::displayVariant( $title, $display );
+        $alias = null;
         foreach ( $check as $name ) {
             try { $npc = $resolve( $name ); } catch ( Throwable $error ) { return false; }
             if ( !( $npc['complete'] ?? false ) || !( $npc['public'] ?? false ) || !( $npc['pageId'] ?? null ) ||
-                ( $npc['kind'] ?? '' ) !== 'npc' || self::nonMonsterSource( $npc['title'] ) ||
-                !isset( $this->references[$title . "\0" . $npc['title']] ) ) { return false; }
+                ( $npc['kind'] ?? '' ) !== 'npc' || self::nonMonsterSource( $npc['title'] ) ) { return false; }
+            if ( $variant && isset( $this->references[$title . "\0" . $npc['title']] ) ) { continue; }
+            // The NPC literally links the card's display name. Only a proven
+            // public redirect to this exact item can corroborate that link.
+            if ( !isset( $this->references[$display . "\0" . $npc['title']] ) ) { return false; }
+            try { $alias ??= $resolve( $display ); } catch ( Throwable $error ) { return false; }
+            if ( !( $alias['public'] ?? false ) || !( $alias['complete'] ?? false ) || !( $alias['pageId'] ?? null ) ||
+                ( $alias['kind'] ?? '' ) !== 'item' || ( $alias['title'] ?? '' ) !== $title ) { return false; }
         }
         return (bool)$check;
     }
@@ -224,7 +235,8 @@ final class EqlItemLootSourceCounts {
                 self::allPublicTargets( $evidence['list']['plain'], 'npc', $resolve ) ) {
                 $evidence = $evidence['list'];
             }
-            if ( isset( $evidence['check'] ) && $this->corroborated( $title, $evidence['check'], $resolve ) ) {
+            if ( isset( $evidence['check'] ) &&
+                $this->corroborated( $title, $evidence['display'], $evidence['check'], $resolve ) ) {
                 $evidence['reason'] = null;
             }
             $directNames[$i] = $evidence['names'] ?? [];

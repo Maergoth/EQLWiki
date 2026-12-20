@@ -225,7 +225,7 @@ class BuildEyeOfZommPack extends Maintenance {
             'lootSets' => (object)$this->lootSets,
             'wikiRelationshipCoverage' => (object)$this->wikiRelationshipCoverage,
             'icons' => (object)$icons,
-            'wikiEntities' => $this->wikiEntityIndex(),
+            'wikiEntities' => $this->wikiEntityIndex( $limit === 0 ? $lootSourceCounts : [] ),
         ];
 
         $this->includeObservedDrops( $pack, $dbr, $limit );
@@ -2191,11 +2191,27 @@ class BuildEyeOfZommPack extends Maintenance {
         }
     }
 
-    private function wikiEntityIndex(): array {
+    private function wikiEntityIndex( array $counts = [] ): array {
         $index = [];
         foreach ( [ 'npcs', 'items', 'titles' ] as $kind ) {
             $index[$kind] = array_values( $this->wikiEntityNames[$kind] ?? [] );
             usort( $index[$kind], 'strcasecmp' );
+        }
+        // Two flat spellings can look like competing pages to an offline
+        // reader. Retain the redirect name and its proven destination in the
+        // same form used by the client's public overlay. Never infer a target
+        // from punctuation alone, or change the typed item or NPC catalogs.
+        if ( $counts ) {
+            foreach ( $index['titles'] as $i => $name ) {
+                $target = $this->lootTitleMemo[$name] ?? null;
+                $title = $target['title'] ?? '';
+                if ( !$title || $name === $title || empty( $target['complete'] ) || empty( $target['public'] ) ||
+                    empty( $target['pageId'] ) || isset( $counts[$name] ) || empty( $counts[$title]['lootSourceCountComplete'] ) ||
+                    isset( $this->wikiItemCandidates[$title] ) || ( $this->lootSourceKinds[$title] ?? '' ) !== 'item' ||
+                    ( $this->wikiEntityNames['titles'][strtolower( $title )] ?? null ) !== $title ||
+                    str_replace( "`", "'", $name ) !== str_replace( "`", "'", $title ) ) { continue; }
+                $index['titles'][$i] = [ 'name' => $name, 'wikiTitle' => $title ];
+            }
         }
         return $index;
     }

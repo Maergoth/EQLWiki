@@ -598,7 +598,10 @@ Include a structured `ItemWhereRow` with piped links, multiline/numeric argument
 an unrelated Area link, an unknown zone, and normal/raid source joins. Its own
 zone must not leak into the surrounding bullet list.
 A full presence index must retain categorized pages skipped for missing stats and main-namespace redirect
-titles; limited exports must set `wikiEntitiesComplete` false. Never interpret a
+titles. Check both spellings of an apostrophe redirect in Eye of Zomm.
+The generic resolver must retain the redirect name and canonical title,
+preserve the untyped status and leave independent titles ambiguous.
+Limited exports must set `wikiEntitiesComplete` false. Never interpret a
 filtered intel list as the complete set of wiki pages.
 
 NPC `known_loot` reconciliation regressions must include an item absent from its

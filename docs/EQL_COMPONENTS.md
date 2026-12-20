@@ -929,7 +929,10 @@ publish the GitHub dataset before claiming clients have the new counts.
 
 The additive `wikiEntities` presence index contains NPC/item candidate titles,
 recognized template name aliases, and public main-namespace titles including
-redirects. Skipped stat records remain known; private/user namespaces and account
+redirects. In a full export, a verified apostrophe variant redirect to a
+complete, uncategorized item can be a `{name, wikiTitle}` entry in `titles`.
+The name stays searchable and the redirect target supplies identity. The
+typed lists remain unchanged. Skipped stat records remain known. Private/user namespaces and account
 data are excluded. `meta.wikiEntitiesComplete` is true only for full exports;
 clients must not infer absence from an old/limited pack or a filtered intel list.
 

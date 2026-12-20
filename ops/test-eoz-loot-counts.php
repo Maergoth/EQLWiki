@@ -460,6 +460,7 @@ namespace {
     };
     $methods = $method( 'publicLootText', 'rememberPublicLootSource' ) . $method( 'rememberPublicLootSource', 'resolveLootTitle' ) .
         $method( 'resolveLootTitle', 'enrichNpcRedirectAliases' ) . $method( 'enrichNpcRedirectAliases', 'parseItemDisplayLines' );
+    $methods .= $method( 'wikiEntityIndex', 'intIfWhole' );
     $methods = str_replace( 'MediaWikiServices::', '\\MediaWiki\\MediaWikiServices::', $methods );
     $methods = preg_replace( '/\bTitle\b/', '\\MediaWiki\\Title\\Title', $methods );
     preg_match( '/    private const SOURCE_GROUP_DOMAINS = \[[\s\S]*?\n    \];/', $source, $domainConstant );
@@ -472,6 +473,11 @@ namespace {
     $domainConstant[0] = preg_replace( "/('introSha256' => ')[a-f0-9]{64}/", '${1}' . $domainHash, $domainConstant[0] );
     eval( 'class LootProducerFixture {
         private ?bool $crossbowTemplateVerified = null;
+        private array $wikiEntityNames = [];
+        public function presence($titles, $counts) {
+            foreach ($titles as $name) { $this->wikiEntityNames["titles"][strtolower($name)] = $name; }
+            return $this->wikiEntityIndex($counts)["titles"];
+        }
         private $lootCounts; private array $lootTitleMemo=[]; private array $lootSourceKinds=[];
         private array $wikiRelationshipCoverage=[]; private array $lootSets=[]; private array $lootCollectionMemo=[];
         public function __construct() { $this->lootCounts=new EqlItemLootSourceCounts(); }
@@ -525,6 +531,42 @@ namespace {
         public function getWikiPageFactory() { return $GLOBALS['lootFactory']; }
     };
     $candidates = new LootProducerFixture();
+    $from = "Keeper's Token";
+    $to = "Keeper`s Token";
+    $GLOBALS['lootPages']['Token Guardian'] = [ 'id' => 915, 'text' => '{{Namedmobpage|known_loot=* [[' . $from . ']]}}' ];
+    $GLOBALS['lootPages'][$to] = [ 'id' => 916, 'text' => '{{Itempage|itemname=' . $from . '|dropsfrom=* [[Token Guardian]]}}' ];
+    $GLOBALS['lootPages'][$from] = [ 'id' => 917, 'redirect' => $to, 'text' => '#REDIRECT [[' . $to . ']]' ];
+    $tokens = new LootProducerFixture();
+    $tokens->remember( 'npc', 'Token Guardian' );
+    $tokenCounts = $tokens->typedCatalog();
+    checkLootCount( $tokenCounts[$to]['lootSourceCountComplete'] && $tokenCounts[$to]['lootSourceNpcs'] === [ 'Token Guardian' ]
+        && !isset( $tokenCounts[$from] ), 'A true redirect can establish the same literal reciprocal item without adding a title' );
+    $present = $tokens->presence( [ $from, $to ], $tokenCounts );
+    checkLootCount( in_array( [ 'name' => $from, 'wikiTitle' => $to ], $present, true ) &&
+        in_array( $to, $present, true ), 'A verified redirect stays searchable alongside its canonical article' );
+    $tokenCounts[$to]['lootSourceCountComplete'] = false;
+    checkLootCount( in_array( $from, $tokens->presence( [ $from, $to ], $tokenCounts ), true ),
+        'An incomplete count cannot change title identity metadata' );
+    $tokenCounts[$to]['lootSourceCountComplete'] = true;
+    foreach ( [ [ 'private' => true ], [ 'text' => '{{Itempage|itemname=Separate}}', 'redirect' => null ] ] as $changes ) {
+        $savedAlias = $GLOBALS['lootPages'][$from];
+        $GLOBALS['lootPages'][$from] = $changes + $savedAlias;
+        $unverified = new LootProducerFixture();
+        $unverified->resolve( $from );
+        checkLootCount( in_array( $from, $unverified->presence( [ $from, $to ], $tokenCounts ), true ),
+            'Independent and inaccessible pages are never merged because of spelling' );
+        $GLOBALS['lootPages'][$from] = $savedAlias;
+    }
+    $GLOBALS['lootPages']['Test Shard'] = [ 'id' => 918, 'text' => '{{Itempage|itemname=Test Fragment|dropsfrom=* [[Shard Guardian]]}}' ];
+    $GLOBALS['lootPages']['Test Fragment'] = [ 'id' => 919, 'redirect' => 'Test Shard', 'text' => '#REDIRECT [[Test Shard]]' ];
+    $GLOBALS['lootPages']['Shard Guardian'] = [ 'id' => 920, 'text' => '{{Namedmobpage|known_loot=* [[Test Fragment]]}}' ];
+    $shards = new LootProducerFixture();
+    $shards->remember( 'npc', 'Shard Guardian' );
+    $shardCounts = $shards->typedCatalog();
+    checkLootCount( $shardCounts['Test Shard']['lootSourceCountComplete'] &&
+        $shardCounts['Test Shard']['lootSourceNpcs'] === [ 'Shard Guardian' ] &&
+        in_array( 'Test Fragment', $shards->presence( [ 'Test Shard', 'Test Fragment' ], $shardCounts ), true ),
+        'A literal name with a verified redirect proves mutual evidence while a distinct search name stays intact' );
     $guard = '{{Coldain Crossbow Guard|guard_imagefilename=test.png|guard_emu_id=123|guard_illia_id=2|guard_name=Guard Test|guard_location=(12, 20)}}';
     $GLOBALS['lootPages']['Synthetic bow'] = [ 'id' => 911, 'text' => '{{Itempage|itemname=Synthetic bow|dropsfrom=* [[Guard Test]]}}' ];
     foreach ( [
