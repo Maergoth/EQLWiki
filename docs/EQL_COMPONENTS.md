@@ -882,8 +882,11 @@ counts become incomplete. Unknown expansion remains conservatively incomplete.
 An unbounded undefined group can make the entire global scan incomplete;
 a fresh dataset does not manufacture complete Unique counts from that gap.
 The reviewed legacy Research domain and literal self-title stubs can instead
-bound possible identities, with `possibleRule` and optional `possibleSource`
-public revision proof. They remain incomplete, have no positive members, and
+bound possible identities. A standalone image named after its article is
+also a self-title stub when it has no caption or link options. The exporter
+records the rule in `possibleRule` and the public revision in `source`.
+Research includes `possibleSource` for its second page. These groups remain
+incomplete, have no positive members, and
 never expand NPC loot in the renderer. See [the source investigation and
 fail-closed contract](LOOT_SOURCE_GROUP_COUNTS.md). The producer also augments
 the curated map catalog from public canonical Category:Zones pages; new normal
