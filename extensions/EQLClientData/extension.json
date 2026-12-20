@@ -56,7 +56,7 @@
       "remoteExtPath": "EQLClientData"
     },
     "ext.eqlDropDatabase": {
-      "scripts": [ "resources/drop-database.js" ],
+      "packageFiles": [ "resources/drop-database.js", "resources/spell-loot-levels.json" ],
       "styles": [ "resources/drop-database.css" ],
       "dependencies": [ "mediawiki.api", "mediawiki.util" ],
       "localBasePath": "",

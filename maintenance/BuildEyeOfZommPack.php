@@ -337,12 +337,16 @@ class BuildEyeOfZommPack extends Maintenance {
     private function buildNpcRecords( $wikiPageFactory, $row, array $categories ): array {
         $title = Title::makeTitle( (int)$row->page_namespace, $row->page_title );
         $page = $wikiPageFactory->newFromTitle( $title );
-        if ( isset( $this->lootCounts ) ) { $this->rememberPublicLootSource( 'npc', $title, $page ); }
+        $publicNpc = null;
+        if ( isset( $this->lootCounts ) ) { $this->rememberPublicLootSource( 'npc', $title, $page, $publicNpc ); }
         $content = $page->getContent();
         if ( !$content || !method_exists( $content, 'getText' ) ) {
             return [];
         }
         $text = $content->getText();
+        $spellEvidence = $publicNpc !== null && (int)$row->page_namespace === NS_MAIN &&
+            $publicNpc['text'] === $text && stripos( $text, 'Spell:' ) !== false;
+        unset( $publicNpc['text'] );
         $allRecords = [];
         $lootTemplates = [];
         $categoryZones = $this->detectZonesFromCategories( $categories );
@@ -401,6 +405,8 @@ class BuildEyeOfZommPack extends Maintenance {
             $raidRespawn = (bool)preg_match( '/(?:only[^.]*raid\s+instances?|once\s+per\s+raid\s+instance)/i', $respawn );
             $revision = $page->getRevisionRecord();
             $revisionId = $revision ? (int)$revision->getId() : 0;
+            $spellLoot = $spellEvidence && $revisionId > 0 && $publicNpc['revisionId'] === $revisionId
+                ? $this->spellLootScopes( $body, $section ) : [];
             $records = [];
             foreach ( $zones as $zone ) {
                 $record = [
@@ -446,6 +452,13 @@ class BuildEyeOfZommPack extends Maintenance {
                     $lootTemplates[] = [ 'text' => $this->extractParamByLine( $body, [ $field, $legacy ] ),
                         'field' => $field, 'npc' => $record, 'explicit' => $section['explicit'] ];
                 }
+                // Keep shared and instance-specific lists separate until zone
+                // membership has selected the actual normal and raid records.
+                foreach ( $spellLoot as [ $lootZone, $scope, $scroll ] ) {
+                    if ( $zone !== '' && ( $lootZone === null || $lootZone === $zone ) ) {
+                        $record['_spellLoot'][$scope][$scroll] = true;
+                    }
+                }
                 $records[] = $record;
             }
             $allRecords = array_merge( $allRecords, $records );
@@ -466,6 +479,70 @@ class BuildEyeOfZommPack extends Maintenance {
             $this->rememberNpcLootSources( $entry['text'], $npc, $entry['explicit'], $oppositeTemplate, $entry['field'] );
         }
         return $allRecords;
+    }
+
+    /** Literal scrolls only. These are display data, never item/source count evidence. */
+    private function spellLootScopes( string $body, array $card ): array {
+        // Discard dynamic content before finding parameters, including apparent
+        // loot fields or list entries embedded in an unrelated template.
+        $body = preg_replace( '/<ref\b[^>]*\/>|<ref\b[^>]*>.*?<\/ref\s*>/is', '', $body );
+        for ( $depth = 0; $depth < 8 && strpos( $body, '{{' ) !== false; $depth++ ) {
+            $body = preg_replace_callback( '/\{\{([^{}]*)\}\}/s', static function ( $match ) {
+                if ( preg_match( '/^\s*:\s*(Spell:[^|{}\[\]\r\n]+)\s*$/i', $match[1], $target ) ) {
+                    return '[[' . trim( $target[1] ) . ']]';
+                }
+                if ( preg_match( '/^\s*VeliousGray\s*\|([^\r\n]+)$/i', $match[1], $wrapper ) ) { return $wrapper[1]; }
+                return '?';
+            }, $body );
+        }
+        if ( preg_match( '/[{}]|<ref\b/i', $body ) ) { return []; }
+        $result = [];
+        foreach ( [ [ 'known_loot', 'knownloot' ], [ 'common_loot', 'commonloot' ] ] as $fields ) {
+            $loot = $this->extractParamByLine( $body, $fields );
+            if ( stripos( $loot, 'Spell:' ) === false ) { continue; }
+            $sections = $this->instanceSections( $loot, false, $card['raidInstance'], $card['explicit'] );
+            $scoped = (bool)array_filter( $sections, static fn ( $section ) => $section['explicit'] );
+            $zone = null;
+            foreach ( $sections as $section ) {
+                $scope = $scoped ? ( $section['raidInstance'] ? 'raid' : 'normal' ) : 'shared';
+                $text = preg_replace( '/<\/?(?:ul|ol|li|br)\b[^>]*>/i', "\n", $section['text'] );
+                foreach ( preg_split( '/\R/', $text ) as $line ) {
+                    $line = trim( $line );
+                    if ( preg_match( '/^=+\s*(.*?)\s*=+$|^\[\[([^|\]#]+)(?:\|[^]]+)?\]\]:?$/', $line, $heading ) ) {
+                        $key = $this->normalizeZone( $this->cleanWikiText( $heading[2] ?? $heading[1] ) );
+                        if ( isset( $this->zoneAliasMap[$key] ) ) {
+                            $zone = $this->zoneAliasMap[$key]['name'];
+                            continue;
+                        }
+                    }
+                    if ( stripos( $line, 'Spell:' ) === false ) { continue; }
+                    $name = $this->spellLootName( $line );
+                    if ( $name !== null ) { $result[] = [ $zone, $scope, $name ]; }
+                    if ( count( $result ) >= 512 ) { return $result; }
+                }
+            }
+        }
+        return $result;
+    }
+
+    private function spellLootName( string $line ): ?string {
+        $line = preg_replace( '/<span\s+class=["\x27](?:drare|ddb)["\x27]\s*>[^<]*<\/span>/i', '', $line );
+        $line = trim( preg_replace( '/^\s*[*#;:]+\s*|\s*\((?:(?:ultra |very )?rare|uncommon|common|always|rarity\?)\)\s*$/i', '', $line ) );
+        $line = trim( preg_replace( '/\s+/', ' ', str_replace( '_', ' ', $line ) ) );
+        if ( preg_match( '/^(Spell:\s*)?\[\[([^|\[\]]+)(?:\|([^\[\]|]+))?\]\]$/i', $line, $link ) ) {
+            $target = trim( $link[2] );
+            $label = trim( $link[3] ?? $target );
+            if ( !$link[1] && !preg_match( '/^Spell:/i', $target ) && !preg_match( '/^Spell:/i', $label ) ) { return null; }
+            $name = preg_replace( '/^Spell:\s*/i', '', $target );
+            if ( strcasecmp( $name, preg_replace( '/^Spell:\s*/i', '', $label ) ) !== 0 ) { return null; }
+        } elseif ( preg_match( '/^Spell:\s*(.+)$/i', $line, $plain ) ) {
+            $name = $plain[1];
+        } else {
+            return null;
+        }
+        if ( !preg_match( '/^\pL[\pL\pN \x27\x60’.-]{0,119}(?:: \pL[\pL\pN \x27\x60’.-]{0,79})?$/u', $name ) ||
+            preg_match( '/\b(?:spells|scrolls|various|random|unknown|none|any|levels?)\b/i', $name ) ) { return null; }
+        return 'Spell: ' . $name;
     }
 
     private function buildItemRecord( $wikiPageFactory, $row, array $categories ): ?array {
@@ -716,9 +793,10 @@ class BuildEyeOfZommPack extends Maintenance {
         return strlen( $text ) <= 524288 ? $text : null;
     }
 
-    private function rememberPublicLootSource( string $kind, Title $title, $page ): void {
+    private function rememberPublicLootSource( string $kind, Title $title, $page, ?array &$publicNpc = null ): void {
         try {
-            $text = $this->publicLootText( $title, $page );
+            $revisionId = null;
+            $text = $this->publicLootText( $title, $page, $revisionId );
             if ( $text === null ) { $this->lootCounts->incomplete(); return; }
             // Manually categorized redirects are candidates too. Resolve their
             // targets later; their own page IDs never identify another mob.
@@ -727,6 +805,7 @@ class BuildEyeOfZommPack extends Maintenance {
             $this->lootTitleMemo[$title->getText()] = [ 'title' => $title->getText(),
                 'pageId' => (int)$title->getArticleID() ?: null, 'public' => true, 'complete' => true ];
             if ( $kind === 'npc' ) {
+                $publicNpc = [ 'text' => $text, 'revisionId' => $revisionId ];
                 $text = preg_replace( '/\{\{\s*(?:NPCpage|MerchantPage)\b/i', '{{Namedmobpage', $text );
                 $text = preg_replace( '/\|\s*(knownloot|commonloot)\s*=/i', '|$1=', $text );
                 $text = preg_replace( '/\|knownloot=/i', '|known_loot=', $text );
@@ -2027,6 +2106,12 @@ class BuildEyeOfZommPack extends Maintenance {
                 $variants[] = $raid;
             }
             foreach ( $variants as $variant ) {
+                if ( isset( $variant['_spellLoot'] ) ) {
+                    $lists = $variant['_spellLoot'];
+                    unset( $variant['_spellLoot'] );
+                    $scrolls = ( $lists['shared'] ?? [] ) + ( $lists[$variant['instanceType']] ?? [] );
+                    if ( $scrolls ) { $variant['spellLoot'] = array_keys( $scrolls ); }
+                }
                 if ( $membership && $variant['raidInstance'] ) {
                     $variant['instanceSources'] = array_merge( $variant['instanceSources'] ?? [], [ $membership['source'] ] );
                 }

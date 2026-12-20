@@ -1,4 +1,28 @@
 /* Muted observation evidence stays distinct from manually authored loot. */
+.eql-mobpage li.eql-spell-loot-group {
+    list-style: none;
+    grid-column: 1 / -1;
+}
+.eql-spell-loot-group summary {
+    display: list-item;
+    width: fit-content;
+    padding: 0.25em 0.4em;
+    cursor: pointer;
+    color: #e4c585;
+    font-weight: 600;
+}
+.eql-spell-loot-group summary:hover { text-decoration: underline; }
+.eql-spell-loot-group summary:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+.eql-mobpage .eql-spell-loot-group ul.eql-spell-loot-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 0.15rem 1.5rem;
+    margin: 0.4rem 0 0.5rem 1.5rem;
+    overflow-wrap: anywhere;
+}
 .eql-drop-observed,
 .eql-drop-observed-item,
 .eql-drop-observed-item a,

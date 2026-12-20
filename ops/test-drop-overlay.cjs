@@ -14,6 +14,10 @@ function fixture( get, options = {} ) {
     if ( options.html ) { document.body.innerHTML = options.html; }
     const config = { wgPageName: 'A_test_creature', wgArticlePath: '/wiki/$1', wgIsArticle: true, wgAction: 'view' };
     window.mw = { config: { get: key => config[ key ] }, util: { getUrl: options.getUrl || ( title => '/wiki/' + encodeURIComponent( title.replace( / /g, '_' ) ) ) }, hook: () => ( { add: fn => hooks.push( fn ) } ), Api: function () { this.get = ( params, options ) => { calls.push( { params, options } );return get ? get( params ) : Promise.resolve( { eqldrops: { pool: 'npc', rows: [] } } ); }; } };
+    window.require = key => {
+        assert.equal( key, './spell-loot-levels.json' );
+        return require( '../extensions/EQLClientData/resources/spell-loot-levels.json' );
+    };
     window.eval( source );document.dispatchEvent( new window.Event( 'DOMContentLoaded' ) );
     const root = document.querySelector( '.eql-mobpage' );
     return { dom, window, document, root, calls, hooks, render: rows => window.EQLDropDatabase.render( root, rows ), close: () => window.close() };
@@ -130,6 +134,43 @@ function fixture( get, options = {} ) {
     assert.equal( syncFailure.root.querySelectorAll( '.eql-drop-generated' ).length, 0 );syncFailure.close();
 
     const card = content => '<div class="eql-mobpage"><div class="eql-mobpage-loot"><h2>Known Loot</h2>' + content + '</div></div>';
+    const grouped = fixture( () => Promise.reject( new Error( 'offline' ) ), { html: card( '<ul>' +
+        '<li id="normal"><a href="/wiki/Torpor">Torpor</a></li>' +
+        '<li id="linked">Spell: <a href="/wiki/Torpor">Torpor</a> (Rare)</li>' +
+        '<li><a href="/wiki/Aegis">Spell: Aegis</a></li>' +
+        '<li><a href="/wiki/Vocarate:_Air">Spell: Vocarate: Air</a></li></ul>' ) } );
+    const details = grouped.root.querySelector( 'details' );
+    assert.equal( details.open, false );
+    assert.equal( details.querySelector( 'summary' ).textContent, 'Level 53-60 Spells' );
+    assert.equal( details.querySelectorAll( 'li' ).length, 3 );
+    assert.equal( grouped.root.querySelector( '#normal' ).closest( 'details' ), null );
+    details.open = true;
+    await turn();await turn();
+    assert.equal( details.open, true );
+    const observed = [ 'Spell: Torpor', 'Spell: Aegis', 'Spell: Vocarate: Air', 'Spell: Sacrifice' ]
+        .map( item => row( { item, itemTitle: null } ) );
+    grouped.render( observed );grouped.render( observed );
+    assert.equal( grouped.root.querySelectorAll( 'details' ).length, 1 );
+    assert.equal( details.open, true );
+    assert.equal( details.querySelector( 'summary' ).textContent, 'Level 51-60 Spells' );
+    assert.equal( details.querySelectorAll( 'li' ).length, 4 );
+    assert.equal( details.querySelectorAll( '.eql-drop-observed' ).length, 4 );
+    assert.equal( details.querySelector( '.eql-drop-observed-item a' ).pathname, '/wiki/Sacrifice' );
+    assert.equal( grouped.calls.length, 1, 'No additional requests for spell levels.' );
+    grouped.close();
+    const only = fixture( null, { html: card( '<ul><li>Sword</li></ul>' ) } );
+    only.render( [ row( { item: 'Spell: Torpor', itemTitle: null } ) ] );
+    assert.equal( only.root.querySelector( 'summary' ).textContent, 'Level 60 Spells' );
+    only.render( [ row( { item: 'Spell: Unverified Scroll', itemTitle: null } ) ] );
+    assert.equal( only.root.querySelector( 'summary' ).textContent, 'Spells' );
+    only.render( [] );
+    assert.equal( only.root.querySelector( '.eql-spell-loot-group' ).hidden, true );
+    only.close();
+    const variants = fixture( null, { html: card( '<ul><li><a href="/wiki/Tunare%27s_Request">Spell: Tunare\'s Request</a></li></ul>' ) } );
+    variants.render( [ row( { item: 'Spell: Tunare`s Request', itemTitle: null } ) ] );
+    assert.equal( variants.root.querySelectorAll( 'details li' ).length, 1 );
+    assert.equal( variants.root.querySelectorAll( 'details .eql-drop-observed' ).length, 1 );
+    variants.close();
     const spellName = 'Spell: Touch of Zin`ara';
     const scroll = fixture( null, { html: card( '<ul>' +
         '<li id="scroll">  <div class="hbdiv"><a href="/wiki/Spell:_Touch_of_Zin%60ara">Scroll label</a>' +

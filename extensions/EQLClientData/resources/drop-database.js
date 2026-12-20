@@ -3,6 +3,8 @@
     'use strict';
 
     var mounted = new WeakSet(), requests = Object.create( null );
+    var spellLevels = typeof require === 'function' ? require( './spell-loot-levels.json' ) : {};
+    var scrolls = new WeakMap();
     var ROOTS = '.eql-mobpage';
     var LOOT_PANELS = '.eql-mobpage-hero-loot, .eql-mobpage-loot, .eql-mobpage-common-loot';
     const POOL_PAGE_SIZE = 500;
@@ -29,6 +31,12 @@
     function itemKey( value ) {
         var key = titleKey( value );
         if ( key.startsWith( 'Spell: ' ) ) {
+            // Only known scrolls can contain a second colon, e.g. Vocarate: Air.
+            if ( spellLevels[ key ] ) {
+                var page = spellLevels[ key ].wikiTitle;
+                var canonical = 'Spell: ' + page.replace( /^Spell:\s*/, '' );
+                return spellLevels[ canonical ] && spellLevels[ canonical ].wikiTitle === page ? canonical : key;
+            }
             var name = cleanTitle( key.slice( 7 ).trim() );
             return name ? 'Spell: ' + name : '';
         }
@@ -40,8 +48,20 @@
             return url.origin === window.location.origin && /^https?:$/.test( url.protocol ) ? url.href : '';
         } catch ( error ) { return ''; }
     }
-    function link( row ) {
+    function scrollKey( value ) {
+        var key = itemKey( value );
+        return key.startsWith( 'Spell: ' ) ? key : '';
+    }
+    function link( row, scroll ) {
         var title = cleanTitle( row.itemTitle ), label = text( row.item ) || title;
+        if ( scroll && spellLevels[ scroll ] ) {
+            var page = spellLevels[ scroll ].wikiTitle, url = wikiUrl( page );
+            if ( url ) {
+                var spellLink = element( 'a', '', label );
+                spellLink.href = url;spellLink.title = page;
+                return spellLink;
+            }
+        }
         if ( !title ) { return element( 'span', '', label ); }
         var href = wikiUrl( title );
         if ( !href ) { return element( 'span', '', label ); }
@@ -83,6 +103,9 @@
             label = label.slice( 0, suffix.index ).trim();
         }
         var title = label.replace( /[ \t]+/g, ' ' );
+        if ( scrollKey( title ) && spellLevels[ title ] ) {
+            return { label: label, title: title, start: value.indexOf( label ) };
+        }
         // One whole literal title, never a partial match inside prose, URLs, markup or arbitrary notes.
         if ( !title || title.length > 230 || !/^(?:[Ss]pell: )?[\p{L}\p{N}][\p{L}\p{N}\p{M} '`’".+&-]*$/u.test( title ) ||
             /[.!?;]$/.test( title ) || /^(?:none|unknown|n\/a)$/i.test( title ) ||
@@ -95,11 +118,15 @@
                 child.tagName === 'SPAN' && !child.matches( RATE_EXCLUSIONS ) && plainMarkup( child );
         } );
     }
+    function beforeLink( li, anchor ) {
+        var before = document.createRange();before.selectNodeContents( li );before.setEndBefore( anchor );
+        return before.cloneContents().textContent.trim();
+    }
     function primaryAnchor( li ) {
         return Array.prototype.find.call( li.querySelectorAll( 'a[href]' ), function ( candidate ) {
             if ( candidate.closest( 'li' ) !== li || candidate.closest( '.eql-drop-generated, .hb, .itemtopbg, .itembg, .itembotbg, .itemdata, .ils-slider-container, .ils-stat' ) || !anchorTitle( candidate ) ) { return false; }
-            var before = document.createRange();before.selectNodeContents( li );before.setEndBefore( candidate );
-            return !before.cloneContents().textContent.trim();
+            var prefix = beforeLink( li, candidate );
+            return !prefix || prefix === 'Spell:';
         } );
     }
     function hasItemIdentity( li ) {
@@ -137,6 +164,11 @@
     }
     function manualEntry( li ) {
         var anchor = primaryAnchor( li ), title = anchor && anchorTitle( anchor );
+        // A scroll may link to the effect, with its "Spell: " inside or outside the link.
+        if ( title && !scrollKey( title ) ) {
+            title = scrollKey( anchor.textContent ) ||
+                ( beforeLink( li, anchor ) === 'Spell:' && scrollKey( 'Spell: ' + title ) ) || title;
+        }
         if ( !title ) {
             var previous = li.querySelector( '.eql-drop-manual-name' );
             if ( previous ) { anchor = previous;title = itemKey( previous.dataset.dropTitle ); }
@@ -226,8 +258,9 @@
         Array.prototype.forEach.call( manualLists( root ), function ( list ) {
             if ( list.closest( '.hb, .itembg, .itemtopbg, .itembotbg' ) ) { return; }
             Array.prototype.forEach.call( list.children, function ( li ) {
-                if ( li.tagName !== 'LI' || li.classList.contains( 'eql-drop-generated' ) ) { return; }
+                if ( li.tagName !== 'LI' || li.matches( '.eql-drop-generated, .eql-spell-loot-group' ) ) { return; }
                 var entry = manualEntry( li );if ( !entry ) { return; }
+                if ( scrollKey( entry.key ) ) { scrolls.set( li, entry.key ); }
                 if ( li.classList.toggle( 'eql-drop-suppressed-item', hiddenLootEntry( entry ) ) ) { return; }
                 if ( entry.recorded ) { recorded.push( entry );return; }
                 if ( !items[ entry.key ] ) { items[ entry.key ] = []; }items[ entry.key ].push( entry );
@@ -275,15 +308,19 @@
         }
         return entries.filter( function ( entry ) { return !entry.li.classList.contains( 'eql-drop-suppressed-item' ); } );
     }
+    function linkedItem( value ) {
+        var title = titleKey( value ), spell = spellLevels[ 'Spell: ' + title ];
+        return spell && spell.wikiTitle === title ? title : itemKey( title );
+    }
     function anchorTitle( anchor ) {
         try {
             var url = new URL( anchor.getAttribute( 'href' ), window.location.href );
             if ( url.origin !== window.location.origin || !/^https?:$/.test( url.protocol ) ) { return ''; }
-            if ( url.searchParams.has( 'title' ) ) { return itemKey( url.searchParams.get( 'title' ) ); }
+            if ( url.searchParams.has( 'title' ) ) { return linkedItem( url.searchParams.get( 'title' ) ); }
             var parts = ( mw.config.get( 'wgArticlePath' ) || '/$1' ).split( '$1' );
             if ( parts.length === 2 && url.pathname.indexOf( parts[ 0 ] ) === 0 &&
                 ( !parts[ 1 ] || url.pathname.slice( -parts[ 1 ].length ) === parts[ 1 ] ) ) {
-                return itemKey( decodeURIComponent( url.pathname.slice( parts[ 0 ].length,
+                return linkedItem( decodeURIComponent( url.pathname.slice( parts[ 0 ].length,
                     parts[ 1 ] ? -parts[ 1 ].length : undefined ) ) );
             }
         } catch ( error ) { /* Invalid links cannot establish an item identity. */ }
@@ -347,11 +384,52 @@
         }
         return groups;
     }
+    // Move the original nodes so links, rarity notes and item hovers survive. Reuse the
+    // disclosure when the pool arrives so a reader can already have it open.
+    function groupSpells( root ) {
+        var lists = new Map();
+        root.querySelectorAll( 'li' ).forEach( function ( li ) {
+            var wrapper = li.closest( '.eql-spell-loot-group' );
+            if ( !scrolls.has( li ) && wrapper !== li ) { return; }
+            var list = ( wrapper || li ).parentElement;
+            if ( !lists.has( list ) ) { lists.set( list, { rows: [], min: Infinity, max: 0 } ); }
+            var group = lists.get( list );
+            if ( wrapper === li ) { group.wrapper = li;return; }
+            if ( li.classList.contains( 'eql-drop-suppressed-item' ) ) { return; }
+            group.rows.push( li );
+            var level = spellLevels[ scrolls.get( li ) ];
+            if ( level ) {
+                group.min = Math.min( group.min, level.min );
+                group.max = Math.max( group.max, level.max );
+            }
+        } );
+        lists.forEach( function ( group, list ) {
+            var wrapper = group.wrapper;
+            if ( !group.rows.length ) {
+                if ( wrapper ) { wrapper.hidden = true; }
+                return;
+            }
+            if ( !wrapper ) {
+                wrapper = element( 'li', 'eql-spell-loot-group' );
+                var details = element( 'details' );
+                details.append( element( 'summary' ), element( 'ul', 'eql-spell-loot-list' ) );
+                wrapper.appendChild( details );
+                list.appendChild( wrapper );
+            }
+            wrapper.hidden = false;
+            var range = group.min === group.max ? group.min : group.min + '-' + group.max;
+            wrapper.querySelector( 'summary' ).textContent = group.max ? 'Level ' + range + ' Spells' : 'Spells';
+            var target = wrapper.querySelector( 'ul' );
+            group.rows.forEach( function ( li ) {
+                if ( li.parentElement !== target ) { target.appendChild( li ); }
+            } );
+        } );
+    }
     function render( root, rows, redirects = [] ) {
         Array.prototype.forEach.call( root.querySelectorAll( '.eql-drop-generated' ), function ( node ) { node.remove(); } );
         var manual = manualItems( root );
         var npc = npcTitle( root );
-        if ( !npc || poolRoot( root, npc ) !== root ) { return; }
+        if ( !npc || poolRoot( root, npc ) !== root ) { groupSpells( root );return; }
         rows = Array.isArray( rows ) ? rows.filter( function ( row ) {
             return validRow( row ) && titleKey( row.npcTitle || row.npc ) === npc;
         } ) : [];
@@ -364,13 +442,13 @@
             } );
             return false;
         } );
-        if ( !rows.length ) { return; }
+        if ( !rows.length ) { groupSpells( root );return; }
         rows = poolRanks( rows );
         var aliases = manualAliases( rows ), seen = new Set(), groups = lootSets( root, rows, redirects );
         var panel = root.querySelector( '.eql-mobpage-hero-loot, .eql-mobpage-loot' ) || root;
         var appendList = panel.querySelector( 'ul:not(.eql-drop-generated-list)' );
         rows.forEach( function ( row ) {
-            var item = titleKey( row.itemTitle || row.item );
+            var item = scrollKey( row.itemTitle || row.item ) || titleKey( row.itemTitle || row.item );
             if ( seen.has( item ) ) { return; }
             seen.add( item );
             var target = manualTarget( row, manual, aliases );
@@ -401,11 +479,14 @@
                 anchor.href = group.href;
                 itemRow.appendChild( anchor );
             } else {
-                itemRow.appendChild( link( row ) );
+                var scroll = scrollKey( row.itemTitle ) || scrollKey( row.item );
+                if ( scroll ) { scrolls.set( itemRow, scroll ); }
+                itemRow.appendChild( link( row, scroll ) );
                 if ( row.reports >= MIN_NPC_PERCENTAGE_REPORTS ) { itemRow.appendChild( badge( row ) ); }
             }
             appendList.appendChild( itemRow );
         } );
+        groupSpells( root );
     }
     async function requestPool( npc ) {
         var api = new mw.Api(), rows = [], seen = new Set();
@@ -437,6 +518,7 @@
         if ( mounted.has( root ) ) { return; }
         mounted.add( root );
         manualItems( root );
+        groupSpells( root );
         var npc = npcTitle( root );
         if ( !npc || !mw.config.get( 'wgIsArticle' ) || mw.config.get( 'wgAction' ) !== 'view' ||
             poolRoot( root, npc ) !== root ) { return; }

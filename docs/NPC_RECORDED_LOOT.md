@@ -49,6 +49,16 @@ Very-Rare and Ultra-Rare). A reported percentage can appear on that same row
 unless an editor supplied one. A link to the spell effect alone names a
 different page.
 
+The NPC list initially collapses named scrolls under **Level 51-60 Spells**
+or **Level 60 Spells**, using the lowest and highest verified class learning
+levels in that list. Unlisted scrolls remain accessible and contribute no
+level. If none have known levels, the heading reads **Spells**. The overlay
+keeps the disclosure open if a reader expands it before reports arrive.
+Both `[[Torpor|Spell: Torpor]]` and `Spell: [[Torpor]]` identify a scroll.
+Eye of Zomm also consumes explicitly named scrolls from public NPC loot fields,
+restricted to the applicable spawn zone and instance. That optional display
+field does not establish new confirmed item sources.
+
 This is display enrichment, not a new source extractor: an ordinary wikilink
 still establishes the native reciprocal relationship described above, while a
 plain name alone does not. Linking a plain name does not claim that its page

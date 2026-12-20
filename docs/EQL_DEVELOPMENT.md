@@ -446,6 +446,20 @@ set links, hand-entered rates, keyboard focus and narrow layouts on staging.
 For a scroll, test a same-wiki `Spell:` link against a matching raw item name
 with no `itemTitle`. Expect one manual entry with its original hover and rarity.
 Check that an authored rate still wins and the effect link remains distinct.
+Check the closed scroll group before reports return. Expand it and verify
+the same disclosure stays open when more scrolls arrive. Run
+`php ops/test-eoz-spell-loot.php` for the scoped Eye of Zomm export.
+
+To update the reviewed spell reference, run
+`php maintenance/run.php /private/path/BuildSpellLootLevels.php` with the
+[read-only generator](../ops/BuildSpellLootLevels.php) outside the web root.
+Capture stdout privately. Review stderr conflicts and the diff, including
+redirect spellings and multi-class ranges. Only the name, level bounds and
+article title belong in `extensions/EQLClientData/resources/spell-loot-levels.json`.
+Copy identical bytes to Eye of Zomm's `app/spell-loot-levels.json` for release.
+The ResourceLoader package and desktop app read this locally. The generator
+does not run at page view or during scheduled dataset exports.
+
 For the kobold king example, expect Bronze Armor Set, Fine Steel Weapons and
 Classic Mid-Tier Treasures when the observed pool contains multiple pieces of
 each. The full Drop Database should still show the individual observations.
