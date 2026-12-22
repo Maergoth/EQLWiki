@@ -16,8 +16,11 @@
 	var PRIMARY = [ 'AC', 'HP', 'MP', 'END', 'STR', 'STA', 'AGI', 'DEX', 'WIS', 'INT', 'CHA',
 		'SV_MAGIC', 'SV_FIRE', 'SV_COLD', 'SV_POISON', 'SV_DISEASE' ];
 	var FLAT = [ 'HP_REGEN', 'MANA_REGEN', 'END_REGEN', 'HASTE' ];
+	var DONOR_STATS = [ 'HP', 'STR', 'STA', 'AGI', 'DEX', 'WIS', 'INT', 'CHA',
+		'SV_MAGIC', 'SV_FIRE', 'SV_COLD', 'SV_POISON', 'SV_DISEASE' ];
 	var VOID_QUALIFIERS = PRIMARY.concat( [ 'HP_REGEN', 'MANA_REGEN', 'END_REGEN' ] );
 	var ALIASES = {
+		ATK_DELAY: 'DELAY', ATTACK_DELAY: 'DELAY',
 		DAMAGE: 'DMG', BASE_DMG: 'DMG', MANA: 'MP', ENDURANCE: 'END', ENDUR: 'END',
 		BACKSTAB_DMG: 'BACKSTAB', BACKSTAB_DAMAGE: 'BACKSTAB', WEIGHT: 'WT',
 		STRENGTH: 'STR', STAMINA: 'STA', AGILITY: 'AGI', DEXTERITY: 'DEX',
@@ -67,6 +70,8 @@
 			[ 'accuracy', { perLog2: [ 0, 100 ], precision: [ 0, 3, true ] } ],
 			[ 'void', { minimumQualifiers: [ 1, VOID_QUALIFIERS.length, true ], perTier: [ 0, 100, true ] } ]
 		];
+		// A cached wiki page may briefly have the previous revision's config.
+		if ( rules.revision >= 6 ) { sections[ 0 ][ 1 ].donorPercent = [ 1, 100, true ]; }
 		return sections.every( function ( section ) {
 			var value = rules[ section[ 0 ] ], fields = section[ 1 ];
 			return exactKeys( value, Object.keys( fields ) ) && Object.keys( fields ).every( function ( key ) {
@@ -142,10 +147,53 @@
 			return ( voidEligible( stats ) ? rank * rules.void.perTier : 0 ) +
 				( rank === rules.maxTier && amplified === true ? rules.amplification.voidBonus : 0 );
 		}
-		function amplification( base, state, options ) {
+		// Calculate the donor at the last merge rank, independent of the host.
+		// Compare integer remainders so exactly half a point stays down.
+		function damageBonus( base, delay, hostDelay ) {
+			var damage = scaleStat( 'DMG', base, rules.mergeMaxTier );
+			var numerator = damage * hostDelay * rules.amplification.donorPercent;
+			var denominator = delay * 100;
+			if ( !Number.isSafeInteger( numerator ) || !Number.isSafeInteger( denominator ) ) { return null; }
+			var remainder = numerator % denominator;
+			return ( numerator - remainder ) / denominator + ( remainder > denominator / 2 ? 1 : 0 );
+		}
+		function donorStat( key, base ) {
+			return Math.floor( scaleStat( key, base, rules.mergeMaxTier ) * rules.amplification.donorPercent / 100 );
+		}
+		function normalizedWeapon( stats ) {
+			var result = Object.create( null );
+			Object.keys( stats || {} ).forEach( function ( raw ) {
+				var key = canonicalStatKey( raw ), value = stats[ raw ];
+				if ( key !== 'DMG' && key !== 'DELAY' && DONOR_STATS.indexOf( key ) < 0 && key !== 'SV_CORRUPTION' ) { return; }
+				result[ key ] = Number.isSafeInteger( value ) && ( !( key in result ) || result[ key ] === value ) ? value : null;
+			} );
+			return result.DMG > 0 && result.DELAY > 0 ? result : null;
+		}
+		/** Inputs are unranked weapon stats. An unresolved swap cannot imply a self donor. */
+		function amplificationBonuses( hostStats, donorStats ) {
+			var host = normalizedWeapon( hostStats ), donor = normalizedWeapon( donorStats );
+			if ( !host || !donor || !rules.amplification.donorPercent ) { return null; }
+			var damage = damageBonus( donor.DMG, donor.DELAY, host.DELAY );
+			if ( damage === null ) { return null; }
+			var bonuses = { DMG: damage };
+			if ( !( 'SV_CORRUPTION' in host ) ) { bonuses.SV_CORRUPTION = rules.amplification.voidBonus; }
+			DONOR_STATS.forEach( function ( key ) {
+				if ( donor[ key ] > 0 && host[ key ] !== null ) {
+					var bonus = donorStat( key, donor[ key ] );
+					if ( bonus ) { bonuses[ key ] = bonus; }
+				}
+			} );
+			return bonuses;
+		}
+		function amplification( key, base, state, options ) {
 			if ( state.full !== rules.maxTier || options.amplified !== true ) { return 0; }
 			var slots = Array.isArray( options.slots ) ? options.slots.join( ' ' ) : String( options.slots || '' );
 			if ( /^\s*AMMO(?:\s+AMMO)*\s*$/i.test( slots ) ) { return 0; }
+			if ( rules.amplification.donorPercent && base > 0 ) {
+				// A weapon's own delay cancels out of the ratio.
+				if ( key === 'DMG' ) { return damageBonus( base, 1, 1 ) || 0; }
+				if ( options.weapon && DONOR_STATS.indexOf( key ) !== -1 ) { return donorStat( key, base ); }
+			}
 			return Math.floor( Math.abs( base ) * rules.amplification.percent / 100 );
 		}
 		function weaponEligible( stats, slots ) {
@@ -173,13 +221,13 @@
 				// Neg=yes mirrors the positive curve, including truncation before restoring the sign.
 				var scaled = small ? magnitude + state.full :
 					Math.floor( magnitude + magnitude * mergeLevel( state ) / rules.primary.divisor );
-				scaled += amplification( base, state, options );
+				scaled += amplification( key, base, state, options );
 				return base < 0 ? -scaled : scaled;
 			}
 			if ( family === 'damage' || family === 'backstab' ) {
 				var level = family === 'damage' ? mergeLevel( state ) : effectiveLevel( state.full, state.fraction );
 				return base > 0 ? base + Math.floor( base * level / rules[ family ].divisor ) +
-					amplification( base, state, options ) : base;
+					amplification( key, base, state, options ) : base;
 			}
 			if ( family === 'range' ) { return base > 0 ? base + rules.range.perTier * state.full : base; }
 			if ( family === 'flat' ) { return base > 0 ? base + rules.flat.perTier * state.full : base; }
@@ -198,24 +246,36 @@
 		function scaleItemStats( stats, full, options ) {
 			stats = stats || {}; options = options || {};
 			var result = {}, keys = Object.keys( stats ), weapon = weaponEligible( stats, options.slots ), accuracyKey;
+			var swapping = options.amplified === true && options.amplificationDonor !== undefined &&
+				normalizeRank( full, 0 ).full === rules.maxTier;
+			var self = swapping ? false : options.amplified;
 			keys.forEach( function ( key ) {
 				if ( canonicalStatKey( key ) === 'ACCURACY' ) { accuracyKey = key; }
 				Object.defineProperty( result, key, { value: scaleStat( key, stats[ key ], full, {
 					fraction: options.fraction, weapon: weapon, accuracyPercent: options.accuracyPercent,
-					amplifyNegatives: options.amplifyNegatives, amplified: options.amplified, slots: options.slots
+					amplifyNegatives: options.amplifyNegatives, amplified: self, slots: options.slots
 				} ), writable: true, enumerable: true, configurable: true } );
 			} );
 			if ( normalizeRank( full, 0 ).full > 0 ) {
 				if ( weapon && !accuracyKey ) { result.ACCURACY = accuracyBonus( full, options.fraction ); }
 				// Explicit Void scales from its own base; only generate a missing field.
-				var generatedVoid = voidBonus( stats, full, options.amplified );
+				var generatedVoid = voidBonus( stats, full, self );
 				if ( generatedVoid && !keys.some( function ( key ) { return canonicalStatKey( key ) === 'SV_CORRUPTION'; } ) ) {
 					result.SV_CORRUPTION = generatedVoid;
 				}
 			}
+			if ( swapping && weapon ) {
+				var bonuses = amplificationBonuses( stats, options.amplificationDonor );
+				Object.keys( bonuses || {} ).forEach( function ( key ) {
+					var source = keys.find( function ( raw ) { return canonicalStatKey( raw ) === key; } ) || key;
+					if ( result[ source ] === undefined ) { result[ source ] = 0; }
+					if ( Number.isFinite( result[ source ] ) ) { result[ source ] += bonuses[ key ]; }
+				} );
+			}
 			return result;
 		}
 		return Object.freeze( { rules: rules, revision: rules.revision, normalizeRank: normalizeRank,
+			amplificationBonuses: amplificationBonuses,
 			canonicalStatKey: canonicalStatKey, statFamily: statFamily, effectiveLevel: effectiveLevel,
 			accuracyBonus: accuracyBonus, voidEligible: voidEligible, voidBonus: voidBonus,
 			weaponEligible: weaponEligible, scaleStat: scaleStat, scaleItemStats: scaleItemStats } );

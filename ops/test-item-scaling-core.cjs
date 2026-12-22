@@ -12,7 +12,7 @@ const clone = value => JSON.parse( JSON.stringify( value ) );
 
 assert.equal( core.validateRules( rules ), true );
 assert.equal( core.engineVersion, 2 );
-assert.equal( engine.revision, 5 );
+assert.equal( engine.revision, 6 );
 assert.equal( engine.statFamily( 'Backstab DMG' ), 'backstab' );
 assert.equal( engine.statFamily( 'Mana' ), 'primary' );
 assert.equal( engine.statFamily( 'Endurance Regen' ), 'flat' );
@@ -85,6 +85,44 @@ assert.deepEqual( engine.scaleItemStats( bow, 11 ), {
 	DMG: 94, HP: 105, STR: 16, RANGE: 310, WT: 0.1, ACCURACY: 27.5, SV_CORRUPTION: 11
 } );
 const slot = { amplified: true };
+// Unranked synthetic inputs reproducing the seven pictured +11 combinations.
+const slow = { DMG: 15, DELAY: 40, SV_DISEASE: 25, BANE_DMG: 10 };
+const fast = { DMG: 12, DELAY: 21, HP: 50, STR: 8, WIS: 8 };
+const heavy = { DMG: 4, DELAY: 60 };
+const swap = ( host, donor, rank = 11 ) =>
+	engine.scaleItemStats( host, rank, { amplified: true, amplificationDonor: donor } );
+for ( const [ host, donor, damage ] of [
+	[ slow, slow, 34 ], [ slow, fast, 36 ], [ slow, heavy, 32 ], [ fast, fast, 27 ],
+	[ fast, slow, 27 ], [ heavy, heavy, 9 ], [ heavy, slow, 12 ]
+] ) {
+	assert.equal( swap( host, donor ).DMG, damage );
+	if ( host === donor ) { assert.deepEqual( swap( host, donor ), engine.scaleItemStats( host, 11, slot ) ); }
+}
+assert.deepEqual( swap( slow, fast ), { DMG: 36, DELAY: 40, BANE_DMG: 10, SV_DISEASE: 52,
+	ACCURACY: 27.5, SV_CORRUPTION: 2, HP: 10, STR: 1, WIS: 1 } );
+assert.deepEqual( swap( fast, slow ), { DMG: 27, DELAY: 21, HP: 105, STR: 19, WIS: 19,
+	ACCURACY: 27.5, SV_CORRUPTION: 13, SV_DISEASE: 5 } );
+assert.deepEqual( engine.amplificationBonuses( heavy, { ...slow, HASTE: 40, ATTACK: 45,
+	RANGE: 100, DMG_BONUS: 12, BACKSTAB_DMG: 10, ACCURACY: 5, COLD_DMG: 4 } ),
+	{ DMG: 4, SV_CORRUPTION: 2, SV_DISEASE: 5 } );
+assert.equal( engine.amplificationBonuses( { DMG: 9, DELAY: 20 }, slow ).DMG, 1, '1.5 is an estimated half-down tie' );
+assert.equal( engine.amplificationBonuses( { DMG: 9, DELAY: 21 }, slow ).DMG, 2 );
+assert.equal( swap( { DMG: 18, DELAY: 22 }, { DMG: 51, DELAY: 53 } ).DMG, 41 );
+assert.equal( engine.scaleStat( 'DMG', 18, 11, slot ), 41 );
+assert.equal( swap( { ...slow, SV_VOID: 2, HP: null }, fast ).SV_VOID, 13 );
+assert.equal( swap( { ...slow, HP: null }, fast ).HP, null );
+assert.deepEqual( swap( slow, fast, 10 ), engine.scaleItemStats( slow, 10 ) );
+assert.deepEqual( engine.scaleItemStats( slow, 11, { ...slot, slots: 'AMMO', amplificationDonor: fast } ),
+	engine.scaleItemStats( slow, 11, { slots: 'AMMO' } ) );
+for ( const invalid of [ null, {}, { DMG: 0, DELAY: 20 }, { DMG: 1, DELAY: null },
+	{ ...fast, DELAY: -5 }, { ...fast, ATK_DELAY: 40 }, { ...fast, DMG: Number.MAX_SAFE_INTEGER } ] ) {
+	assert.equal( engine.amplificationBonuses( slow, invalid ), null );
+	assert.deepEqual( swap( slow, invalid ), engine.scaleItemStats( slow, 11 ) );
+}
+const oldRules = clone( rules );
+oldRules.revision = 5;
+delete oldRules.amplification.donorPercent;
+assert.equal( core.createEngine( oldRules ).scaleStat( 'DMG', 4, 11, slot ), 8 );
 // Paired +11 examine windows, same base and other Exaltations in both views.
 const ring = { AC: 20, HP: 5, MP: 20, END: 20, STR: 5, WT: 0.1 };
 assert.deepEqual( engine.scaleItemStats( ring, 11 ),
