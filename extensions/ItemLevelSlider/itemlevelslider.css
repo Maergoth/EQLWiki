@@ -119,6 +119,45 @@
 	gap: 0 12px;
 }
 
+/* Keep the controls visible while a narrow screen pans the fixed-width item art. */
+@media (max-width: 560px) {
+	.ils-item-wrapper:has( > .ils-donor ) {
+		max-width: 100%;
+		overflow-x: auto;
+	}
+
+	.ils-item-wrapper:has( > .ils-donor ) > .ils-slider-container,
+	.ils-item-wrapper > .ils-donor {
+		position: sticky;
+		left: 0;
+	}
+
+	.ils-item-wrapper:has( > .ils-donor ) > .ils-slider-container {
+		--ils-slider-w: clamp(50px, 100vw - 270px, 112px);
+		flex-wrap: wrap;
+		justify-content: center;
+		row-gap: 10px;
+	}
+}
+
+@media (max-width: 360px) {
+	.ils-donor .ils-donor-line {
+		display: grid;
+		grid-template-columns: 1fr auto;
+	}
+
+	.ils-donor .ils-donor-line label {
+		display: contents;
+	}
+
+	.ils-donor-line input {
+		grid-column: 1 / -1;
+		grid-row: 2;
+		box-sizing: border-box;
+		width: 100%;
+	}
+}
+
 .ils-amplified {
 	vertical-align: middle;
 	margin: 0;

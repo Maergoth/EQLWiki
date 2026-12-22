@@ -753,7 +753,7 @@
 					var shared = classes.includes( 'ALL' ) ? donor.classes : classes.filter( function ( c ) {
 						return donor.classes.includes( 'ALL' ) || donor.classes.includes( c );
 					} );
-					message += ' · ' + ( shared.length && !shared.includes( 'NONE' ) ? shared.join( ' ' ) : 'No shared class' );
+					message += ' · ' + ( shared.length && !shared.includes( 'NONE' ) ? 'Shared classes ' + shared.join( ' ' ) : 'No shared class' );
 				}
 			}
 			$status.text( message );
