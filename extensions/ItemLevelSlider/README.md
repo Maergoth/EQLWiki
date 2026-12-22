@@ -36,16 +36,40 @@ the user's saved rank.
 The [companion calculations and observations](https://github.com/kaltinril/everquest-companion/blob/85bd22b399347b8ec61740d9ebb16045d66f5d23/src/shared/itemUpgrade.ts#L40-L163)
 support +11 as a separate whole rank. The slider, including its shared
 equipment-list control, offers an unchecked Amplified checkbox only at +11.
-A filled Amplification Exaltation slot adds the floor of 20% of the absolute
-base to DMG, Backstab, AC, HP, mana, endurance, attributes and ordinary saves.
-Restore the sign for growing penalties. Shrinking penalties receive no bonus.
-Attributes display the added part separately. Numeric metadata stores the total.
-Ammo-only items skip the 20% bonus. Generated Void gains +2 even without
-qualifiers. An authored Void value suppresses this extra line.
-
-The model assumes the host base and the same-item Exaltation. Other donors,
-+11 intrinsic Void, haste, regeneration and heavy weights lack direct checks.
 A +11 name or an Augmented label alone does not establish a filled slot.
+
+Revision 6 estimates weapon damage from the donor at +10. Add
+`0.10 × donor DMG at +10 × host delay / donor delay` to the empty +11 host.
+Use integer remainders to round to nearest, keeping exact halves down.
+For the weapon's own amplification the delays cancel. Positive donor HP,
+attributes and five ordinary saves add the floor of 10% of their +10 values.
+The UI separates heroic attributes from regular points. Numeric totals
+include both. Generated Void gains +2, including on weapons without qualifying
+stats. An authored Void value suppresses generation.
+
+| Host at +11 | Empty | Own | Other donor | Result |
+| --- | ---: | ---: | --- | ---: |
+| Gnoll Slayer (final) | 31 | 34 | Arydryidriyorn | 36 |
+| Arydryidriyorn | 25 | 27 | Gnoll Slayer (final) | 27 |
+| Hammer of Exoneration | 8 (inferred) | 9 | Gnoll Slayer (final) | 12 |
+| Gnoll Slayer (final) | 31 | 34 | Hammer of Exoneration | 32 |
+
+These are estimates based on player comparisons. The Hammer swap gives
+4.5 extra damage and the observed result is 12. More halfway examples would
+help distinguish rounding policies. Delay, damage bonus, Accuracy, Attack,
+Range and bane damage receive no transfer. Shared classes are informational.
+Eligibility, haste, intrinsic Void interactions and effects need more evidence.
+
+For own amplification keep the earlier 20% of absolute base, rounded down,
+for Backstab, AC, mana, endurance, nonweapon primaries and growing penalties.
+Shrinking penalties and ammo-only items skip this addition. Do not infer
+these bonuses for different donors.
+
+On individual weapon cards **Amplified** opens a donor search. It queries
+mainspace titles after two characters, then parses only a chosen page. Require
+one matching item card and positive damage and delay. An invalid selection
+leaves the own estimate in place. **Use own** clears the selection. Donors
+are local to the card and never saved with the rank.
 
 ## Release-time synchronization
 
@@ -86,6 +110,10 @@ Engines expose:
   and scales explicit Void from its listed base using the flat
   family. The wiki DOM adapter also suppresses a generated duplicate when explicit
   Void/Corruption is present, including zero or an unknown value.
+- For a swap pass `amplificationDonor` in the options with the donor's unranked
+  stats. `amplificationBonuses(hostStats, donorStats)` returns transferable
+  deltas or null. Use unranked numeric values on both sides. Omit the donor
+  for own amplification. A null donor gives the empty-slot result.
 
 Only standalone weapon DMG scales. Elemental/bane DMG, delay and damage bonus
 remain independent. Generated damage bonuses still belong to `Template:Itembox`.

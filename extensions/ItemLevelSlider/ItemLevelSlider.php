@@ -49,7 +49,7 @@ $wgResourceModules['ext.itemLevelSlider'] = array(
 	'styles'        => array( 'itemlevelslider.css' ),
 	'localBasePath' => __DIR__,
 	'remoteExtPath' => 'ItemLevelSlider',
-	'dependencies'  => array( 'mediawiki.util' ),
+	'dependencies'  => array( 'mediawiki.util', 'mediawiki.api', 'mediawiki.Title' ),
 );
 
 class ItemLevelSliderHooks {

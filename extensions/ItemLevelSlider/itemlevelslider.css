@@ -50,6 +50,75 @@
 	white-space: nowrap;
 }
 
+.ils-donor[hidden],
+.ils-donor [hidden] {
+	display: none;
+}
+
+.ils-donor {
+	box-sizing: border-box;
+	background: #12192e;
+	color: #e0c080;
+	border: 1px solid #4a4a6a;
+	border-top: 0;
+	padding: 8px 10px;
+	font: 13px/1.45 Arial, Helvetica, sans-serif;
+}
+
+.ils-donor-line,
+.ils-donor-line label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.ils-donor-line label,
+.ils-donor input {
+	flex: 1;
+	min-width: 0;
+}
+
+.ils-donor input {
+	background: #0a0d19;
+	color: #fff;
+	border: 1px solid #67698e;
+	border-radius: 4px;
+	padding: 5px 8px;
+	font: inherit;
+}
+
+.ils-donor button {
+	font: inherit;
+	color: #ffdc82;
+	background: transparent;
+	border: 0;
+	padding: 4px;
+	cursor: pointer;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+.ils-donor button:hover,
+.ils-donor button:focus-visible {
+	background: #32365b;
+	color: #fff;
+}
+
+.ils-choices {
+	display: grid;
+}
+
+.ils-estimate {
+	color: #cddaff;
+	margin-top: 5px;
+}
+
+.ils-extra {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 12px;
+}
+
 .ils-amplified {
 	vertical-align: middle;
 	margin: 0;

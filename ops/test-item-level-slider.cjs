@@ -198,6 +198,66 @@ async function main() {
 	box.click();
 	assert.equal( bow.querySelector( '[data-ils-stat="DMG"]' ).textContent, '94' );
 
+	// Exercise a donor lookup, including a late response after a reset.
+	window.localStorage.clear();
+	window.document.body.innerHTML = card( 'Host',
+		'Slot: PRIMARY<br>Delay: 40<br>DMG: 15<br>SV DISEASE: +25<br>Class: WAR, RNG' );
+	window.eqlItemLevelSliderRefresh( window.document );
+	const host = window.document.querySelector( '.ils-item-wrapper' );
+	const picker = host.querySelector( '.ils-donor' );
+	const query = picker.querySelector( 'input' );
+	const wait = ms => new Promise( resolve => window.setTimeout( resolve, ms ) );
+	let reply;
+	window.mediaWiki.Title = { newFromText: title => ( { getNamespaceId: () => title.includes( ':' ) ? 10 : 0 } ) };
+	window.mediaWiki.Api = class {
+		get( params ) {
+			if ( params.action === 'query' ) {
+				assert.equal( params.psnamespace, 0 );
+				return Promise.resolve( { query: { prefixsearch: [ { ns: 0, title: 'Donor' } ] } } );
+			}
+			assert.equal( params.page, 'Donor' );
+			return new Promise( resolve => { reply = resolve; } );
+		}
+	};
+	const donorPage = { parse: { title: 'Donor', text: card( '<div class="itemtitle">Donor</div>',
+		'Slot: PRIMARY<br>Atk Delay: 21<br>DMG: 12<br>STR: +8 WIS: +8 HP: +50<br>Bane DMG: 80<br>Recast Delay: 300<br>Class: RNG' ) } };
+	async function lookup() {
+		input( window, query, 'Do' );
+		await wait( 270 );
+		picker.querySelector( '.ils-choices button' ).click();
+	}
+	const hostDamage = () => host.querySelector( '[data-ils-stat="DMG"]' ).textContent;
+	input( window, host.querySelector( '.ils-slider' ), 10000 );
+	assert.ok( picker.hidden );
+	assert.equal( hostDamage(), '31' );
+	host.querySelector( '.ils-amplified' ).click();
+	assert.equal( hostDamage(), '34' );
+	assert.ok( !picker.hidden );
+	await lookup();
+	reply( donorPage );
+	await wait( 0 );
+	assert.equal( hostDamage(), '36' );
+	assert.match( picker.textContent, /34 → 36 DMG .*Ratio 0\.9 .*RNG/ );
+	assert.match( host.querySelector( '.ils-extra' ).textContent, /HP: \+10/ );
+	assert.equal( host.querySelectorAll( '.ils-extra .ils-amp-bonus' ).length, 2 );
+	assert.equal( host.querySelector( '[data-ils-stat="SV_DISEASE"]' ).textContent, '+52' );
+	assert.equal( host.querySelector( '.ils-void-resist' ).textContent, 'SV VOID: +2' );
+	await lookup();
+	reply( { parse: { title: 'Donor', text: donorPage.parse.text.repeat( 2 ) } } );
+	await wait( 0 );
+	assert.match( picker.textContent, /No single weapon/ );
+	assert.equal( hostDamage(), '34' );
+	assert.equal( host.querySelector( '.ils-extra' ), null );
+	await lookup();
+	picker.querySelector( '.ils-self' ).click();
+	reply( donorPage );
+	await wait( 0 );
+	assert.equal( hostDamage(), '34' );
+	assert.equal( query.value, '' );
+	host.querySelector( '.ils-amplified' ).click();
+	assert.ok( picker.hidden );
+	assert.equal( hostDamage(), '31' );
+
 	// Primary/weight and contextual Void also flow through the injected engine.
 	window.localStorage.clear();
 	window.document.body.innerHTML = card( 'Shared numeric boundaries',

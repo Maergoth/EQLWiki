@@ -325,6 +325,12 @@ Wu's Fist of Mastery moves from DMG 32 at +10 to 33 and 36 at +11, with
 Accuracy +27.5% in both +11 states and Void +2 only when amplified.
 Check the same control on a mixed equipment list, then reset to +0.
 
+On Gnoll Slayer (final) verify 31 empty, 34 with its own amplification and
+36 with Arydryidriyorn. Confirm +10 HP, heroic STR and WIS +1, SV Disease
+52 and the shared RNG class. Use own resets to 34. On Hammer of Exoneration,
+the final Gnoll Slayer donor gives 12. Check that clearing a search while a
+request is pending prevents that response from changing the card.
+
 For ItemLevelSlider, check Backstab and Accuracy inside article and hover item
 frames at rank zero, a whole rank, and fractional progress. Backstab uses the
 original Backstab field independently of DMG; check `BACKSTAB`, `BACKSTAB DMG`,
