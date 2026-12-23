@@ -15,8 +15,11 @@
     "includes/ServiceWiring.php"
   ],
   "MessagesDirs": { "EQLClientData": [ "i18n" ] },
-  "AvailableRights": [ "eoz-submit-observations" ],
-  "GroupPermissions": { "user": { "eoz-submit-observations": true } },
+  "AvailableRights": [ "eoz-submit-observations", "eql-manage-app-keys" ],
+  "GroupPermissions": {
+    "user": { "eoz-submit-observations": true },
+    "sysop": { "eql-manage-app-keys": true }
+  },
   "GrantPermissions": { "eozobservations": { "eoz-submit-observations": true } },
   "APIModules": {
     "eqldrops": {
@@ -42,12 +45,20 @@
     }
   },
   "SpecialPages": {
+    "ApiKeys": {
+      "class": "EQLClientData\\SpecialApiKeys"
+    },
     "DropDatabase": {
       "class": "EQLClientData\\SpecialDropDatabase",
       "services": [ "EQLClientData.DropDatabaseRepository" ]
     }
   },
   "ResourceModules": {
+    "ext.eqlAppKeys.styles": {
+      "styles": [ "resources/app-keys.css" ],
+      "localBasePath": "",
+      "remoteExtPath": "EQLClientData"
+    },
     "ext.eqlDropDatabase.browser": {
       "scripts": [ "resources/drop-database-browser.js" ],
       "styles": [ "resources/drop-database.css" ],
@@ -69,6 +80,10 @@
     }
   },
   "HookHandlers": {
+    "appKeys": {
+      "class": "EQLClientData\\AppKeyHook",
+      "services": [ "MainConfig" ]
+    },
     "main": {
       "class": "EQLClientData\\Hooks",
       "services": [
@@ -78,6 +93,7 @@
     }
   },
   "Hooks": {
+    "ApiCheckCanExecute": "appKeys",
     "LoadExtensionSchemaUpdates": "EQLClientData\\SchemaHooks::onLoadExtensionSchemaUpdates",
     "BeforePageDisplay": "main",
     "PageSaveComplete": "main",
@@ -85,6 +101,7 @@
     "PageMoveComplete": "main"
   },
   "config": {
+    "EQLClientDataAppKeyDirectory": { "value": "" },
     "EQLClientDataPlayerMaxLevel": { "value": 50 },
     "EQLClientDataEnableObservations": { "value": false },
     "EQLClientDataObservationRequireConfirmedEmail": { "value": true },

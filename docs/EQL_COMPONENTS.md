@@ -306,6 +306,10 @@ testing. Standard permissions are described in the [MediaWiki user rights manual
 version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations). Start with `extension.json`, `includes/Hooks.php`,
 `includes/ApiMetadata.php`, and `includes/ConfigRepository.php`.
 
+- [API keys and signed lookups](CLIENT_API.md#app-keys-and-signed-lookups) use
+  `Special:ApiKeys`, `AppKeyHook`, `AppKeyRegistry`, `AppKeyUsage` and `AppDevice`.
+  The private registry requires separate installation. Named app credentials and
+  anonymous device proofs do not grant account permissions.
 - The read-only `action=eqlmetadata` API requires **POST**. Pipe-delimited titles
   are capped by `EQLClientDataApiMaxTitles` (configured 500). Skin requests batch
   450 titles; retain the response/normalization contract.
