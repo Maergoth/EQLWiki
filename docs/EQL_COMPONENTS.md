@@ -316,6 +316,10 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
   use `AppAccessPolicy` and the Action and REST permission hooks in `AppKeyHook`.
   The private app list is independent of login and cutoff. Publish the rights
   settings and wiki notices separately. API restrictions do not revoke CC BY-SA.
+- [Page crawler restrictions](CLIENT_API.md#page-crawling) use `CrawlerAccessHook`
+  and the same product matching with a separate, empty-by-default list. The hook
+  covers index.php, including raw and export requests, without changing the
+  discovery policy or the API error format.
 - The read-only `action=eqlmetadata` API requires **POST**. Pipe-delimited titles
   are capped by `EQLClientDataApiMaxTitles` (configured 500). Skin requests batch
   450 titles; retain the response/normalization contract.

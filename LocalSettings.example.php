@@ -406,6 +406,8 @@ $wgOnlyUserEditUserPage = true;
 wfLoadExtension( 'EQLClientData' );
 // Optional exact product and app names for API restrictions. Keep the live list private.
 // $wgEQLClientDataBlockedApps = [ 'ExampleApp', 'ExampleApp-wiki-sync' ];
+// Independent opt-in for wiki pages, raw text, history and special pages.
+// $wgEQLClientDataBlockedCrawlers = [ 'ExampleApp', 'ExampleApp-wiki-sync' ];
 // Activate only after initializing a separate private registry for this wiki.
 // $wgEQLClientDataAppKeyDirectory = dirname( __DIR__ ) . '/eql-app-keys';
 // $wgAllowedCorsHeaders[] = 'X-EQL-App-Key';

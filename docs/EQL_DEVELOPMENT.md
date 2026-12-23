@@ -541,6 +541,12 @@ replace account preference lists.
 
 ## API access and license checks
 
+Run `php ops/test-crawler-access.php` for the separate page restriction.
+Check raw, history, export, article and HEAD requests with a listed fixture
+and with unrelated tools. Confirm normal content before and after a denied
+request at the same URL. Compare robots.txt and the sitemap with their previous
+responses. Simulated crawler headers test routing only, not actual indexing.
+
 Run the [API tests](CLIENT_API.md#installation-and-recovery) with SQLite and
 OpenSSL. The app key test includes both permission hooks, synthetic client
 names, login, cutoff and key handling. Verify the deployed Action and REST
