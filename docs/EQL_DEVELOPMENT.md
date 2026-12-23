@@ -330,6 +330,10 @@ Check the same control on a mixed equipment list, then reset to +0.
 Run `php ops/test-amplification-catalog.php` alongside the engine and slider
 tests. With the Kunark catalog, Gnoll Slayer (final) should show 31 empty,
 34 with its own amplification and 39 as Warrior with Blackstone Maul.
+That swap leaves Primary only. Check that Use own restores Primary and
+Secondary. A ranged-only donor should disappear from the list and fail
+the manual fallback. A Primary/Range donor must leave only Primary on
+this sword. The engine suite covers every pair of weapon slot combinations.
 Switch to Ranger, select Arydryidriyorn and confirm 36, +10 HP, heroic STR
 and WIS +1, SV Disease 52 and the shared RNG class. Use own resets to 34.
 On Hammer of Exoneration check Warrior and Necromancer for 26 with Rod

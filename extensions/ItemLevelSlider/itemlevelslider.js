@@ -602,8 +602,7 @@
 		arrangeDamageRow( $itemdata );
 
 		var $damage = $itemdata.find( '.ils-stat[data-ils-stat="DMG"]' ).first();
-		var slotMatch = rawText.match( /\bSlot\s*:\s*([^\r\n]*)/i );
-		var slots = slotMatch ? slotMatch[ 1 ] : '';
+		var slots = slotLine( rawText );
 		$itemdata.data( 'ils-slots', slots );
 		var weapon = scaling.weaponEligible( {
 			DMG: $damage.length ? Number( $damage.attr( 'data-ils-base' ) ) : 0
@@ -629,6 +628,11 @@
 		text.replace( /\bRecast\s+Delay:/gi, '' ).replace( /\bDelay:\s*(\d+(?:\.\d+)?)\b/gi,
 			function ( _, value ) { delays.push( Number( value ) ); } );
 		return delays.length && delays.every( function ( value ) { return value === delays[ 0 ]; } ) ? delays[ 0 ] : 0;
+	}
+
+	function slotLine( text ) {
+		var lines = text.match( /\bSlot[ \t]*:[^\r\n]*/gi );
+		return lines && lines.length === 1 ? lines[ 0 ].split( ':' )[ 1 ].trim() : '';
 	}
 
 	function weaponClasses( text ) {
@@ -857,6 +861,13 @@
 		return codes.length === 1 ? codes[ 0 ] + ' only' : codes.join( ' / ' );
 	}
 
+	function slotRestriction( host, slots ) {
+		if ( slots.length === host.slots.length ) { return ''; }
+		return ' · ' + slots.map( function ( slot ) {
+			return slot === 'RANGE' ? 'Ranged' : slot[ 0 ] + slot.slice( 1 ).toLowerCase();
+		} ).join( ' / ' ) + ( slots.length === 1 ? ' only' : '' );
+	}
+
 	function rankedPicker( $panel, host, donors, refresh ) {
 		var results, selection, rankedFor;
 		$panel.html(
@@ -896,7 +907,9 @@
 				.text( delta ? signedDelta( delta ) + ' DMG (' + signedDelta( Number( ( delta * 100 / results.own ).toFixed( 1 ) ) ) +
 					'%) vs own' : row ? 'Same damage as own' : 'Own amplification' );
 			var detail = 'Estimate · Ratio ' + ( damage / host.stats.DELAY ).toFixed( 3 );
-			if ( row ) { detail += ' · Usable by ' + classLabel( row.resultClasses ); }
+			if ( row ) {
+				detail += ' · Usable by ' + classLabel( row.resultClasses ) + slotRestriction( host, row.resultSlots );
+			}
 			$details.text( detail );
 			$changes.empty();
 			if ( row && Object.keys( row.changes ).length ) {
@@ -940,6 +953,7 @@
 				}
 				var restriction = row.resultClasses.length < host.classes.length ?
 					' · ' + classLabel( row.resultClasses ) : '';
+				restriction += slotRestriction( host, row.resultSlots );
 				group.appendChild( new Option( row.item.title + ' · ' +
 					( row.delta ? signedDelta( row.delta ) + ' DMG' : 'Tie' ) + restriction, row.item.title ) );
 			} );
@@ -984,7 +998,7 @@
 		var card = cards[ 0 ], stats = {};
 		card.querySelectorAll( 'br' ).forEach( function ( br ) { br.replaceWith( '\n' ); } );
 		var text = card.textContent.replace( /\u00a0/g, ' ' );
-		if ( !/\bSlot\s*:[^\n]*\b(?:PRIMARY|SECONDARY|RANGE)\b/i.test( text ) ) { return null; }
+		var slots = scaling.weaponSlots( slotLine( text ) );
 		stats.DELAY = weaponDelay( text );
 		text.split( /\r?\n/ ).forEach( function ( line ) {
 			if ( !/^\s*(?:DMG|DAMAGE|AC|HP|MP|MANA|END|STR|STA|AGI|DEX|WIS|INT|CHA|SV \w+)\s*:/i.test( line ) ) { return; }
@@ -994,7 +1008,7 @@
 				stats[ key ] = key in stats ? null : Number( sign + num );
 			} );
 		} );
-		return { title: page.title, stats: stats, classes: weaponClasses( text ) };
+		return { title: page.title, stats: stats, classes: weaponClasses( text ), slots: slots };
 	}
 
 	function donorPicker( $bar, $card, refresh ) {
@@ -1006,12 +1020,12 @@
 		var $title = $card.parent().prev( '.itemtopbg' ).find( '.itemtitle' );
 		var host = {
 			title: $title.length === 1 ? $title.text().trim() : '',
-			stats: stats, classes: $card.data( 'ils-classes' ), slots: $card.data( 'ils-slots' ),
+			stats: stats, classes: $card.data( 'ils-classes' ), slots: scaling.weaponSlots( $card.data( 'ils-slots' ) ),
 			amplifyNegatives: $card.attr( 'data-ils-neg' ) === '1',
 			iconUrl: $card.find( '.itemicon img' ).first().attr( 'src' )
 		};
 		var loading = false, pick;
-		if ( !host.title || !host.classes.length || !/\b(?:PRIMARY|SECONDARY|RANGE)\b/i.test( host.slots ) ||
+		if ( !host.title || !host.classes.length || !host.slots.length ||
 			$card.find( '[data-ils-stat="DMG"]' ).length !== 1 ) {
 			pick = manualPicker( $panel, host, refresh );
 		}
@@ -1123,17 +1137,24 @@
 				mounted = true;
 			}
 			var allowed = codes.length ? scaling.amplificationClasses( card.classes, codes ) : card.classes;
-			$query.prop( 'disabled', !!loading || !allowed.length );
+			$query.prop( 'disabled', !!loading || !allowed.length || !card.slots.length );
 			$reset.prop( 'hidden', !$query.val() );
-			if ( loading || !allowed.length ) {
+			if ( loading || !allowed.length || !card.slots.length ) {
 				clear();
-				$status.text( loading ? 'Checking character…' : !card.classes.length ?
+				$status.text( loading ? 'Checking character…' : !card.slots.length ?
+					'Weapon slots unavailable. Cannot verify a swap.' : !card.classes.length ?
 					'Weapon classes unavailable. Cannot verify a swap.' :
 					'No matching class. This weapon requires ' + card.classes.join( ' / ' ) + '.' );
 				return null;
 			}
 			var message = 'Estimate · Own amplification ' + own + ' DMG';
 			if ( donor ) {
+				var slots = scaling.amplificationSlots( card.slots, donor.slots );
+				if ( !slots.length ) {
+					$status.text( donor.slots.length ? 'No shared weapon slot. This swap is unavailable.' :
+						'Donor slots unavailable. Cannot verify a swap.' );
+					return null;
+				}
 				var shared = scaling.amplificationClasses( card.classes, donor.classes );
 				if ( !shared.some( function ( code ) { return allowed.includes( code ); } ) ) {
 					$status.text( !donor.classes.length ? 'Donor classes unavailable. Cannot verify a swap.' :
@@ -1145,36 +1166,36 @@
 					amplified: true, amplificationDonor: donor.stats
 				} );
 				$status.text( 'Estimate · ' + own + ' → ' + result.DMG + ' DMG · Ratio ' +
-					trimNumber( result.DMG / host.DELAY, 3 ) + ' · Usable by ' + classLabel( shared ) );
-				return { item: donor, resultClasses: shared };
+					trimNumber( result.DMG / host.DELAY, 3 ) + ' · Usable by ' + classLabel( shared ) +
+					slotRestriction( card, slots ) );
+				return { item: donor, resultClasses: shared, resultSlots: slots };
 			}
 			$status.text( message );
 			return null;
 		};
 	}
 
-	// Replace only a complete plain-text Class line. Keep authored markup intact
+	// Replace only complete plain-text lines. Keep authored markup intact
 	// and restore its original punctuation and spacing when the preview ends.
-	function showResultClasses( $card, preview ) {
-		var base = $card.data( 'ils-classes' );
-		var narrowed = preview && preview.resultClasses.length < base.length;
-		var line = $card.data( 'ils-class-line' );
+	function showRestriction( $card, key, base, result, pattern, parse ) {
+		var narrowed = result && result.length < base.length;
+		var line = $card.data( key );
 		if ( !line && narrowed ) {
 			var walker = document.createTreeWalker( $card[ 0 ], NodeFilter.SHOW_TEXT ), node, match;
 			while ( ( node = walker.nextNode() ) ) {
-				match = node.nodeValue.match( /\bClass[ \t]*:[ \t]*([A-Za-z,\u00a0 \t]+)(?=\r?\n|$)/i );
-				if ( !match || weaponClasses( match[ 0 ] ).join() !== base.join() ) { continue; }
+				match = node.nodeValue.match( pattern );
+				if ( !match || parse( match[ 0 ] ).join() !== base.join() ) { continue; }
 				var text = node.splitText( match.index + match[ 0 ].length - match[ 1 ].length );
 				text.splitText( match[ 1 ].length );
 				var span = document.createElement( 'span' );
 				text.replaceWith( span );
 				line = { span: span, original: text.nodeValue };
-				$card.data( 'ils-class-line', line );
+				$card.data( key, line );
 				break;
 			}
 		}
 		if ( line ) {
-			line.span.textContent = narrowed ? preview.resultClasses.join( ' ' ) : line.original;
+			line.span.textContent = narrowed ? result.join( ' ' ) : line.original;
 			line.span.classList.toggle( 'ils-modified', !!narrowed );
 		}
 	}
@@ -1185,7 +1206,11 @@
 		var amplifyNegatives = $container.attr( 'data-ils-neg' ) === '1';
 		var bases = $container.data( 'ils-bases' );
 		var transfer = preview && scaling.amplificationBonuses( bases, preview.item.stats );
-		showResultClasses( $container, preview );
+		showRestriction( $container, 'ils-class-line', $container.data( 'ils-classes' ), preview && preview.resultClasses,
+			/\bClass[ \t]*:[ \t]*([A-Za-z,\u00a0 \t]+)(?=\r?\n|$)/i, weaponClasses );
+		showRestriction( $container, 'ils-slot-line', scaling.weaponSlots( $container.data( 'ils-slots' ) ),
+			preview && preview.resultSlots, /\bSlot[ \t]*:[ \t]*([A-Za-z,\/|\u00a0 \t]+)(?=\r?\n|$)/i,
+			function ( text ) { return scaling.weaponSlots( slotLine( text ) ); } );
 		$container.find( '.ils-extra' ).remove();
 
 		$container.find( '.ils-stat' ).each( function () {

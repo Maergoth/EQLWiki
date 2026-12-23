@@ -605,9 +605,10 @@ from item screenshots, not published game formulas. Important contracts:
   Weapon cards request `action=eqlamplificationdonors` on demand. The
   extension's AmplificationCatalog reads public weapon fields from the local
   Eye of Zomm snapshot. Both clients rank by +11 damage gain across selected
-  classes that can use both weapons. The amplified weapon retains only
-  classes listed on both sides. Both automatic and manual comparisons
-  check the build against that intersection. The donor stays on that card. The wiki
+  classes that can use both weapons. The amplified weapon keeps only the
+  shared classes and shared weapon slots. Automatic and manual comparisons
+  require a compatible class and an explicit slot in common. Both restrictions
+  appear on the card during the preview. The donor stays on that card. The wiki
   remembers up to three classes across cards. A single published character
   supplies the default through the private [myclasses lookup](PLAYER_LIST.md#class-combinations-for-weapon-comparisons).
   Explicit choices use the named account option `userjs-eql-amp-classes-v1`

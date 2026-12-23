@@ -62,8 +62,8 @@ async function checkClassPreferences() {
 					}
 					assert.equal( args.action, 'eqlamplificationdonors' );
 					return { eqlamplificationdonors: { items: [
-						{ title: 'Rod', stats: { DMG: 60, DELAY: 40 }, classes: [ 'NEC' ] },
-						{ title: 'Staff', stats: { DMG: 50, DELAY: 50 }, classes: [ 'MNK' ] }
+						{ title: 'Rod', slots: [ 'PRIMARY' ], stats: { DMG: 60, DELAY: 40 }, classes: [ 'NEC' ] },
+						{ title: 'Staff', slots: [ 'PRIMARY' ], stats: { DMG: 50, DELAY: 50 }, classes: [ 'MNK' ] }
 					] } };
 				}
 				async saveOption( k, v, args ) {
@@ -344,7 +344,7 @@ async function main() {
 	// Exercise a donor lookup, including a late response after a reset.
 	window.localStorage.clear();
 	window.document.body.innerHTML = card( 'Host',
-		'Slot: PRIMARY<br>Delay: 40<br>DMG: 15<br>SV DISEASE: +25<br>Class: WAR, RNG' );
+		'Slot: PRIMARY, RANGE<br>Delay: 40<br>DMG: 15<br>SV DISEASE: +25<br>Class: WAR, RNG' );
 	window.eqlItemLevelSliderRefresh( window.document );
 	const host = window.document.querySelector( '.ils-item-wrapper' );
 	const picker = host.querySelector( '.ils-donor' );
@@ -386,6 +386,8 @@ async function main() {
 	assert.equal( host.querySelector( '[data-ils-stat="SV_DISEASE"]' ).textContent, '+52' );
 	assert.equal( host.querySelector( '.ils-void-resist' ).textContent, 'SV VOID: +2' );
 	assert.match( host.querySelector( '.itemdata' ).textContent, /Class: RNG/ );
+	assert.match( picker.textContent, /Primary only/ );
+	assert.match( host.querySelector( '.itemdata' ).textContent, /Slot: PRIMARYDelay/ );
 	const manualBox = code => Array.from( picker.querySelectorAll( '.ils-donor-class' ) ).find( b => b.value === code );
 	manualBox( 'WAR' ).click();
 	manualBox( 'SHM' ).click();
@@ -393,10 +395,23 @@ async function main() {
 	assert.equal( hostDamage(), '34', 'class change removes invalid manual stats immediately' );
 	assert.equal( host.querySelector( '.ils-extra' ), null );
 	assert.match( host.querySelector( '.itemdata' ).textContent, /Class: WAR, RNG/ );
+	assert.match( host.querySelector( '.itemdata' ).textContent, /Slot: PRIMARY, RANGE/ );
 	manualBox( 'RNG' ).click();
 	assert.equal( hostDamage(), '36' );
 	picker.querySelector( '.ils-class-toggle' ).click();
 	picker.querySelector( '.ils-clear' ).click();
+	for ( const [ replacement, message ] of [
+		[ 'Slot: SECONDARY', /No shared weapon slot/ ], [ 'Range: 200', /Donor slots unavailable/ ],
+		[ 'Slot: AMMO', /Donor slots unavailable/ ], [ 'Slot: PRIMARY<br>Slot: RANGE', /Donor slots unavailable/ ]
+	] ) {
+		await lookup();
+		reply( { parse: { title: 'Donor', text: donorPage.parse.text.replace( 'Slot: PRIMARY', replacement ) } } );
+		await wait( 0 );
+		assert.match( picker.textContent, message );
+		assert.equal( hostDamage(), '34' );
+		assert.match( host.querySelector( '.itemdata' ).textContent, /Slot: PRIMARY, RANGE/ );
+		assert.equal( host.querySelector( '.ils-extra' ), null );
+	}
 	for ( const [ replacement, message ] of [ [ 'Class: SHM', /No shared class/ ], [ '', /Donor classes unavailable/ ] ] ) {
 		await lookup();
 		reply( { parse: { title: 'Donor', text: donorPage.parse.text.replace( 'Class: RNG', replacement ) } } );
@@ -449,7 +464,7 @@ async function main() {
 			return new Promise( resolve => { resolveIndex = resolve; } );
 		}
 	};
-	window.document.body.innerHTML = weapon( 'Offline', 'WAR' ) + weapon( 'Host', 'WAR, RNG' ) +
+	window.document.body.innerHTML = weapon( 'Offline', 'WAR' ) + weapon( 'Host', 'WAR, RNG' ).replace( 'Slot: PRIMARY', 'Slot: PRIMARY SECONDARY' ) +
 		weapon( 'Heavy', 'WAR SHD MNK SHM NEC', 'Delay: 60<br>DMG: 4' ) +
 		weapon( 'Tie', 'SHD', 'Delay: 22<br>DMG: 18' ) + weapon( 'Universal', 'ALL EXCEPT WAR RNG' ) +
 		weapon( 'Bardic weapon', 'BRD ROG ENC' ) +
@@ -473,13 +488,15 @@ async function main() {
 	assert.equal( calls, 2 );
 	const maul = { title: 'Maul', stats: { DMG: 51, DELAY: 53, STR: 5 }, slots: [ 'PRIMARY' ],
 		classes: [ 'WAR', 'SHD' ], iconUrl: '/images/maul.png' };
-	const blade = { title: 'Blade', stats: { DMG: 12, DELAY: 21, HP: 50 }, classes: [ 'RNG' ] };
+	const blade = { title: 'Blade', slots: [ 'SECONDARY', 'RANGE' ], stats: { DMG: 12, DELAY: 21, HP: 50 }, classes: [ 'RNG' ] };
 	resolveIndex( { eqlamplificationdonors: { items: [
 		maul, blade,
-		{ title: 'Rod', stats: { DMG: 60, DELAY: 40 }, classes: [ 'NEC' ] },
-		{ title: 'Restricted', stats: { DMG: 40, DELAY: 40 }, classes: [ 'SHM', 'ROG', 'BER' ] },
-		{ title: 'Twin', stats: { DMG: 12, DELAY: 21 }, classes: [ 'RNG' ] },
-		{ title: 'Slow', stats: { DMG: 4, DELAY: 60 }, classes: [ 'WAR' ], iconUrl: 'https://untrusted.invalid/not-a-local-icon' },
+		{ title: 'Bow', stats: { DMG: 99, DELAY: 10 }, classes: [ 'WAR' ], slots: [ 'RANGE' ] },
+		{ title: 'Unverified', stats: { DMG: 99, DELAY: 10 }, classes: [ 'WAR' ] },
+		{ title: 'Rod', slots: [ 'PRIMARY' ], stats: { DMG: 60, DELAY: 40 }, classes: [ 'NEC' ] },
+		{ title: 'Restricted', slots: [ 'PRIMARY' ], stats: { DMG: 40, DELAY: 40 }, classes: [ 'SHM', 'ROG', 'BER' ] },
+		{ title: 'Twin', slots: [ 'PRIMARY', 'SECONDARY' ], stats: { DMG: 12, DELAY: 21 }, classes: [ 'RNG' ] },
+		{ title: 'Slow', slots: [ 'PRIMARY' ], stats: { DMG: 4, DELAY: 60 }, classes: [ 'WAR' ], iconUrl: 'https://untrusted.invalid/not-a-local-icon' },
 		{ ...maul, title: 'Host' }, { ...maul, title: 'Event', event: true },
 		{ ...maul, title: 'Ammo', slots: [ 'AMMO' ] }, { ...maul, title: 'Unknown', classes: [] }
 	] } } );
@@ -494,7 +511,8 @@ async function main() {
 	assert.equal( sword.querySelector( '.ils-donor-choice span' ).textContent, 'Maul' );
 	assert.equal( damageOf( sword ), '39' );
 	assert.match( messages( sword ), /34 → 39 DMG.*\+5 DMG \(\+14\.7%\).*Ratio 0\.975.*Usable by WAR only/ );
-	assert.match( selectOf( sword ).selectedOptions[ 0 ].textContent, /WAR only/ );
+	assert.match( selectOf( sword ).selectedOptions[ 0 ].textContent, /WAR only · Primary only/ );
+	assert.match( sword.querySelector( '.itemdata' ).textContent, /Slot: PRIMARYDelay/ );
 	assert.equal( sword.querySelector( '.itemdata' ).textContent.match( /Class: (.*?)Race/ )[ 1 ], 'WAR' );
 	assert.match( messages( sword ), /\+1 Heroic STR.*−5 SV Disease/ );
 	assert.equal( sword.querySelector( '.ils-donor img' ).src, 'https://example.invalid/images/maul.png' );
@@ -507,12 +525,15 @@ async function main() {
 	assert.equal( selectOf( sword ).value, 'Maul', 'best from either selected class' );
 	classBox( sword, 'WAR' ).click();
 	assert.equal( selectOf( sword ).value, 'Blade', 'equal damage favors more HP' );
+	assert.match( messages( sword ), /RNG only · Secondary only/ );
+	assert.match( sword.querySelector( '.itemdata' ).textContent, /Slot: SECONDARYDelay/ );
 	assert.match( sword.querySelector( '.ils-donor-head' ).textContent, /Tied for best/ );
 	assert.equal( damageOf( sword ), '36' );
 	assert.match( messages( sword ), /\+10 HP/ );
 	assert.equal( sword.querySelector( '.ils-ratio-value' ).textContent, '(0.9)' );
 	sword.querySelector( '.ils-self' ).click();
 	assert.equal( sword.querySelector( '.ils-donor-choice span' ).textContent, 'Own amplification' );
+	assert.match( sword.querySelector( '.itemdata' ).textContent, /Slot: PRIMARY SECONDARYDelay/ );
 	assert.equal( damageOf( sword ), '34' );
 	assert.equal( sword.querySelector( '.ils-extra' ), null );
 	sword.querySelector( '.ils-self' ).click();
