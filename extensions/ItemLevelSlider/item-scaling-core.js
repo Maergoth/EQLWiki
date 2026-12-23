@@ -274,7 +274,62 @@
 			}
 			return result;
 		}
+		// Adapters resolve eras and ALL EXCEPT before calling. A donor is eligible
+		// only when the chosen class can use both weapons. Rank the rounded result,
+		// not the unrounded donor ratio. Never replace an equally good own slot.
+		function rankAmplificationDonors( host, donors, classCode ) {
+			function identity( item ) {
+				return item && typeof item.title === 'string' ?
+					item.title.replace( /[_\s]+/g, ' ' ).trim().toLowerCase() : '';
+			}
+			function allowed( item ) {
+				return item && Array.isArray( item.classes ) && item.classes.includes( classCode ) &&
+					!item.classes.includes( 'NONE' ) && ( !item.slots ||
+						/\b(?:PRIMARY|SECONDARY|RANGE)\b/i.test( String( item.slots ) ) );
+			}
+			var title = identity( host );
+			if ( !title || !Array.isArray( donors ) || !allowed( host ) ||
+				!/^(WAR|CLR|PAL|RNG|SHD|DRU|MNK|BRD|ROG|SHM|NEC|WIZ|MAG|ENC|BST|BER)$/.test( classCode ) ||
+				!amplificationBonuses( host.stats, host.stats ) ) { return null; }
+			var options = { slots: host.slots, amplifyNegatives: host.amplifyNegatives === true };
+			var empty = scaleItemStats( host.stats, rules.maxTier, options );
+			options.amplified = true;
+			var own = scaleItemStats( host.stats, rules.maxTier, options );
+			var ownBonuses = {}, ranked = [], byTitle = new Map();
+			Object.keys( own ).forEach( function ( raw ) {
+				var key = canonicalStatKey( raw );
+				if ( key === 'DMG' ) { return; }
+				var change = own[ raw ] - ( empty[ raw ] || 0 );
+				if ( Number.isFinite( change ) && change ) { ownBonuses[ key ] = change; }
+			} );
+			if ( !Number.isFinite( empty.DMG ) || !Number.isFinite( own.DMG ) ) { return null; }
+			donors.forEach( function ( item ) {
+				var key = identity( item );
+				if ( key && key !== title ) { byTitle.set( key, byTitle.has( key ) ? null : item ); }
+			} );
+			byTitle.forEach( function ( item ) {
+				if ( !allowed( item ) || item.event ) { return; }
+				var bonuses = amplificationBonuses( host.stats, item.stats );
+				if ( !bonuses ) { return; }
+				var damage = empty.DMG + bonuses.DMG, changes = {};
+				Object.keys( Object.assign( {}, ownBonuses, bonuses ) ).forEach( function ( key ) {
+					var delta = ( bonuses[ key ] || 0 ) - ( ownBonuses[ key ] || 0 );
+					if ( key !== 'DMG' && delta ) { changes[ key ] = delta; }
+				} );
+				ranked.push( { item: item, damage: damage, delta: damage - own.DMG,
+					bonuses: bonuses, changes: changes } );
+			} );
+			ranked.sort( function ( a, b ) {
+				return b.damage - a.damage || ( b.bonuses.HP || 0 ) - ( a.bonuses.HP || 0 ) ||
+					a.item.title.localeCompare( b.item.title, 'en' );
+			} );
+			var best = ranked.length && ranked[ 0 ].delta > 0 ? ranked[ 0 ] : null;
+			return { empty: empty.DMG, own: own.DMG, ranked: ranked, best: best, ownBonuses: ownBonuses,
+				upgrades: ranked.filter( function ( row ) { return row.delta > 0; } ).length,
+				ties: ranked.filter( function ( row ) { return row.damage === ( best ? best.damage : own.DMG ); } ).length };
+		}
 		return Object.freeze( { rules: rules, revision: rules.revision, normalizeRank: normalizeRank,
+			rankAmplificationDonors: rankAmplificationDonors,
 			amplificationBonuses: amplificationBonuses,
 			canonicalStatKey: canonicalStatKey, statFamily: statFamily, effectiveLevel: effectiveLevel,
 			accuracyBonus: accuracyBonus, voidEligible: voidEligible, voidBonus: voidBonus,

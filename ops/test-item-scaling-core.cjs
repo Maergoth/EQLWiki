@@ -120,6 +120,32 @@ for ( const invalid of [ null, {}, { DMG: 0, DELAY: 20 }, { DMG: 1, DELAY: null 
 	assert.deepEqual( swap( slow, invalid ), engine.scaleItemStats( slow, 11 ) );
 }
 const oldRules = clone( rules );
+const weaponRow = ( title, stats, classes = [ 'WAR' ] ) => ( { title, stats, classes, slots: [ 'PRIMARY' ] } );
+const host = weaponRow( 'Test host', slow, [ 'WAR', 'RNG' ] );
+const good = weaponRow( 'Test maul', { DMG: 51, DELAY: 53, STR: 5 } );
+const betterHP = weaponRow( 'Z test maul', { DMG: 51, DELAY: 53, HP: 50 } );
+const archer = weaponRow( 'Archer dagger', fast, [ 'RNG' ] );
+const pool = [ host, good, betterHP, archer, weaponRow( 'Test_host', fast ),
+	weaponRow( 'Test rod', { DMG: 60, DELAY: 40 }, [ 'NEC' ] ),
+	{ ...weaponRow( 'Event', { DMG: 175, DELAY: 20 } ), event: true },
+	weaponRow( 'Unknown', fast, [] ), weaponRow( 'Bad', { DMG: 9 } ),
+	weaponRow( 'Dupe', fast ), weaponRow( 'dupe', fast ), { ...weaponRow( 'Ammo', fast ), slots: [ 'AMMO' ] } ];
+const ranking = engine.rankAmplificationDonors( host, pool, 'WAR' );
+assert.deepEqual( ranking.ranked.map( r => r.item.title ), [ 'Z test maul', 'Test maul' ] );
+assert.deepEqual( [ ranking.empty, ranking.own, ranking.best.damage, ranking.best.delta, ranking.upgrades, ranking.ties ],
+	[ 31, 34, 39, 5, 2, 2 ] );
+assert.deepEqual( ranking.best.changes, { HP: 10, SV_DISEASE: -5 } );
+assert.equal( engine.rankAmplificationDonors( host, pool, 'RNG' ).best.item, archer );
+assert.equal( engine.rankAmplificationDonors( host, pool, 'NEC' ), null );
+assert.equal( engine.rankAmplificationDonors( host, pool, '' ), null );
+assert.equal( engine.rankAmplificationDonors( host, [], 'WAR' ).best, null );
+const sameDmg = engine.rankAmplificationDonors( weaponRow( 'Same', { DMG: 18, DELAY: 22 } ), [ good ], 'WAR' );
+assert.equal( sameDmg.best, null );
+assert.equal( sameDmg.ties, 1 );
+assert.equal( sameDmg.ranked[ 0 ].delta, 0 );
+const split = weaponRow( 'Slow weapon', heavy, [ 'NEC', 'WAR' ] );
+assert.equal( engine.rankAmplificationDonors( split, pool, 'NEC' ).best.delta, 17 );
+assert.equal( engine.rankAmplificationDonors( split, pool, 'WAR' ).best.delta, 11 );
 oldRules.revision = 5;
 delete oldRules.amplification.donorPercent;
 assert.equal( core.createEngine( oldRules ).scaleStat( 'DMG', 4, 11, slot ), 8 );
