@@ -690,7 +690,8 @@
 		var account = userId > 0 && name && !mw.config.get( 'wgUserIsTemp' );
 		var guest = !userId && !name && !mw.config.get( 'wgUserIsTemp' );
 		var saved, api, revision = 0;
-		var state = classPreferences = { codes: [], profiles: [], active: '', notice: '', choose: choose };
+		var state = classPreferences = { codes: [], profiles: [], active: '', notice: '', choose: choose,
+			sameUser: sameUser, loadProfiles: loadProfiles };
 
 		function sameUser() {
 			return ( Number( mw.config.get( 'wgUserId' ) ) || 0 ) === userId &&
@@ -739,10 +740,11 @@
 		} catch ( e ) { /* Keep working without browser storage. */ }
 		var manual = typeof saved === 'string' ? saved.split( ',' ) : [];
 		if ( valid( manual ) ) { state.codes = manual; }
-		if ( account ) {
+		function loadProfiles() {
+			if ( !account || state.request ) { return state.request; }
 			api = new mw.Api();
 			state.loading = !state.codes.length && saved !== 'any';
-			api.get( { action: 'eqlplayers', myclasses: 1, formatversion: 2, assert: 'user', assertuser: name },
+			state.request = api.get( { action: 'eqlplayers', myclasses: 1, formatversion: 2, assert: 'user', assertuser: name },
 				{ timeout: 5000 } ).then( function ( data ) {
 				state.loading = false;
 				var rows = data && data.eqlplayers && data.eqlplayers.characters;
@@ -766,12 +768,24 @@
 				state.loading = false;
 				notify();
 			} );
+			return state.request;
 		}
+		state.loading = !!account && !state.codes.length && saved !== 'any';
 		return state;
+	}
+
+	// Equipment By Class requests the same default without opening a picker,
+	// fetching weapons, or writing its temporary filters back to the player.
+	function equipmentClassDefaults() {
+		var state = donorClasses();
+		return Promise.resolve( state.loading ? state.loadProfiles() : null ).then( function () {
+			return state.sameUser() ? state.codes.map( function ( code ) { return CLASS_NAMES[ code ]; } ) : [];
+		} );
 	}
 
 	function classPicker( $panel, onChange ) {
 		var state = donorClasses();
+		state.loadProfiles();
 		var $picker = $( '<div class="ils-class-picker">' +
 			'<div class="ils-class-head"><button type="button" class="ils-class-toggle" aria-expanded="true">' +
 			'<b>Classes</b><span></span></button>' +
@@ -838,8 +852,13 @@
 		return sync();
 	}
 
+	function classLabel( codes ) {
+		if ( codes.length === Object.keys( CLASS_NAMES ).length ) { return 'ALL'; }
+		return codes.length === 1 ? codes[ 0 ] + ' only' : codes.join( ' / ' );
+	}
+
 	function rankedPicker( $panel, host, donors, refresh ) {
-		var results, selection, rankedFor, eligible;
+		var results, selection, rankedFor;
 		$panel.html(
 			'<div class="ils-no-match" role="status"></div>' +
 			'<div class="ils-donor-result"><div class="ils-donor-head"><strong></strong>' +
@@ -877,10 +896,7 @@
 				.text( delta ? signedDelta( delta ) + ' DMG (' + signedDelta( Number( ( delta * 100 / results.own ).toFixed( 1 ) ) ) +
 					'%) vs own' : row ? 'Same damage as own' : 'Own amplification' );
 			var detail = 'Estimate · Ratio ' + ( damage / host.stats.DELAY ).toFixed( 3 );
-			if ( row ) {
-				var shared = eligible.filter( function ( code ) { return item.classes.includes( code ); } );
-				detail += ' · Shared classes ' + ( shared.length === Object.keys( CLASS_NAMES ).length ? 'ALL' : shared.join( ' ' ) );
-			}
+			if ( row ) { detail += ' · Usable by ' + classLabel( row.resultClasses ); }
 			$details.text( detail );
 			$changes.empty();
 			if ( row && Object.keys( row.changes ).length ) {
@@ -906,11 +922,12 @@
 				allowed.length ? '' : 'No matching class. This weapon requires ' + host.classes.join( ' / ' ) + '.' );
 			if ( loading || !allowed.length ) {
 				selection = null;
+				results = null;
+				$choices.empty().prop( 'disabled', true );
 				if ( update ) { refresh(); }
 				return true;
 			}
-			eligible = allowed;
-			results = scaling.rankAmplificationDonors( host, donors, eligible );
+			results = scaling.rankAmplificationDonors( host, donors, allowed );
 			if ( !results ) { return false; }
 			var options = document.createDocumentFragment(), group;
 			options.appendChild( new Option( 'Own amplification · ' + results.own + ' DMG', '' ) );
@@ -921,8 +938,10 @@
 					group.label = label;
 					options.appendChild( group );
 				}
+				var restriction = row.resultClasses.length < host.classes.length ?
+					' · ' + classLabel( row.resultClasses ) : '';
 				group.appendChild( new Option( row.item.title + ' · ' +
-					( row.delta ? signedDelta( row.delta ) + ' DMG' : 'Tie' ), row.item.title ) );
+					( row.delta ? signedDelta( row.delta ) + ' DMG' : 'Tie' ) + restriction, row.item.title ) );
 			} );
 			$choices[ 0 ].replaceChildren( options );
 			$choices.prop( 'disabled', !results.ranked.length );
@@ -934,16 +953,18 @@
 		$icon.on( 'error', function () { $icon.prop( 'hidden', true ); } );
 		if ( !classPicker( $panel, rank ) ) { return null; }
 		$choices.on( 'change', function () {
+			if ( !results ) { return; }
 			var title = this.value;
 			select( results.ranked.find( function ( row ) { return row.item.title === title; } ) );
 			refresh();
 		} );
 		$reset.on( 'click', function () {
+			if ( !results ) { return; }
 			select( selection ? null : results.best );
 			refresh();
 			if ( this.hidden ) { $choices.trigger( 'focus' ); }
 		} );
-		return function ( enabled ) { return enabled && selection && selection.item.stats; };
+		return function ( enabled ) { return enabled && selection; };
 	}
 
 	// Read only a single, named mainspace card. Keep remote HTML inert and
@@ -1000,7 +1021,7 @@
 			if ( enabled && !loading ) {
 				loading = true;
 				$panel.text( 'Comparing donors…' );
-				donorClasses();
+				donorClasses().loadProfiles();
 				getDonors().then( function ( items ) {
 					loading = false;
 					if ( $panel.prop( 'hidden' ) || !$panel[ 0 ].isConnected ) { return; }
@@ -1015,6 +1036,7 @@
 	// Unidentified cards and unavailable catalogs retain the explicit page lookup.
 	function manualPicker( $panel, card, refresh ) {
 		var host = card.stats;
+		var mounted = false, codes = [], loading = false;
 		$panel.html(
 			'<div class="ils-donor-line"><label>Donor<input type="search" placeholder="This weapon" ' +
 			'aria-label="Search for a donor weapon" autocomplete="off" maxlength="170"></label>' +
@@ -1067,7 +1089,7 @@
 			timer = setTimeout( function () {
 				request( { action: 'query', list: 'prefixsearch', pssearch: value, psnamespace: 0, pslimit: 6 }, function ( data ) {
 					var matches = data.query && data.query.prefixsearch || [];
-					$status.text( matches.length ? 'Choose a weapon' : 'No matching titles' );
+					$status.text( matches.length ? 'Select a title to check eligibility' : 'No matching titles' );
 					matches.forEach( function ( row ) {
 						if ( row.ns !== 0 || !row.title ) { return; }
 						$( '<button type="button"></button>' ).text( row.title )
@@ -1092,30 +1114,78 @@
 				$query.val( '' );
 				return null;
 			}
+			if ( !mounted ) {
+				classPicker( $panel, function ( selected, pending ) {
+					codes = selected;
+					loading = pending;
+					if ( mounted ) { refresh(); }
+				} );
+				mounted = true;
+			}
+			var allowed = codes.length ? scaling.amplificationClasses( card.classes, codes ) : card.classes;
+			$query.prop( 'disabled', !!loading || !allowed.length );
 			$reset.prop( 'hidden', !$query.val() );
+			if ( loading || !allowed.length ) {
+				clear();
+				$status.text( loading ? 'Checking character…' : !card.classes.length ?
+					'Weapon classes unavailable. Cannot verify a swap.' :
+					'No matching class. This weapon requires ' + card.classes.join( ' / ' ) + '.' );
+				return null;
+			}
 			var message = 'Estimate · Own amplification ' + own + ' DMG';
 			if ( donor ) {
+				var shared = scaling.amplificationClasses( card.classes, donor.classes );
+				if ( !shared.some( function ( code ) { return allowed.includes( code ); } ) ) {
+					$status.text( !donor.classes.length ? 'Donor classes unavailable. Cannot verify a swap.' :
+						!shared.length ? 'No shared class. This swap is unavailable.' :
+						'Usable by ' + classLabel( shared ) + '. No match for your classes.' );
+					return null;
+				}
 				var result = scaling.scaleItemStats( host, MAX_FULL_LEVEL, {
 					amplified: true, amplificationDonor: donor.stats
 				} );
-				message = 'Estimate · ' + own + ' → ' + result.DMG + ' DMG · Ratio ' + trimNumber( result.DMG / host.DELAY, 3 );
-				var classes = card.classes;
-				if ( classes.length && donor.classes.length ) {
-					var shared = classes.filter( function ( c ) { return donor.classes.includes( c ); } );
-					message += ' · ' + ( shared.length ? 'Shared classes ' + shared.join( ' ' ) : 'No shared class' );
-				}
+				$status.text( 'Estimate · ' + own + ' → ' + result.DMG + ' DMG · Ratio ' +
+					trimNumber( result.DMG / host.DELAY, 3 ) + ' · Usable by ' + classLabel( shared ) );
+				return { item: donor, resultClasses: shared };
 			}
 			$status.text( message );
-			return donor && donor.stats;
+			return null;
 		};
 	}
 
-	function applyLevel( $container, state, amplified, donor ) {
+	// Replace only a complete plain-text Class line. Keep authored markup intact
+	// and restore its original punctuation and spacing when the preview ends.
+	function showResultClasses( $card, preview ) {
+		var base = $card.data( 'ils-classes' );
+		var narrowed = preview && preview.resultClasses.length < base.length;
+		var line = $card.data( 'ils-class-line' );
+		if ( !line && narrowed ) {
+			var walker = document.createTreeWalker( $card[ 0 ], NodeFilter.SHOW_TEXT ), node, match;
+			while ( ( node = walker.nextNode() ) ) {
+				match = node.nodeValue.match( /\bClass[ \t]*:[ \t]*([A-Za-z,\u00a0 \t]+)(?=\r?\n|$)/i );
+				if ( !match || weaponClasses( match[ 0 ] ).join() !== base.join() ) { continue; }
+				var text = node.splitText( match.index + match[ 0 ].length - match[ 1 ].length );
+				text.splitText( match[ 1 ].length );
+				var span = document.createElement( 'span' );
+				text.replaceWith( span );
+				line = { span: span, original: text.nodeValue };
+				$card.data( 'ils-class-line', line );
+				break;
+			}
+		}
+		if ( line ) {
+			line.span.textContent = narrowed ? preview.resultClasses.join( ' ' ) : line.original;
+			line.span.classList.toggle( 'ils-modified', !!narrowed );
+		}
+	}
+
+	function applyLevel( $container, state, amplified, preview ) {
 		var effective = getEffectiveLevel( state );
 		var weapon = $container.attr( 'data-ils-weapon' ) === '1';
 		var amplifyNegatives = $container.attr( 'data-ils-neg' ) === '1';
 		var bases = $container.data( 'ils-bases' );
-		var transfer = donor && scaling.amplificationBonuses( bases, donor );
+		var transfer = preview && scaling.amplificationBonuses( bases, preview.item.stats );
+		showResultClasses( $container, preview );
 		$container.find( '.ils-extra' ).remove();
 
 		$container.find( '.ils-stat' ).each( function () {
@@ -1353,6 +1423,8 @@
 	} );
 
 	if ( window.mw && mw.hook ) {
+		var classDefaults = mw.hook( 'eql.equipmentClassDefaults' );
+		if ( classDefaults.fire ) { classDefaults.fire( equipmentClassDefaults ); }
 		// Transient previews use the same layout at base rank, without controls.
 		mw.hook( 'eql.itemPreview' ).add( function ( $content ) {
 			$content.find( '.itemdata' ).each( function () {
