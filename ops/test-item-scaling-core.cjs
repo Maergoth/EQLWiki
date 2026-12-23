@@ -136,6 +136,13 @@ assert.deepEqual( [ ranking.empty, ranking.own, ranking.best.damage, ranking.bes
 	[ 31, 34, 39, 5, 2, 2 ] );
 assert.deepEqual( ranking.best.changes, { HP: 10, SV_DISEASE: -5 } );
 assert.equal( engine.rankAmplificationDonors( host, pool, 'RNG' ).best.item, archer );
+const combined = engine.rankAmplificationDonors( host, pool, [ 'RNG', 'WAR', 'NEC' ] );
+assert.deepEqual( combined.ranked.map( row => row.item.title ), [ 'Z test maul', 'Test maul', 'Archer dagger' ] );
+assert.equal( combined.best.damage, 39 );
+assert.equal( engine.rankAmplificationDonors( host, pool, [ 'RNG', 'NEC' ] ).best.item, archer );
+for ( const invalid of [ [], [ 'NEC', 'MAG' ], [ 'WAR', 'BAD' ], [ [ 'WAR' ] ] ] ) {
+	assert.equal( engine.rankAmplificationDonors( host, pool, invalid ), null );
+}
 assert.equal( engine.rankAmplificationDonors( host, pool, 'NEC' ), null );
 assert.equal( engine.rankAmplificationDonors( host, pool, '' ), null );
 assert.equal( engine.rankAmplificationDonors( host, [], 'WAR' ).best, null );
@@ -146,6 +153,7 @@ assert.equal( sameDmg.ranked[ 0 ].delta, 0 );
 const split = weaponRow( 'Slow weapon', heavy, [ 'NEC', 'WAR' ] );
 assert.equal( engine.rankAmplificationDonors( split, pool, 'NEC' ).best.delta, 17 );
 assert.equal( engine.rankAmplificationDonors( split, pool, 'WAR' ).best.delta, 11 );
+assert.equal( engine.rankAmplificationDonors( split, pool, [ 'WAR', 'NEC', 'RNG' ] ).best.delta, 17 );
 oldRules.revision = 5;
 delete oldRules.amplification.donorPercent;
 assert.equal( core.createEngine( oldRules ).scaleStat( 'DMG', 4, 11, slot ), 8 );

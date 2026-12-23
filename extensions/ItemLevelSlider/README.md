@@ -66,15 +66,29 @@ Shrinking penalties and ammo-only items skip this addition. Do not infer
 these bonuses for different donors.
 
 On individual +11 weapon cards **Amplified** loads the donor list once per
-page. Change the class to compare weapons that explicitly allow that class
-on both sides. The default is the first class on the card. **Use own** and
+page. Check up to three classes to compare donors. The third check collapses
+the grid and shows all three codes. Full saved combinations open collapsed.
+Select the **Classes** row to edit them. **Clear** keeps Any as the explicit
+preference. Any considers all classes the weapon supports. If none of your
+classes can use it, the card shows its restrictions and keeps your selection.
+Class changes apply across open comparisons. **Use own** and
 **Best donor** switch the estimate without changing gear or the saved rank.
 If the catalog or host cannot be identified, the existing manual mainspace
 lookup remains available. Parsing a selected title requires one named weapon
 card with damage and delay.
 
-`rankAmplificationDonors(host, donors, classCode)` accepts unranked stats
-with a unique title and expanded class codes. Exclude the host, ambiguous
+On activation, a named account requests its [published characters](../../docs/PLAYER_LIST.md#class-combinations-for-weapon-comparisons)
+separately from the public weapon catalog. One usable sheet supplies the
+default. With several sheets the player can choose a character. Checking
+classes manually overrides the automatic default. Only explicit choices
+save to `userjs-eql-amp-classes-v1` as comma-separated class codes, the
+selected character ID or `any`. A character choice follows that sheet on
+later uploads. Anonymous preferences use only the wiki-specific browser
+key `ils-classes-v1:<wiki>:anon`. No profile data moves into guest storage.
+
+`rankAmplificationDonors(host, donors, classes)` accepts one class code
+or an array. At least one selected class must appear on both weapons.
+Pass unranked stats with a unique title and expanded class codes. Exclude the host, ambiguous
 titles and GM event donors. Rank by the resulting integer damage, then HP
 and title. A damage tie keeps own selected. Other changes compare the
 donor bonuses with the host's own amplification, including bonuses lost.

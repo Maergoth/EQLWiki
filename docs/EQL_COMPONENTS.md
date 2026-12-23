@@ -594,8 +594,12 @@ from item screenshots, not published game formulas. Important contracts:
 - +11 adds an independent Amplified checkbox to the item and equipment list.
   Weapon cards request `action=eqlamplificationdonors` on demand. The
   extension's AmplificationCatalog reads public weapon fields from the local
-  Eye of Zomm snapshot. Both clients rank by +11 damage gain for a shared
-  class. Selection stays on that card. The mainspace prefix lookup remains
+  Eye of Zomm snapshot. Both clients rank by +11 damage gain across selected
+  classes that can use both weapons. The donor stays on that card. The wiki
+  remembers up to three classes across cards. A single published character
+  supplies the default through the private [myclasses lookup](PLAYER_LIST.md#class-combinations-for-weapon-comparisons).
+  Explicit choices use the named account option `userjs-eql-amp-classes-v1`
+  or the anonymous local key `ils-classes-v1:<wiki>:anon`. The mainspace prefix lookup remains
   available when a card or catalog cannot be resolved.
   Equipment lists and hovers keep the own-item preview.
   See the [scaling guide](../extensions/ItemLevelSlider/README.md)

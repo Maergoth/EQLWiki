@@ -274,22 +274,29 @@
 			}
 			return result;
 		}
-		// Adapters resolve eras and ALL EXCEPT before calling. A donor is eligible
-		// only when the chosen class can use both weapons. Rank the rounded result,
+		// Adapters resolve eras and ALL EXCEPT before calling. At least one
+		// selected class must appear on both weapons. Rank the rounded result,
 		// not the unrounded donor ratio. Never replace an equally good own slot.
-		function rankAmplificationDonors( host, donors, classCode ) {
+		function rankAmplificationDonors( host, donors, classes ) {
+			var codes = Array.isArray( classes ) ? classes : [ classes ];
+			if ( !host || !Array.isArray( host.classes ) || !codes.length || codes.length > 16 ||
+				!codes.every( function ( code ) {
+					return typeof code === 'string' &&
+						/^(WAR|CLR|PAL|RNG|SHD|DRU|MNK|BRD|ROG|SHM|NEC|WIZ|MAG|ENC|BST|BER)$/.test( code );
+				} ) ) { return null; }
+			var shared = codes.filter( function ( code ) { return host.classes.includes( code ); } );
 			function identity( item ) {
 				return item && typeof item.title === 'string' ?
 					item.title.replace( /[_\s]+/g, ' ' ).trim().toLowerCase() : '';
 			}
 			function allowed( item ) {
-				return item && Array.isArray( item.classes ) && item.classes.includes( classCode ) &&
+				return item && Array.isArray( item.classes ) &&
+					shared.some( function ( code ) { return item.classes.includes( code ); } ) &&
 					!item.classes.includes( 'NONE' ) && ( !item.slots ||
 						/\b(?:PRIMARY|SECONDARY|RANGE)\b/i.test( String( item.slots ) ) );
 			}
 			var title = identity( host );
 			if ( !title || !Array.isArray( donors ) || !allowed( host ) ||
-				!/^(WAR|CLR|PAL|RNG|SHD|DRU|MNK|BRD|ROG|SHM|NEC|WIZ|MAG|ENC|BST|BER)$/.test( classCode ) ||
 				!amplificationBonuses( host.stats, host.stats ) ) { return null; }
 			var options = { slots: host.slots, amplifyNegatives: host.amplifyNegatives === true };
 			var empty = scaleItemStats( host.stats, rules.maxTier, options );
