@@ -41,6 +41,9 @@ $wgExtensionCredits['other'][] = array(
 $wgAutoloadClasses['ItemLevelScalingRules'] = __DIR__ . '/ItemLevelScalingRules.php';
 
 if ( $wgItemLevelSliderEnabled ) {
+	$wgAutoloadClasses['AmplificationCatalog'] = __DIR__ . '/AmplificationCatalog.php';
+	$wgAutoloadClasses['ApiAmplificationDonors'] = __DIR__ . '/ApiAmplificationDonors.php';
+	$wgAPIModules['eqlamplificationdonors'] = 'ApiAmplificationDonors';
 	$wgHooks['BeforePageDisplay'][] = 'ItemLevelSliderHooks::onBeforePageDisplay';
 }
 

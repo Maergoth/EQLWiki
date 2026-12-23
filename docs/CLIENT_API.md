@@ -13,6 +13,15 @@ documentation URL without removing existing fields. `action=eozobservations`
 is a distinct, authenticated data-only POST. It does not edit wiki pages, infer
 drop rates or supply an encounter denominator.
 
+## Weapon donor recommendations
+
+ItemLevelSlider registers the read-only GET action
+`api.php?action=eqlamplificationdonors&format=json&formatversion=2`.
+Its `eqlamplificationdonors.items` array contains unranked public weapon
+fields through the current era. The browser applies the shared ranking
+function locally. An unavailable or incomplete pack returns an empty array.
+See the [item scaling guide](../extensions/ItemLevelSlider/README.md#rank-11-and-amplification).
+
 ## Source and authentication
 
 The active extension is `extensions/EQLClientData/`, registered by the actual

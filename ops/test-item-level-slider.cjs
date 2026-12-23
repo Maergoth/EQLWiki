@@ -258,6 +258,109 @@ async function main() {
 	assert.ok( picker.hidden );
 	assert.equal( hostDamage(), '31' );
 
+	// The recommendation catalog is shared, but each open item's choice is independent.
+	window.localStorage.clear();
+	const weapon = ( name, classes, stats = 'Delay: 40<br>DMG: 15<br>SV DISEASE: +25' ) =>
+		card( '<div class="itemtitle">' + name + '</div>', 'Slot: PRIMARY<br>' + stats + '<br>Class: ' + classes + '<br>Race: ALL' );
+	const open = wrapper => {
+		input( window, wrapper.querySelector( '.ils-slider' ), 10000 );
+		wrapper.querySelector( '.ils-amplified' ).click();
+	};
+	const choose = ( field, value ) => {
+		field.value = value;
+		field.dispatchEvent( new window.Event( 'change', { bubbles: true } ) );
+	};
+	const damageOf = wrapper => wrapper.querySelector( '[data-ils-stat="DMG"]' ).textContent;
+	const selectOf = wrapper => wrapper.querySelector( '.ils-donor-select' );
+	const roleOf = wrapper => wrapper.querySelector( '.ils-donor-class' );
+	const messages = wrapper => wrapper.querySelector( '.ils-estimate' ).textContent;
+	let calls = 0, resolveIndex;
+	window.mediaWiki.Api = class {
+		get( params ) {
+			assert.equal( params.action, 'eqlamplificationdonors' );
+			assert.equal( params.formatversion, 2 );
+			calls++;
+			if ( calls === 1 ) { return Promise.reject( new Error( 'temporarily unavailable' ) ); }
+			return new Promise( resolve => { resolveIndex = resolve; } );
+		}
+	};
+	window.document.body.innerHTML = weapon( 'Offline', 'WAR' ) + weapon( 'Host', 'WAR, RNG' ) +
+		weapon( 'Heavy', 'WAR SHD MNK SHM NEC', 'Delay: 60<br>DMG: 4' ) +
+		weapon( 'Tie', 'SHD', 'Delay: 22<br>DMG: 18' ) + weapon( 'Universal', 'ALL EXCEPT WAR RNG' ) +
+		'<div class="eql-equipment-builder-results">' + weapon( 'List', 'WAR' ) + '</div>' +
+		'<div id="itemHoverContainer">' + weapon( 'Hover', 'WAR' ) + '</div>';
+	window.eqlItemLevelSliderRefresh( window.document );
+	const [ offline, sword, heavy, tied, universal, list, hover ] = window.document.querySelectorAll( '.ils-item-wrapper' );
+	for ( const wrapper of [ list, hover ] ) {
+		open( wrapper );
+		assert.equal( wrapper.querySelector( '.ils-donor' ), null );
+		assert.equal( damageOf( wrapper ), '34' );
+	}
+	assert.equal( calls, 0 );
+	open( offline );
+	await wait( 0 );
+	assert.ok( offline.querySelector( '.ils-donor input[type=search]' ) );
+	assert.equal( damageOf( offline ), '34' );
+	open( sword );
+	open( heavy );
+	heavy.querySelector( '.ils-amplified' ).click();
+	assert.equal( calls, 2 );
+	const maul = { title: 'Maul', stats: { DMG: 51, DELAY: 53, STR: 5 }, slots: [ 'PRIMARY' ],
+		classes: [ 'WAR', 'SHD' ], iconUrl: '/images/maul.png' };
+	const blade = { title: 'Blade', stats: { DMG: 12, DELAY: 21, HP: 50 }, classes: [ 'RNG' ] };
+	resolveIndex( { eqlamplificationdonors: { items: [
+		maul, blade,
+		{ title: 'Rod', stats: { DMG: 60, DELAY: 40 }, classes: [ 'NEC' ] },
+		{ title: 'Twin', stats: { DMG: 12, DELAY: 21 }, classes: [ 'RNG' ] },
+		{ title: 'Slow', stats: { DMG: 4, DELAY: 60 }, classes: [ 'WAR' ], iconUrl: 'https://untrusted.invalid/not-a-local-icon' },
+		{ ...maul, title: 'Host' }, { ...maul, title: 'Event', event: true },
+		{ ...maul, title: 'Ammo', slots: [ 'AMMO' ] }, { ...maul, title: 'Unknown', classes: [] }
+	] } } );
+	await wait( 0 );
+	assert.equal( damageOf( heavy ), '8', 'a delayed response cannot reactivate a disabled card' );
+	assert.deepEqual( Array.from( roleOf( sword ).options, option => option.value ), [ 'WAR', 'RNG' ] );
+	assert.deepEqual( Array.from( selectOf( sword ).options, option => option.value ), [ '', 'Maul', 'Slow' ] );
+	assert.equal( selectOf( sword ).value, 'Maul' );
+	assert.equal( damageOf( sword ), '39' );
+	assert.match( messages( sword ), /34 → 39 DMG.*\+5 DMG \(\+14\.7%\).*Ratio 0\.975.*Shared classes WAR/ );
+	assert.match( messages( sword ), /\+1 Heroic STR.*−5 SV Disease/ );
+	assert.equal( sword.querySelector( '.ils-donor img' ).src, 'https://example.invalid/images/maul.png' );
+	choose( selectOf( sword ), 'Slow' );
+	assert.equal( damageOf( sword ), '32' );
+	assert.match( messages( sword ), /−2 DMG/ );
+	assert.ok( sword.querySelector( '.ils-donor img' ).hidden );
+	choose( roleOf( sword ), 'RNG' );
+	assert.equal( selectOf( sword ).value, 'Blade', 'equal damage favors more HP' );
+	assert.match( sword.querySelector( '.ils-donor-head' ).textContent, /Tied for best/ );
+	assert.equal( damageOf( sword ), '36' );
+	assert.match( messages( sword ), /\+10 HP/ );
+	assert.equal( sword.querySelector( '.ils-ratio-value' ).textContent, '(0.9)' );
+	sword.querySelector( '.ils-self' ).click();
+	assert.equal( damageOf( sword ), '34' );
+	assert.equal( sword.querySelector( '.ils-extra' ), null );
+	sword.querySelector( '.ils-self' ).click();
+	assert.equal( damageOf( sword ), '36' );
+	heavy.querySelector( '.ils-amplified' ).click();
+	open( tied );
+	open( universal );
+	await wait( 0 );
+	choose( roleOf( heavy ), 'NEC' );
+	assert.equal( selectOf( heavy ).value, 'Rod' );
+	assert.equal( damageOf( heavy ), '26' );
+	assert.match( messages( heavy ), /9 → 26 DMG.*\+17 DMG \(\+188\.9%\)/ );
+	assert.equal( damageOf( sword ), '36' );
+	assert.equal( roleOf( tied ), null );
+	assert.equal( selectOf( tied ).value, '', 'ties with own keep the host' );
+	assert.equal( damageOf( tied ), '41' );
+	choose( selectOf( tied ), 'Maul' );
+	assert.match( messages( tied ), /Same damage as own/ );
+	assert.equal( roleOf( universal ).options.length, 14 );
+	assert.ok( !Array.from( roleOf( universal ).options ).some( opt => [ 'WAR', 'RNG' ].includes( opt.value ) ) );
+	input( window, sword.querySelector( '.ils-slider' ), 0 );
+	assert.equal( damageOf( sword ), '15' );
+	assert.equal( sword.querySelector( '.ils-extra' ), null );
+	assert.equal( calls, 2, 'class changes and repeated previews reuse the same index' );
+
 	// Primary/weight and contextual Void also flow through the injected engine.
 	window.localStorage.clear();
 	window.document.body.innerHTML = card( 'Shared numeric boundaries',

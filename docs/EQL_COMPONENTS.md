@@ -588,9 +588,11 @@ from item screenshots, not published game formulas. Important contracts:
   Negative penalties, weight, regen/haste, and generated SV Void have distinct
   rules. Preserve base values to avoid scaling twice.
 - +11 adds an independent Amplified checkbox to the item and equipment list.
-  Weapon cards also offer an optional donor lookup using mainspace prefix
-  search and one selected page's parsed item card. The shared engine uses
-  +10 donor damage and the two weapon delays. Selection stays on that card.
+  Weapon cards request `action=eqlamplificationdonors` on demand. The
+  extension's AmplificationCatalog reads public weapon fields from the local
+  Eye of Zomm snapshot. Both clients rank by +11 damage gain for a shared
+  class. Selection stays on that card. The mainspace prefix lookup remains
+  available when a card or catalog cannot be resolved.
   Equipment lists and hovers keep the own-item preview.
   See the [scaling guide](../extensions/ItemLevelSlider/README.md)
   for the supported bonuses and limits.

@@ -325,11 +325,14 @@ Wu's Fist of Mastery moves from DMG 32 at +10 to 33 and 36 at +11, with
 Accuracy +27.5% in both +11 states and Void +2 only when amplified.
 Check the same control on a mixed equipment list, then reset to +0.
 
-On Gnoll Slayer (final) verify 31 empty, 34 with its own amplification and
-36 with Arydryidriyorn. Confirm +10 HP, heroic STR and WIS +1, SV Disease
-52 and the shared RNG class. Use own resets to 34. On Hammer of Exoneration,
-the final Gnoll Slayer donor gives 12. Check that clearing a search while a
-request is pending prevents that response from changing the card.
+Run `php ops/test-amplification-catalog.php` alongside the engine and slider
+tests. With the Kunark catalog, Gnoll Slayer (final) should show 31 empty,
+34 with its own amplification and 39 as Warrior with Blackstone Maul.
+Switch to Ranger, select Arydryidriyorn and confirm 36, +10 HP, heroic STR
+and WIS +1, SV Disease 52 and the shared RNG class. Use own resets to 34.
+On Hammer of Exoneration choose Necromancer for 26 with Rod of Annihilation.
+On Greenmist verify that ties retain own. Check the fallback with no local
+pack. Closing a comparison while loading must leave unamplified stats.
 
 For ItemLevelSlider, check Backstab and Accuracy inside article and hover item
 frames at rank zero, a whole rank, and fractional progress. Backstab uses the

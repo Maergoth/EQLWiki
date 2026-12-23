@@ -65,11 +65,29 @@ for Backstab, AC, mana, endurance, nonweapon primaries and growing penalties.
 Shrinking penalties and ammo-only items skip this addition. Do not infer
 these bonuses for different donors.
 
-On individual weapon cards **Amplified** opens a donor search. It queries
-mainspace titles after two characters, then parses only a chosen page. Require
-one matching item card and positive damage and delay. An invalid selection
-leaves the own estimate in place. **Use own** clears the selection. Donors
-are local to the card and never saved with the rank.
+On individual +11 weapon cards **Amplified** loads the donor list once per
+page. Change the class to compare weapons that explicitly allow that class
+on both sides. The default is the first class on the card. **Use own** and
+**Best donor** switch the estimate without changing gear or the saved rank.
+If the catalog or host cannot be identified, the existing manual mainspace
+lookup remains available. Parsing a selected title requires one named weapon
+card with damage and delay.
+
+`rankAmplificationDonors(host, donors, classCode)` accepts unranked stats
+with a unique title and expanded class codes. Exclude the host, ambiguous
+titles and GM event donors. Rank by the resulting integer damage, then HP
+and title. A damage tie keeps own selected. Other changes compare the
+donor bonuses with the host's own amplification, including bonuses lost.
+This is a ranking of revision 6 estimates, not a new formula revision.
+
+The read-only `action=eqlamplificationdonors` API reads the completed
+`eye-of-zomm-pack.json` in the configured wiki cache directory. A bounded
+reader relies on the pretty-printed layout from `BuildEyeOfZommPack` and
+checks the schema, era, completeness and exact item count. Only the public
+weapon title, slot and class codes, relevant integers, icon identity, URL
+and event flag are returned. The server cache key changes when the snapshot
+is replaced. Browsers may cache a successful response for five minutes.
+The API never rebuilds the dataset or reads player profiles.
 
 ## Release-time synchronization
 

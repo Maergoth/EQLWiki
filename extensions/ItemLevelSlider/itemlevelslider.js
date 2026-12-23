@@ -18,6 +18,13 @@
 	var MAX_FULL_LEVEL = scaling.rules.maxTier;
 	var STORAGE_KEY = 'ils-default-level-v2';
 	var LEGACY_STORAGE_KEY = 'ils-default-level';
+	var CLASS_NAMES = {
+		WAR: 'Warrior', PAL: 'Paladin', RNG: 'Ranger', SHD: 'Shadow Knight',
+		BRD: 'Bard', ROG: 'Rogue', MNK: 'Monk', SHM: 'Shaman', CLR: 'Cleric',
+		DRU: 'Druid', NEC: 'Necromancer', WIZ: 'Wizard', MAG: 'Magician',
+		ENC: 'Enchanter', BST: 'Beastlord', BER: 'Berserker'
+	};
+	var donorRequest;
 
 	var SLIDER_MAX = 10000;
 	var SLIDER_CURVE = 0.25;
@@ -586,7 +593,9 @@
 		html += '<span class="ils-void-resist" data-ils-svvoid-eligible="' +
 			( !hasExplicitVoid && scaling.voidEligible( foundQualifiers ) ? '1' : '0' ) + '"></span>';
 		$itemdata.data( 'ils-void-bases', hasExplicitVoid ? null : foundQualifiers );
-		$itemdata.data( 'ils-bases', Object.assign( { DELAY: delay }, foundQualifiers ) );
+		var bases = Object.assign( { DELAY: delay }, foundQualifiers );
+		if ( hasExplicitVoid && !( 'SV_CORRUPTION' in bases ) ) { bases.SV_CORRUPTION = null; }
+		$itemdata.data( 'ils-bases', bases );
 		$itemdata.data( 'ils-classes', weaponClasses( rawText ) );
 
 		$itemdata.html( html );
@@ -623,9 +632,145 @@
 	}
 
 	function weaponClasses( text ) {
-		if ( /\bClass\s*:\s*ALL\s+EXCEPT\b/i.test( text ) ) { return []; }
-		var classes = text.match( /\bClass\s*:\s*([A-Z]{3}(?:[ ,\t\u00a0]+[A-Z]{3})*)\b/ );
-		return classes ? classes[ 1 ].split( /[,\s]+/ ) : [];
+		var lines = text.match( /\bClass[ \t]*:[^\r\n]*/gi );
+		if ( !lines || lines.length !== 1 ) { return []; }
+		var value = lines[ 0 ].split( ':' )[ 1 ].trim().toUpperCase();
+		var all = Object.keys( CLASS_NAMES );
+		if ( value === 'ALL' ) { return all; }
+		var exclusion = /^ALL\s+EXCEPT\s+/;
+		var codes = value.replace( exclusion, '' ).split( /[,\s]+/ );
+		if ( !codes.every( function ( code ) { return all.includes( code ); } ) ) { return []; }
+		return exclusion.test( value ) ? all.filter( function ( code ) {
+			return !codes.includes( code );
+		} ) : Array.from( new Set( codes ) );
+	}
+
+	// Shared between cards. No page request until a weapon reaches +11 and the
+	// reader explicitly opts into Amplified. A failed lookup can be retried.
+	function getDonors() {
+		if ( !donorRequest ) {
+			donorRequest = new mw.Api().get( {
+				action: 'eqlamplificationdonors', formatversion: 2
+			}, { timeout: 10000 } ).then( function ( data ) {
+				var items = data.eqlamplificationdonors && data.eqlamplificationdonors.items;
+				if ( Array.isArray( items ) && items.length ) { return items; }
+				donorRequest = null;
+				return null;
+			}, function () {
+				donorRequest = null;
+				return null;
+			} );
+		}
+		return donorRequest;
+	}
+
+	function signedDelta( value ) {
+		return ( value < 0 ? '−' : '+' ) + Math.abs( value );
+	}
+
+	function statLabel( key ) {
+		if ( /^(STR|STA|INT|WIS|AGI|DEX|CHA)$/.test( key ) ) { return 'Heroic ' + key; }
+		if ( key === 'SV_CORRUPTION' ) { return 'SV Void'; }
+		if ( key.startsWith( 'SV_' ) ) { return 'SV ' + key[ 3 ] + key.slice( 4 ).toLowerCase(); }
+		if ( key === 'BACKSTAB' ) { return 'Backstab'; }
+		return key;
+	}
+
+	function rankedPicker( $panel, host, donors, refresh ) {
+		var results, selection;
+		$panel.html(
+			'<div class="ils-donor-head"><strong></strong>' +
+			'<button type="button" class="ils-self"></button></div>' +
+			'<div class="ils-donor-field"><img hidden alt="" width="32" height="32">' +
+			'<select aria-label="Amplification donor" class="ils-donor-select"></select></div>' +
+			'<div role="status" class="ils-estimate">' +
+			'<div class="ils-donor-summary"><span></span><b></b></div>' +
+			'<div class="ils-donor-details"></div><div class="ils-donor-changes"></div></div>'
+		);
+		var $heading = $panel.find( 'strong' ), $reset = $panel.find( '.ils-self' );
+		var $choices = $panel.find( '.ils-donor-select' ), $icon = $panel.find( 'img' );
+		var $comparison = $panel.find( '.ils-donor-summary' );
+		var $details = $panel.find( '.ils-donor-details' ), $changes = $panel.find( '.ils-donor-changes' );
+
+		function select( row ) {
+			selection = row;
+			var item = row ? row.item : host;
+			var damage = row ? row.damage : results.own;
+			var delta = damage - results.own;
+			var top = results.best ? results.best.damage : results.own;
+			var tied = results.ties > ( results.best ? 1 : 0 );
+			$heading.text( damage !== top ? 'Preview' : tied ? 'Tied for best' : 'Best damage' );
+			$reset.text( row ? 'Use own' : 'Best donor' ).prop( 'hidden', !row && !results.best );
+			$choices.val( row ? item.title : '' );
+			$icon.prop( 'hidden', true );
+			if ( item.iconUrl ) {
+				var url = new URL( item.iconUrl, location.href );
+				if ( url.origin === location.origin ) { $icon.attr( 'src', url.href ).prop( 'hidden', false ); }
+			}
+			$comparison.find( 'span' ).text( results.own + ' → ' + damage + ' DMG' );
+			$comparison.find( 'b' ).toggleClass( 'ils-gain', delta > 0 ).toggleClass( 'ils-loss', delta < 0 )
+				.text( delta ? signedDelta( delta ) + ' DMG (' + signedDelta( Number( ( delta * 100 / results.own ).toFixed( 1 ) ) ) +
+					'%) vs own' : row ? 'Same damage as own' : 'Own amplification' );
+			var detail = 'Estimate · Ratio ' + ( damage / host.stats.DELAY ).toFixed( 3 );
+			if ( row ) {
+				var shared = host.classes.filter( function ( code ) { return item.classes.includes( code ); } );
+				detail += ' · Shared classes ' + ( shared.length === Object.keys( CLASS_NAMES ).length ? 'ALL' : shared.join( ' ' ) );
+			}
+			$details.text( detail );
+			$changes.empty();
+			if ( row && Object.keys( row.changes ).length ) {
+				$changes.append( $( '<span>' ).text( 'Other changes vs own' ) );
+				Object.keys( row.changes ).sort( function ( a, b ) {
+					return Math.sign( row.changes[ b ] ) - Math.sign( row.changes[ a ] );
+				} ).forEach( function ( key ) {
+					var change = row.changes[ key ];
+					$( '<span>' ).addClass( change > 0 ? 'ils-gain' : 'ils-loss' )
+						.text( signedDelta( change ) + ' ' + statLabel( key ) ).appendTo( $changes );
+				} );
+			}
+		}
+
+		function rank( code ) {
+			results = scaling.rankAmplificationDonors( host, donors, code );
+			if ( !results ) { return false; }
+			var options = document.createDocumentFragment(), group;
+			options.appendChild( new Option( 'Own amplification · ' + results.own + ' DMG', '' ) );
+			results.ranked.forEach( function ( row ) {
+				var label = row.delta > 0 ? 'More damage' : row.delta < 0 ? 'Less damage' : 'Same damage';
+				if ( !group || group.label !== label ) {
+					group = document.createElement( 'optgroup' );
+					group.label = label;
+					options.appendChild( group );
+				}
+				group.appendChild( new Option( row.item.title + ' · ' +
+					( row.delta ? signedDelta( row.delta ) + ' DMG' : 'Tie' ), row.item.title ) );
+			} );
+			$choices[ 0 ].replaceChildren( options );
+			$choices.prop( 'disabled', !results.ranked.length );
+			select( results.best );
+			return true;
+		}
+
+		$icon.on( 'error', function () { $icon.prop( 'hidden', true ); } );
+		if ( !rank( host.classes[ 0 ] ) ) { return null; }
+		if ( host.classes.length > 1 ) {
+			var $role = $( '<select class="ils-donor-class" aria-label="Class"></select>' ).insertAfter( $heading );
+			host.classes.forEach( function ( code ) { $role.append( new Option( CLASS_NAMES[ code ], code ) ); } );
+			$role.on( 'change', function () { rank( this.value ); refresh(); } );
+		} else {
+			$( '<span>' ).text( CLASS_NAMES[ host.classes[ 0 ] ] ).insertAfter( $heading );
+		}
+		$choices.on( 'change', function () {
+			var title = this.value;
+			select( results.ranked.find( function ( row ) { return row.item.title === title; } ) );
+			refresh();
+		} );
+		$reset.on( 'click', function () {
+			select( selection ? null : results.best );
+			refresh();
+			if ( this.hidden ) { $choices.trigger( 'focus' ); }
+		} );
+		return function ( enabled ) { return enabled && selection && selection.item.stats; };
 	}
 
 	// Read only a single, named mainspace card. Keep remote HTML inert and
@@ -659,15 +804,48 @@
 	}
 
 	function donorPicker( $bar, $card, refresh ) {
-		var host = $card.data( 'ils-bases' );
+		var stats = $card.data( 'ils-bases' );
 		if ( $card.attr( 'data-ils-weapon' ) !== '1' ||
 			$card.closest( '#itemHoverContainer, .hb, .eql-equipment-builder-results' ).length ||
-			!scaling.amplificationBonuses( host, host ) ) { return null; }
-		var $panel = $( '<div class="ils-donor" hidden>' +
+			!scaling.amplificationBonuses( stats, stats ) ) { return null; }
+		var $panel = $( '<div class="ils-donor" hidden></div>' ).insertAfter( $bar );
+		var $title = $card.parent().prev( '.itemtopbg' ).find( '.itemtitle' );
+		var host = {
+			title: $title.length === 1 ? $title.text().trim() : '',
+			stats: stats, classes: $card.data( 'ils-classes' ), slots: $card.data( 'ils-slots' ),
+			amplifyNegatives: $card.attr( 'data-ils-neg' ) === '1',
+			iconUrl: $card.find( '.itemicon img' ).first().attr( 'src' )
+		};
+		var loading = false, pick;
+		if ( !host.title || !host.classes.length || !/\b(?:PRIMARY|SECONDARY|RANGE)\b/i.test( host.slots ) ||
+			$card.find( '[data-ils-stat="DMG"]' ).length !== 1 ) {
+			pick = manualPicker( $panel, host, refresh );
+		}
+		return function ( enabled ) {
+			$panel.prop( 'hidden', !enabled );
+			if ( pick ) { return pick( enabled ); }
+			if ( enabled && !loading ) {
+				loading = true;
+				$panel.text( 'Comparing donors…' );
+				getDonors().then( function ( items ) {
+					loading = false;
+					if ( $panel.prop( 'hidden' ) || !$panel[ 0 ].isConnected ) { return; }
+					pick = items && rankedPicker( $panel, host, items, refresh ) || manualPicker( $panel, host, refresh );
+					refresh();
+				} );
+			}
+			return null;
+		};
+	}
+
+	// Unidentified cards and unavailable catalogs retain the explicit page lookup.
+	function manualPicker( $panel, card, refresh ) {
+		var host = card.stats;
+		$panel.html(
 			'<div class="ils-donor-line"><label>Donor<input type="search" placeholder="This weapon" ' +
 			'aria-label="Search for a donor weapon" autocomplete="off" maxlength="170"></label>' +
 			'<button type="button" class="ils-self" hidden>Use own</button></div>' +
-			'<div class="ils-choices"></div><div role="status" class="ils-estimate"></div></div>' ).insertAfter( $bar );
+			'<div class="ils-choices"></div><div role="status" class="ils-estimate"></div>' );
 		var $query = $panel.find( 'input' ), $reset = $panel.find( '.ils-self' ),
 			$choices = $panel.find( '.ils-choices' ), $status = $panel.find( '.ils-estimate' );
 		var timer, seq = 0, donor = null, api;
@@ -696,7 +874,7 @@
 					$status.text( 'No single weapon with damage and delay found.' );
 					return;
 				}
-				if ( item.title === $card.parent().prev().find( '.itemtitle' ).text().trim() ) {
+				if ( item.title === card.title ) {
 					$reset.trigger( 'click' );
 					return;
 				}
@@ -734,7 +912,6 @@
 			if ( event.key === 'Escape' ) { event.preventDefault(); $reset.trigger( 'click' ); }
 		} );
 		return function ( enabled ) {
-			$panel.prop( 'hidden', !enabled );
 			if ( !enabled ) {
 				clear();
 				donor = null;
@@ -748,12 +925,10 @@
 					amplified: true, amplificationDonor: donor.stats
 				} );
 				message = 'Estimate · ' + own + ' → ' + result.DMG + ' DMG · Ratio ' + trimNumber( result.DMG / host.DELAY, 3 );
-				var classes = $card.data( 'ils-classes' );
+				var classes = card.classes;
 				if ( classes.length && donor.classes.length ) {
-					var shared = classes.includes( 'ALL' ) ? donor.classes : classes.filter( function ( c ) {
-						return donor.classes.includes( 'ALL' ) || donor.classes.includes( c );
-					} );
-					message += ' · ' + ( shared.length && !shared.includes( 'NONE' ) ? 'Shared classes ' + shared.join( ' ' ) : 'No shared class' );
+					var shared = classes.filter( function ( c ) { return donor.classes.includes( c ); } );
+					message += ' · ' + ( shared.length ? 'Shared classes ' + shared.join( ' ' ) : 'No shared class' );
 				}
 			}
 			$status.text( message );

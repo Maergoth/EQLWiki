@@ -113,6 +113,83 @@
 	margin-top: 5px;
 }
 
+.ils-donor-head,
+.ils-donor-summary,
+.ils-donor-changes {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+}
+
+.ils-donor-head button {
+	color: #a8c7ff;
+	margin-left: auto;
+}
+
+.ils-donor select {
+	box-sizing: border-box;
+	max-width: 100%;
+	min-width: 0;
+	padding: 4px 8px;
+	border-radius: 4px;
+	border: 1px solid #566480;
+	background: #0a101d;
+	color: #fff;
+	font: inherit;
+	cursor: pointer;
+}
+
+.ils-donor-field {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 6px;
+}
+
+.ils-donor-field img {
+	background: #090e19;
+	border: 1px solid #455470;
+	border-radius: 4px;
+	width: 32px;
+	height: 32px;
+}
+
+.ils-donor-field .ils-donor-select {
+	flex: 1;
+	height: 36px;
+	font-weight: bold;
+}
+
+.ils-donor-summary {
+	justify-content: space-between;
+	font-variant-numeric: tabular-nums;
+}
+
+.ils-donor-summary span {
+	font-size: 18px;
+	font-weight: bold;
+	color: #fff;
+}
+
+.ils-donor-changes:not(:empty) {
+	border-top: 1px solid #394462;
+	margin-top: 6px;
+	padding-top: 5px;
+}
+
+.ils-donor-changes span {
+	white-space: nowrap;
+}
+
+.ils-donor .ils-gain {
+	color: #7aebbf;
+}
+
+.ils-donor .ils-loss {
+	color: #ff9e9a;
+}
+
 .ils-extra {
 	display: flex;
 	flex-wrap: wrap;
@@ -141,6 +218,11 @@
 }
 
 @media (max-width: 360px) {
+	.ils-donor-head .ils-donor-class {
+		flex-basis: 100%;
+		order: 1;
+	}
+
 	.ils-donor .ils-donor-line {
 		display: grid;
 		grid-template-columns: 1fr auto;
