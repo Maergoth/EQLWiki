@@ -30,7 +30,7 @@ final class AppDevice {
      * Bind the proof to one production request. No trust in the user agent, IP,
      * or any claim to be an official binary. A profile can always be replaced.
      */
-    public static function verify( $request, string $proof, string $dir, int $now, bool $named ): string {
+    public static function verify( $request, string $proof, string $dir, int $now, int $account ): string {
         if ( $request->getProtocol() !== 'https' || strlen( $proof ) > 300 ||
             !preg_match( '~^([A-Za-z0-9+/]{122}==)\.([0-9]{10})\.([a-f0-9]{32})\.([A-Za-z0-9+/]{88,96}={0,2})$~D', $proof, $p ) ||
             abs( (int)$p[2] - $now ) > 90
@@ -39,7 +39,7 @@ final class AppDevice {
         }
         $method = $request->getMethod();
         $body = '';
-        if ( $method === 'POST' && $named &&
+        if ( $method === 'POST' && $account > 0 &&
             str_starts_with( (string)$request->getHeader( 'Content-Type' ), 'application/x-www-form-urlencoded' )
         ) {
             $body = $request->getRawInput();
@@ -63,8 +63,8 @@ final class AppDevice {
         }
         $db = self::database( $dir, true );
         $profile = substr( hash( 'sha256', $p[1] ), 0, 16 );
-        $insert = $db->prepare( 'INSERT OR IGNORE INTO calls(profile, nonce, seen) VALUES(?, ?, ?)' );
-        $insert->execute( [ $profile, $p[3], $now ] );
+        $insert = $db->prepare( 'INSERT OR IGNORE INTO calls(profile, nonce, seen, account) VALUES(?, ?, ?, ?)' );
+        $insert->execute( [ $profile, $p[3], $now, $account ] );
         if ( !$insert->rowCount() ) {
             return 'replayed';
         }
@@ -104,6 +104,19 @@ final class AppDevice {
             FROM calls WHERE seen > ? GROUP BY profile, seen / 60
         ) GROUP BY profile ORDER BY hour DESC, day DESC, profile LIMIT 100' );
         $q->execute( [ $hour, $day ] );
-        return $total + [ 'rows' => $q->fetchAll() ];
+        $rows = $q->fetchAll();
+        $accounts = [];
+        if ( $rows ) {
+            $ids = array_column( $rows, 'profile' );
+            $params = implode( ',', array_fill( 0, count( $ids ), '?' ) );
+            $q = $db->prepare( "SELECT profile, account, COUNT(*) AS hits, MAX(seen) AS last
+                FROM calls WHERE seen > ? AND profile IN ($params)
+                GROUP BY profile, account ORDER BY last DESC LIMIT 500" );
+            $q->execute( [ $day, ...$ids ] );
+            foreach ( $q as $row ) {
+                $accounts[$row['profile']][] = $row;
+            }
+        }
+        return $total + [ 'rows' => $rows, 'accounts' => $accounts ];
     }
 }

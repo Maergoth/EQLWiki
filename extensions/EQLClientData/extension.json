@@ -46,7 +46,8 @@
   },
   "SpecialPages": {
     "ApiKeys": {
-      "class": "EQLClientData\\SpecialApiKeys"
+      "class": "EQLClientData\\SpecialApiKeys",
+      "services": [ "UserFactory" ]
     },
     "DropDatabase": {
       "class": "EQLClientData\\SpecialDropDatabase",
