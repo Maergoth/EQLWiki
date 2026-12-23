@@ -312,6 +312,10 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
   link to each signed public read. `SignedAppReport` separates declarations
   from linked and signed-in accounts for administrators. V2 requires a private
   registry upgrade. Neither app keys nor signatures grant account rights.
+- [App restrictions and licensing](CLIENT_API.md#content-licensing-and-service-access)
+  use `AppAccessPolicy` and the Action and REST permission hooks in `AppKeyHook`.
+  The private app list is independent of login and cutoff. Publish the rights
+  settings and wiki notices separately. API restrictions do not revoke CC BY-SA.
 - The read-only `action=eqlmetadata` API requires **POST**. Pipe-delimited titles
   are capped by `EQLClientDataApiMaxTitles` (configured 500). Skin requests batch
   450 titles; retain the response/normalization contract.

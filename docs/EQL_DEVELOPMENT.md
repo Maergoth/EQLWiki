@@ -539,6 +539,16 @@ Normal application deployment loads these registered skin modules; no database
 interface-page sync or schema update is needed. Staging database refreshes can
 replace account preference lists.
 
+## API access and license checks
+
+Run the [API tests](CLIENT_API.md#installation-and-recovery) with SQLite and
+OpenSSL. The app key test includes both permission hooks, synthetic client
+names, login, cutoff and key handling. Verify the deployed Action and REST
+responses independently, including an unrelated client and normal navigation.
+Check `meta=siteinfo&siprop=rightsinfo`, footer attribution, editor messages
+and [copyright notices](CLIENT_API.md#content-licensing-and-service-access)
+after private settings and reviewed database pages have been published.
+
 ## Maintenance scripts are not routine tests
 
 For global loot counts, run `php ops/test-eoz-loot-counts.php` and review

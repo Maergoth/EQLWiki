@@ -1,0 +1,14 @@
+== Reusing wiki text ==
+Unless otherwise noted, the original text on EverQuest Legends Wiki is available under the [https://creativecommons.org/licenses/by-sa/4.0/ Creative Commons Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0)]. You may save, copy, share and adapt it, including for commercial use.
+
+When you share the text, credit EverQuest Legends Wiki and its contributors, link to the source page and the license, keep applicable notices and say if you made changes. The page history lists contributors. If you share an adaptation, use the same license or a [https://creativecommons.org/compatible-licenses/ compatible license]. Preserve recipients' rights to reuse the licensed material.
+
+For example, a credit for an adapted guide could read “Adapted from ''Page title'' by EverQuest Legends Wiki contributors, [https://creativecommons.org/licenses/by-sa/4.0/ CC BY-SA 4.0]. Edited for length.” Link the title to the article you used.
+
+== Other material ==
+Check individual notices for images, uploaded files and imported material, including contributions from the [[EQLWiki:About#Forking the P99 Wiki|Project 1999 wiki]]. Game artwork, dialogue and trademarks belong to their respective rights holders. The wiki can grant permission only for rights it holds. The license does not restrict uses that do not require copyright permission.
+
+== Automated access ==
+EQLWiki may suspend or revoke future access to its servers through the [[API Documentation|API]], crawlers or scrapers when a service requires payment to view information taken from the wiki. This includes subscription-only access to copied walkthroughs.
+
+The license permits commercial reuse. A service restriction does not revoke the license on copies already obtained. You may continue to save, share and adapt licensed material under its terms.

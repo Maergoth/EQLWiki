@@ -121,8 +121,8 @@ $wgUpgradeKey = 'CHANGE_ME';
 ## appropriate copyright notice / icon. GNU Free Documentation
 ## License and Creative Commons licenses are supported so far.
 $wgRightsPage = ""; # Set to the title of a wiki page that describes your license/copyright
-$wgRightsUrl = "";
-$wgRightsText = "";
+$wgRightsUrl = "https://creativecommons.org/licenses/by-sa/4.0/";
+$wgRightsText = "Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)";
 $wgRightsIcon = "";
 
 # Path to the GNU diff3 utility. Used for conflict resolution.
@@ -404,6 +404,8 @@ $wgOnlyUserEditUserPage = true;
 // BEGIN EQLCLIENTDATA STAGED ROLLOUT
 // Stage 01: batched, revision-aware era metadata.
 wfLoadExtension( 'EQLClientData' );
+// Optional exact product and app names for API restrictions. Keep the live list private.
+// $wgEQLClientDataBlockedApps = [ 'ExampleApp', 'ExampleApp-wiki-sync' ];
 // Activate only after initializing a separate private registry for this wiki.
 // $wgEQLClientDataAppKeyDirectory = dirname( __DIR__ ) . '/eql-app-keys';
 // $wgAllowedCorsHeaders[] = 'X-EQL-App-Key';

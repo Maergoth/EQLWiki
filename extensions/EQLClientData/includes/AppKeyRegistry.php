@@ -119,10 +119,12 @@ final class AppKeyRegistry {
         return $query->rowCount() === 1;
     }
 
-    public function lookup( #[\SensitiveParameter] string $token ): int {
-        $query = $this->db->prepare( 'SELECT id FROM app_keys WHERE digest = ? AND revoked IS NULL' );
+    public function lookup( #[\SensitiveParameter] string $token, ?string &$app = null ): int {
+        $query = $this->db->prepare( 'SELECT id, app FROM app_keys WHERE digest = ? AND revoked IS NULL' );
         $query->execute( [ hash( 'sha256', $token ) ] );
-        return (int)$query->fetchColumn();
+        $row = $query->fetch();
+        $app = $row['app'] ?? null;
+        return (int)( $row['id'] ?? 0 );
     }
 
     /** Explicit projection excludes even the verifier. */
