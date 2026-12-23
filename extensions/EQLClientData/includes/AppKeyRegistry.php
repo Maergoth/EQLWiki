@@ -55,7 +55,7 @@ final class AppKeyRegistry {
             fclose( $handle );
             $db = new PDO( 'sqlite:' . $usage );
             $db->exec( 'PRAGMA journal_mode=WAL;
-                CREATE TABLE calls(profile TEXT NOT NULL, nonce TEXT NOT NULL, seen INTEGER NOT NULL,
+                CREATE TABLE calls(profile TEXT NOT NULL, nonce TEXT NOT NULL, seen INTEGER NOT NULL, account INTEGER NOT NULL,
                     UNIQUE(profile, nonce));
                 CREATE INDEX by_time ON calls(seen);' );
         } finally {

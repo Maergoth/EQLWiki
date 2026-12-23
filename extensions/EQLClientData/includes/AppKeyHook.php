@@ -73,7 +73,8 @@ final class AppKeyHook implements ApiCheckCanExecuteHook {
         $response = $request->response();
         if ( $device && !$token ) {
             try {
-                $deviceStatus = AppDevice::verify( $request, $device, $dir, $now, $user->isNamed() );
+                // The session, never the request payload or profile, supplies the account.
+                $deviceStatus = AppDevice::verify( $request, $device, $dir, $now, $user->isNamed() ? $user->getId() : 0 );
             } catch ( \Throwable ) {
                 $deviceStatus = 'unavailable';
             }

@@ -48,8 +48,11 @@ valid signature permits only the supported public GET query shapes without
 an app key. The existing session and CSRF rules govern submissions. Signed
 URL-encoded posts from a named session also contribute to the profile totals.
 Multipart uploads retain the ordinary MediaWiki flow. The administrative
-report groups signed calls by a random profile fingerprint, without usernames,
-IP addresses, hardware identifiers or query text. It cannot prove official
+report groups signed calls by a random profile fingerprint. On authenticated
+calls the verified session supplies a numeric user ID. Administrators see
+per-account counts and links to current, visible user talk pages. Guest calls
+stay separate even on shared profiles. The report stores no IP addresses,
+hardware identifiers or query text. It cannot prove official
 binary provenance. Reinstalling or copying a profile can change the counts.
 Nonce and time records share the private report database. Reports show 24
 hours. Older rows are pruned in bounded batches as new calls arrive.

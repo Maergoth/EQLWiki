@@ -13,6 +13,8 @@ Starting '''December 31, 2026 at noon Eastern (17:00 UTC)''', external apps maki
 
 A key identifies the app, issuing wiki account and key name for private usage reports. It grants no account permissions. Keep using normal login and CSRF tokens for contributions.
 
+Eye of Zomm signs lookups with a random installation key. Wiki administrators can review the last 24 hours of signed traffic by profile and contact accounts associated with signed-in requests. Guest requests are counted separately. No hardware identifier is needed.
+
 '''Prefer the [https://github.com/Maergoth/EQL-EOZ/tree/dataset GitHub dataset] for bulk lookups.''' Cache the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/eqlwiki-eye-of-zomm-data.json.gz compressed JSON] locally. Check the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/manifest.json version and checksum] before downloading it again. The snapshot may be about a day behind the wiki. Most lookups can run locally without hitting the live site.
 
 == Discover the current API ==
