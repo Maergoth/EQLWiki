@@ -6,9 +6,22 @@ namespace MediaWiki\Api\Hook {
 }
 namespace MediaWiki\Config {
     class Config {
-        public function __construct( private string $dir ) {}
-        public function get( $name ) { return $name === 'Server' ? 'https://eqlwiki.com' : $this->dir; }
+        public function __construct( private string $dir, private array $blocked = [] ) {}
+        public function get( $name ) {
+            return match ( $name ) {
+                'Server' => 'https://eqlwiki.com',
+                'EQLClientDataBlockedApps' => $this->blocked,
+                default => $this->dir,
+            };
+        }
     }
+}
+namespace MediaWiki\Rest\Module {
+    class Module {}
+}
+namespace MediaWiki\Rest {
+    class Handler {}
+    interface RequestInterface { public function getHeaderLine( $name ); }
 }
 namespace MediaWiki\Deferred {
     class DeferredUpdates {
@@ -21,7 +34,9 @@ namespace {
     use EQLClientData\AppKeyRegistry;
     use EQLClientData\AppKeyUsage;
 
-    foreach ( [ 'AppKeyRegistry', 'AppKeyHook', 'AppKeyUsage', 'AppDevice', 'SignedApp', 'SignedAppReport' ] as $class ) {
+    require __DIR__ . '/../includes/Rest/Hook/RestCheckCanExecuteHook.php';
+    require __DIR__ . '/../includes/Rest/HttpException.php';
+    foreach ( [ 'AppKeyRegistry', 'AppAccessPolicy', 'AppKeyHook', 'AppKeyUsage', 'AppDevice', 'SignedApp', 'SignedAppReport' ] as $class ) {
         require __DIR__ . "/../extensions/EQLClientData/includes/$class.php";
     }
     function check( $ok, string $label ): void {
@@ -29,7 +44,7 @@ namespace {
             throw new RuntimeException( $label );
         }
     }
-    class RequestFixture {
+    class RequestFixture implements MediaWiki\Rest\RequestInterface {
         public bool $named = false;
         public int $account = 7;
         public function getId() { return $this->account; }
@@ -46,6 +61,7 @@ namespace {
         public function getRawInput() { return $this->body; }
         public function isWriteMode() { return $this->write; }
         public function isInternal() { return $this->internal; }
+        public function isInternalMode() { return $this->internal; }
         public function needsToken() { return $this->token; }
         public function getModuleManager() { return $this; }
         public function getModule( $name, $group, $fresh ) { return $this->generator; }
@@ -60,6 +76,7 @@ namespace {
         public function addVaryHeader( $header ) {}
         public function getModuleName() { return $this->params['action']; }
         public function getHeader( $name ) { return $this->headers[$name] ?? false; }
+        public function getHeaderLine( $name ) { return $this->headers[$name] ?? ''; }
         public function getVal( $name, $default = null ) { return $this->params[$name] ?? $default; }
         public function getValueNames() { return array_keys( $this->params ); }
         public function getRawQueryString() { return http_build_query( $this->params ); }
@@ -168,6 +185,7 @@ namespace {
         check( $report['profiles'] === 1 && $counts === [ 0 => 2, 7 => 2, 8 => 1 ], 'Verified accounts and guest calls stay separate' );
         check( in_array( 'X-EQL-Device-Status: upgrade-required', $request->result ), 'Legacy cutoff' );
         require __DIR__ . '/signed-app-cases.php';
+        require __DIR__ . '/api-access-cases.php';
         echo "API key lifecycle, cutoff, private reporting and device signature checks passed.\n";
     } finally {
         unset( $registry );

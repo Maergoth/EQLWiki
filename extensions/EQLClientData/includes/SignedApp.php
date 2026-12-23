@@ -93,7 +93,7 @@ final class SignedApp {
     }
 
     /**
-     * One policy point for attributed apps. No per-app restrictions today.
+     * Signed read eligibility after the API-wide app restriction check.
      * Only MediaWiki can establish permissions or authenticate a user.
      */
     public function allowsPublicRead( $module ): bool {

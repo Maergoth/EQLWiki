@@ -22,6 +22,33 @@ fields through the current era. The browser applies the shared ranking
 function locally. An unavailable or incomplete pack returns an empty array.
 See the [item scaling guide](../extensions/ItemLevelSlider/README.md#rank-11-and-amplification).
 
+## Content licensing and service access
+
+[EQLWiki:Copyrights](https://eqlwiki.com/EQLWiki:Copyrights) covers original
+wiki text under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+unless otherwise noted. EQLWiki may withdraw future API, crawler or scraper
+access when a service paywalls wiki information. Access decisions leave
+existing license grants intact. Keep the [copyright page](../ops/copyrights.wiki),
+About, disclaimer, editor notices, footer, API documentation and
+[MediaWiki rights settings](https://www.mediawiki.org/wiki/Manual:Copyright)
+consistent. Database pages and private settings require separate publication.
+
+Use the private `$wgEQLClientDataBlockedApps` list for targeted API restrictions.
+The default is empty. Match complete User-Agent and Api-User-Agent products,
+device app declarations (including context requests) and active key app names.
+List each product alias. Case, spaces in names, dots, underscores and hyphens
+are normalized. Labels are self-declared. A match denies only this request
+and never establishes identity or grants access. No IP or username ban is implied.
+
+The [Action hook](https://www.mediawiki.org/wiki/Manual:Hooks/ApiCheckCanExecute)
+and [REST hook](https://www.mediawiki.org/wiki/Manual:Hooks/RestCheckCanExecute)
+return HTTP 403 `eql-app-blocked` even during the grace period and for named
+clients. Stop retries. Only the Action API uses the identification deadline
+below. Normal wiki pages, robots.txt and internal Action calls are unaffected.
+After deployment, under the deployment lock, back up the private settings,
+apply the reviewed list and verify both endpoints with matching and unrelated
+clients. Remove the entries to restore service. No registry migration is needed.
+
 ## App keys and signed lookups
 
 Starting **December 31, 2026 at 17:00 UTC** (noon Eastern), external clients
@@ -62,8 +89,8 @@ username. App names are unregistered, including `eye-of-zomm`. The profile
 signature covers the app, UTF-8 name, server-observed IP, optional login link,
 timestamp, nonce, method, exact URL and SHA-256 of the body. `AppDevice`
 uses OpenSSL P-256 and a shared atomic replay check across names and versions.
-`SignedApp::allowsPublicRead` is the single point for future app-specific
-handling of these reads. No app quotas, exceptions or bans are configured.
+`SignedApp::allowsPublicRead` checks module eligibility after the API-wide
+app policy. No per-app quotas are configured.
 Names and keys are replaceable. Do not infer publisher identity.
 
 [Userinfo](https://www.mediawiki.org/wiki/API:Userinfo) with the context

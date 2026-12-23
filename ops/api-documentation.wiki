@@ -3,6 +3,13 @@ The EQLWiki API is available at '''https://eqlwiki.com/api.php'''. Tools may rea
 
 '''Page writes and observation uploads are separate.''' The standard <code>action=edit</code> creates or edits wiki pages with contributor attribution. <code>action=eozobservations</code> stores private attributed gameplay observations; it does not create pages, change drop lists or publish probabilities.
 
+== Content reuse and automated access ==
+Unless otherwise noted, you may save, share and adapt original wiki text, including for commercial use, under [https://creativecommons.org/licenses/by-sa/4.0/ CC BY-SA 4.0]. See [[EQLWiki:Copyrights|Copyrights and attribution]] for credit, licensing and third-party material.
+
+EQLWiki may suspend or revoke future API access, crawling or scraping for services that require payment to view information taken from the wiki. This applies even if the service has a valid key, signature or login. It does not revoke the license on copies already obtained.
+
+If the Action or REST API returns HTTP 403 with <code>eql-app-blocked</code>, stop automated requests. Signing in or rotating a key will not resolve an application restriction.
+
 == API keys for apps ==
 '''December 31, 2026 at noon Eastern (17:00 UTC)''' is the deadline for identifying external Action API requests. This includes public lookups such as search, page parsing, revisions and loot. Choose one method for each request.
 

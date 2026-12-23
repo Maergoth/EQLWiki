@@ -5,6 +5,7 @@
   "right-eql-manage-app-keys": "Review usage and revoke API keys for all accounts",
   "apierror-eql-key-required": "Sign in or use a valid API key. Apps can also sign public reads with an app name and username. See https://eqlwiki.com/API_Documentation. Eye of Zomm users should update and sign in.",
   "apierror-eql-key-unavailable": "EQLWiki cannot verify API access right now. Retry in 60 seconds.",
+  "apierror-eql-app-blocked": "API access is disabled for this application. Stop automated retries. See https://eqlwiki.com/API_Documentation.",
   "apihelp-eqldrops-summary": "Read corpse-loot report aggregates from the first eligible report. Percentages describe reported loot, not drop chance. Private event and contributor identifiers are never returned.",
   "apihelp-eqldrops-param-zone": "Exact reported zone or zone title.",
   "apihelp-eqldrops-param-npc": "Exact reported NPC or NPC title.",

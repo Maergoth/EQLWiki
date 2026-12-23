@@ -6,13 +6,54 @@ namespace EQLClientData;
 use MediaWiki\Api\Hook\ApiCheckCanExecuteHook;
 use MediaWiki\Config\Config;
 use MediaWiki\Deferred\DeferredUpdates;
+use MediaWiki\Rest\Handler;
+use MediaWiki\Rest\Hook\RestCheckCanExecuteHook;
+use MediaWiki\Rest\HttpException;
+use MediaWiki\Rest\Module\Module;
+use MediaWiki\Rest\RequestInterface;
 
-final class AppKeyHook implements ApiCheckCanExecuteHook {
+final class AppKeyHook implements ApiCheckCanExecuteHook, RestCheckCanExecuteHook {
     // 31 December 2026, noon in America/New_York. No host timezone dependency.
     public const CUTOFF = 1798736400;
     public const HEADER = 'X-EQL-App-Key';
+    private const TOKEN_PATTERN = '/^eql1_[0-9a-f]{64}$/D';
+    private readonly ?AppAccessPolicy $policy;
 
     public function __construct( private readonly Config $config ) {
+        $blocked = $config->get( 'EQLClientDataBlockedApps' );
+        $this->policy = $blocked ? new AppAccessPolicy( $blocked ) : null;
+    }
+
+    public function onRestCheckCanExecute(
+        Module $module, Handler $handler, string $path, RequestInterface $request, ?HttpException &$error
+    ): bool {
+        if ( !$this->policy ) {
+            return true;
+        }
+        $blocked = $this->policy->blocksHeaders(
+            $request->getHeaderLine( 'User-Agent' ), $request->getHeaderLine( 'Api-User-Agent' ),
+            $request->getHeaderLine( AppDevice::HEADER )
+        );
+        // REST does not require Action API credentials. A supplied active key can
+        // identify a restricted application, but never grants REST permissions.
+        $token = $request->getHeaderLine( self::HEADER );
+        if ( !$blocked && preg_match( self::TOKEN_PATTERN, $token ) &&
+            ( $dir = $this->config->get( 'EQLClientDataAppKeyDirectory' ) )
+        ) {
+            try {
+                ( new AppKeyRegistry( $dir ) )->lookup( $token, $app );
+            } catch ( \Throwable ) {
+                $error = new HttpException( 'API verification unavailable.', 503, [ 'code' => 'eql-key-unavailable' ] );
+                return false;
+            }
+            $blocked = $app !== null && $this->policy->blocksName( $app );
+        }
+        if ( $blocked ) {
+            $error = new HttpException( 'API access is disabled for this application.', 403,
+                [ 'code' => 'eql-app-blocked' ] );
+            return false;
+        }
+        return true;
     }
 
     /** Browser routing hint, never an identity or an authorization to write. */
@@ -57,14 +98,24 @@ final class AppKeyHook implements ApiCheckCanExecuteHook {
             return;
         }
         $dir = $this->config->get( 'EQLClientDataAppKeyDirectory' );
-        if ( !$dir ) {
-            return;
-        }
         $this->check( $module, $user, $dir, time() );
     }
 
     public function check( $module, $user, string $dir, int $now ): void {
         $request = $module->getRequest();
+        if ( $this->policy ) {
+            $module->getOutput()->addVaryHeader( 'User-Agent' );
+            $module->getOutput()->addVaryHeader( 'Api-User-Agent' );
+            if ( $this->policy->blocksHeaders(
+                (string)$request->getHeader( 'User-Agent' ), (string)$request->getHeader( 'Api-User-Agent' ),
+                (string)$request->getHeader( AppDevice::HEADER )
+            ) ) {
+                $module->dieWithError( 'apierror-eql-app-blocked', 'eql-app-blocked', null, 403 );
+            }
+        }
+        if ( !$dir ) {
+            return;
+        }
         $module->getOutput()->addVaryHeader( self::HEADER );
         $module->getOutput()->addVaryHeader( AppDevice::HEADER );
         $module->getOutput()->addVaryHeader( 'Sec-Fetch-Site' );
@@ -104,11 +155,14 @@ final class AppKeyHook implements ApiCheckCanExecuteHook {
         }
 
         $status = ( $deviceStatus ?? '' ) === 'unavailable' ? 'unavailable' : ( $token ? 'invalid' : 'missing' );
-        if ( $token && $request->getProtocol() === 'https' && preg_match( '/^eql1_[0-9a-f]{64}$/D', $token ) ) {
+        if ( $token && $request->getProtocol() === 'https' && preg_match( self::TOKEN_PATTERN, $token ) ) {
+            $app = null;
             try {
-                $id = ( new AppKeyRegistry( $dir ) )->lookup( $token );
+                $id = ( new AppKeyRegistry( $dir ) )->lookup( $token, $app );
                 if ( $id ) {
-                    $status = 'accepted';
+                    $status = $this->policy?->blocksName( $app ) ? 'blocked' : 'accepted';
+                }
+                if ( $status === 'accepted' ) {
                     // Only the internal numeric id and request time survive into the update.
                     DeferredUpdates::addCallableUpdate( static function () use ( $dir, $id, $now ): void {
                         AppKeyUsage::record( $dir, $id, $now );
@@ -116,6 +170,9 @@ final class AppKeyHook implements ApiCheckCanExecuteHook {
                 }
             } catch ( \Throwable ) {
                 $status = 'unavailable';
+            }
+            if ( $status === 'blocked' ) {
+                $module->dieWithError( 'apierror-eql-app-blocked', 'eql-app-blocked', null, 403 );
             }
         }
         $response->header( 'X-EQL-App-Key-Status: ' . $status );
