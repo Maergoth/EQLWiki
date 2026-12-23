@@ -331,7 +331,13 @@ tests. With the Kunark catalog, Gnoll Slayer (final) should show 31 empty,
 34 with its own amplification and 39 as Warrior with Blackstone Maul.
 Switch to Ranger, select Arydryidriyorn and confirm 36, +10 HP, heroic STR
 and WIS +1, SV Disease 52 and the shared RNG class. Use own resets to 34.
-On Hammer of Exoneration choose Necromancer for 26 with Rod of Annihilation.
+On Hammer of Exoneration check Warrior and Necromancer for 26 with Rod
+of Annihilation. Add Monk and verify that the grid collapses to three codes.
+Reload, reopen the Classes row and remove Necromancer for 22 with Bo Staff
+of Trorsmang. Test both keyboard and pointer interaction on narrow cards.
+Run `php ops/test-player-list.php` for the private character lookup. Test one
+uploaded character, several characters, manual overrides and failed saves
+in the slider suite. Keep account choices separate from guest preferences.
 On Greenmist verify that ties retain own. Check the fallback with no local
 pack. Closing a comparison while loading must leave unamplified stats.
 

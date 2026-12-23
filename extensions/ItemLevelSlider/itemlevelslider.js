@@ -676,17 +676,180 @@
 		return key;
 	}
 
+	// The character lookup is private and independent of the shared donor list.
+	// Only an explicit gesture changes the preference. A character choice follows
+	// that sheet when its classes change. Guest choices stay on this wiki/browser.
+	var classPreferences;
+	function donorClasses() {
+		if ( classPreferences ) { return classPreferences; }
+		var option = 'userjs-eql-amp-classes-v1';
+		var key = 'ils-classes-v1:' + encodeURIComponent( mw.config.get( 'wgWikiID' ) ||
+			location.host + ( mw.config.get( 'wgScriptPath' ) || '' ) ) + ':anon';
+		var userId = Number( mw.config.get( 'wgUserId' ) ) || 0;
+		var name = mw.config.get( 'wgUserName' );
+		var account = userId > 0 && name && !mw.config.get( 'wgUserIsTemp' );
+		var guest = !userId && !name && !mw.config.get( 'wgUserIsTemp' );
+		var saved, api, revision = 0;
+		var state = classPreferences = { codes: [], profiles: [], active: '', notice: '', choose: choose };
+
+		function sameUser() {
+			return ( Number( mw.config.get( 'wgUserId' ) ) || 0 ) === userId &&
+				mw.config.get( 'wgUserName' ) === name && !mw.config.get( 'wgUserIsTemp' );
+		}
+		function valid( codes ) {
+			return Array.isArray( codes ) && codes.length > 0 && codes.length <= 3 &&
+				new Set( codes ).size === codes.length && codes.every( function ( code ) {
+					return typeof code === 'string' && Object.prototype.hasOwnProperty.call( CLASS_NAMES, code );
+				} );
+		}
+		function notify() {
+			$( '.ils-class-picker' ).trigger( 'ilsClasses' );
+		}
+		function failed( version ) {
+			if ( revision !== version ) { return; }
+			state.notice = 'Class selection could not be saved. It applies here only.';
+			notify();
+		}
+		function choose( codes, id ) {
+			if ( codes.length && !valid( codes ) ) { return; }
+			var current = ++revision;
+			state.loading = false;
+			state.codes = codes;
+			state.active = id || '';
+			state.notice = '';
+			saved = id || codes.join( ',' ) || 'any';
+			notify();
+			if ( !sameUser() ) { failed( current ); return; }
+			try {
+				if ( guest ) {
+					localStorage.setItem( key, saved );
+				} else if ( account ) {
+					// MediaWiki serializes saveOption requests for rapid checkbox changes.
+					api.saveOption( option, saved, { assert: 'user', assertuser: name } ).then( function () {
+						if ( current === revision && sameUser() ) { mw.user.options.set( option, saved ); }
+					}, function () { failed( current ); } );
+				} else {
+					failed( current );
+				}
+			} catch ( e ) { failed( current ); }
+		}
+		try {
+			if ( account ) { saved = mw.user.options.get( option ); }
+			if ( guest ) { saved = localStorage.getItem( key ); }
+		} catch ( e ) { /* Keep working without browser storage. */ }
+		var manual = typeof saved === 'string' ? saved.split( ',' ) : [];
+		if ( valid( manual ) ) { state.codes = manual; }
+		if ( account ) {
+			api = new mw.Api();
+			state.loading = !state.codes.length && saved !== 'any';
+			api.get( { action: 'eqlplayers', myclasses: 1, formatversion: 2, assert: 'user', assertuser: name },
+				{ timeout: 5000 } ).then( function ( data ) {
+				state.loading = false;
+				var rows = data && data.eqlplayers && data.eqlplayers.characters;
+				if ( sameUser() && Array.isArray( rows ) ) {
+					state.profiles = rows.filter( function ( row ) {
+						return row && typeof row.id === 'string' && /^\d+:[a-f0-9]{16}$/.test( row.id ) &&
+							typeof row.name === 'string' && typeof row.server === 'string' && valid( row.classes );
+					} );
+					var profile = state.profiles.find( function ( row ) { return row.id === saved; } );
+					if ( !revision && !state.codes.length && saved !== 'any' ) {
+						if ( !profile && state.profiles.length === 1 ) { profile = state.profiles[ 0 ]; }
+						if ( profile ) {
+							state.codes = profile.classes;
+							state.active = profile.id;
+						}
+					}
+				}
+				notify();
+			}, function () {
+				if ( state.loading && !revision ) { state.notice = 'Character unavailable. Choose classes manually.'; }
+				state.loading = false;
+				notify();
+			} );
+		}
+		return state;
+	}
+
+	function classPicker( $panel, onChange ) {
+		var state = donorClasses();
+		var $picker = $( '<div class="ils-class-picker">' +
+			'<div class="ils-class-head"><button type="button" class="ils-class-toggle" aria-expanded="true">' +
+			'<b>Classes</b><span></span></button>' +
+			'<button type="button" class="ils-clear">Clear</button></div>' +
+			'<div class="ils-class-body"><div class="ils-characters"></div>' +
+			'<div class="ils-class-grid" role="group" aria-label="Character classes, up to three"></div></div>' +
+			'<div class="ils-class-notice" role="status"></div></div>' ).prependTo( $panel );
+		var $grid = $picker.find( '.ils-class-grid' );
+		var $profiles = $picker.find( '.ils-characters' );
+		var $toggle = $picker.find( '.ils-class-toggle' );
+		var $body = $picker.find( '.ils-class-body' );
+		var previous, lastSelection;
+		function expand( open ) {
+			var codes = state.codes;
+			var moveFocus = !open && $body[ 0 ].contains( document.activeElement );
+			$toggle.attr( 'aria-expanded', String( open ) ).find( 'span' ).text( !codes.length ? 'Any · up to 3' :
+				open ? codes.length + ' of 3' : codes.join( ' / ' ) );
+			$body.prop( 'hidden', !open );
+			$picker.find( '.ils-clear' ).prop( 'hidden', !open || !codes.length );
+			if ( moveFocus ) { $toggle.trigger( 'focus' ); }
+		}
+		$toggle.on( 'click', function () { expand( $body.prop( 'hidden' ) ); } );
+		Object.keys( CLASS_NAMES ).forEach( function ( code ) {
+			var $label = $( '<label>' ).attr( 'title', CLASS_NAMES[ code ] ).appendTo( $grid );
+			$( '<input type="checkbox" class="ils-donor-class">' ).val( code )
+				.attr( 'aria-label', CLASS_NAMES[ code ] ).appendTo( $label );
+			$label.append( document.createTextNode( code ) );
+		} );
+		$grid.on( 'change', 'input', function () {
+			state.choose( $grid.find( ':checked' ).map( function () { return this.value; } ).get() );
+		} );
+		$picker.find( '.ils-clear' ).on( 'click', function () {
+			state.choose( [] );
+			$grid.find( 'input' ).first().trigger( 'focus' );
+		} );
+		function sync() {
+			var codes = state.codes;
+			var selection = state.active + '/' + codes.join( ',' );
+			// A late profile response or save notification must not close a reopened editor.
+			if ( selection !== lastSelection ) {
+				lastSelection = selection;
+				expand( codes.length < 3 );
+			}
+			$grid.find( 'input' ).each( function () {
+				this.checked = codes.includes( this.value );
+				this.disabled = !this.checked && codes.length === 3;
+			} );
+			if ( previous !== state.profiles ) {
+				previous = state.profiles;
+				$profiles.empty();
+				previous.forEach( function ( row ) {
+					$( '<button type="button">' ).text( row.name + ' · ' + row.server )
+						.attr( 'title', row.classes.join( ' / ' ) ).val( row.id ).appendTo( $profiles )
+						.on( 'click', function () { state.choose( row.classes, row.id ); } );
+				} );
+			}
+			$profiles.find( 'button' ).each( function () {
+				this.setAttribute( 'aria-pressed', String( this.value === state.active ) );
+			} );
+			$picker.find( '.ils-class-notice' ).text( state.notice );
+			return onChange( codes, state.loading );
+		}
+		$picker.on( 'ilsClasses', sync );
+		return sync();
+	}
+
 	function rankedPicker( $panel, host, donors, refresh ) {
-		var results, selection;
+		var results, selection, rankedFor, eligible;
 		$panel.html(
-			'<div class="ils-donor-head"><strong></strong>' +
+			'<div class="ils-no-match" role="status"></div>' +
+			'<div class="ils-donor-result"><div class="ils-donor-head"><strong></strong>' +
 			'<button type="button" class="ils-self"></button></div>' +
 			'<div class="ils-donor-field"><img hidden alt="" width="32" height="32">' +
 			'<label class="ils-donor-choice"><span aria-hidden="true"></span>' +
 			'<select aria-label="Amplification donor" class="ils-donor-select"></select></label></div>' +
 			'<div role="status" class="ils-estimate">' +
 			'<div class="ils-donor-summary"><span></span><b></b></div>' +
-			'<div class="ils-donor-details"></div><div class="ils-donor-changes"></div></div>'
+			'<div class="ils-donor-details"></div><div class="ils-donor-changes"></div></div></div>'
 		);
 		var $heading = $panel.find( 'strong' ), $reset = $panel.find( '.ils-self' );
 		var $choices = $panel.find( '.ils-donor-select' ), $icon = $panel.find( 'img' );
@@ -715,7 +878,7 @@
 					'%) vs own' : row ? 'Same damage as own' : 'Own amplification' );
 			var detail = 'Estimate · Ratio ' + ( damage / host.stats.DELAY ).toFixed( 3 );
 			if ( row ) {
-				var shared = host.classes.filter( function ( code ) { return item.classes.includes( code ); } );
+				var shared = eligible.filter( function ( code ) { return item.classes.includes( code ); } );
 				detail += ' · Shared classes ' + ( shared.length === Object.keys( CLASS_NAMES ).length ? 'ALL' : shared.join( ' ' ) );
 			}
 			$details.text( detail );
@@ -732,8 +895,22 @@
 			}
 		}
 
-		function rank( code ) {
-			results = scaling.rankAmplificationDonors( host, donors, code );
+		function rank( codes, loading ) {
+			var allowed = host.classes.filter( function ( code ) { return !codes.length || codes.includes( code ); } );
+			var key = loading ? 'loading' : allowed.join( ',' );
+			if ( rankedFor === key ) { return true; }
+			var update = rankedFor !== undefined;
+			rankedFor = key;
+			$panel.find( '.ils-donor-result' ).prop( 'hidden', !!loading || !allowed.length );
+			$panel.find( '.ils-no-match' ).text( loading ? 'Checking character…' :
+				allowed.length ? '' : 'No matching class. This weapon requires ' + host.classes.join( ' / ' ) + '.' );
+			if ( loading || !allowed.length ) {
+				selection = null;
+				if ( update ) { refresh(); }
+				return true;
+			}
+			eligible = allowed;
+			results = scaling.rankAmplificationDonors( host, donors, eligible );
 			if ( !results ) { return false; }
 			var options = document.createDocumentFragment(), group;
 			options.appendChild( new Option( 'Own amplification · ' + results.own + ' DMG', '' ) );
@@ -750,18 +927,12 @@
 			$choices[ 0 ].replaceChildren( options );
 			$choices.prop( 'disabled', !results.ranked.length );
 			select( results.best );
+			if ( update ) { refresh(); }
 			return true;
 		}
 
 		$icon.on( 'error', function () { $icon.prop( 'hidden', true ); } );
-		if ( !rank( host.classes[ 0 ] ) ) { return null; }
-		if ( host.classes.length > 1 ) {
-			var $role = $( '<select class="ils-donor-class" aria-label="Class"></select>' ).insertAfter( $heading );
-			host.classes.forEach( function ( code ) { $role.append( new Option( CLASS_NAMES[ code ], code ) ); } );
-			$role.on( 'change', function () { rank( this.value ); refresh(); } );
-		} else {
-			$( '<span>' ).text( CLASS_NAMES[ host.classes[ 0 ] ] ).insertAfter( $heading );
-		}
+		if ( !classPicker( $panel, rank ) ) { return null; }
 		$choices.on( 'change', function () {
 			var title = this.value;
 			select( results.ranked.find( function ( row ) { return row.item.title === title; } ) );
@@ -829,6 +1000,7 @@
 			if ( enabled && !loading ) {
 				loading = true;
 				$panel.text( 'Comparing donors…' );
+				donorClasses();
 				getDonors().then( function ( items ) {
 					loading = false;
 					if ( $panel.prop( 'hidden' ) || !$panel[ 0 ].isConnected ) { return; }

@@ -37,7 +37,150 @@ function accuracyText( root ) {
 	return value.textContent + ( value.nextSibling ? value.nextSibling.textContent : '' );
 }
 
+async function checkClassPreferences() {
+	const key = 'userjs-eql-amp-classes-v1', local = 'ils-classes-v1:fixture:anon';
+	const one = { id: '75:0123456789abcdef', name: 'One', server: 'Test', classes: [ 'NEC', 'WAR' ] };
+	const two = { id: '75:fedcba9876543210', name: 'Two', server: 'Test', classes: [ 'MNK', 'WAR' ] };
+	const tick = () => new Promise( resolve => setTimeout( resolve, 0 ) );
+	const saved = new Map();
+	async function page( user, sheets = [], { fail = false, guest = 'MNK' } = {} ) {
+		const { window } = new JSDOM( '', { url: 'https://fixture.invalid', runScripts: 'outside-only' } );
+		const config = { wgEQLItemScalingRules: rules, wgWikiID: 'fixture', wgUserId: user ? 75 : 0, wgUserName: user };
+		const requests = [], writes = [];
+		window.localStorage.setItem( local, guest );
+		window.mw = window.mediaWiki = {
+			config: { get: ( k, fallback ) => config[ k ] ?? fallback },
+			user: { options: { get: k => saved.get( k ), set: ( k, v ) => saved.set( k, v ) } },
+			Api: class {
+				async get( args ) {
+					requests.push( args );
+					if ( args.action === 'eqlplayers' ) {
+						assert.equal( args.myclasses, 1 );
+						assert.equal( args.assert, 'user' );
+						assert.equal( args.assertuser, user );
+						return { eqlplayers: { characters: await sheets } };
+					}
+					assert.equal( args.action, 'eqlamplificationdonors' );
+					return { eqlamplificationdonors: { items: [
+						{ title: 'Rod', stats: { DMG: 60, DELAY: 40 }, classes: [ 'NEC' ] },
+						{ title: 'Staff', stats: { DMG: 50, DELAY: 50 }, classes: [ 'MNK' ] }
+					] } };
+				}
+				async saveOption( k, v, args ) {
+					writes.push( [ k, v, args.assert, args.assertuser ] );
+					if ( fail ) { throw new Error( 'offline' ); }
+				}
+			}
+		};
+		window.eval( jquery );
+		window.eval( core );
+		window.eval( source );
+		const q = selector => window.document.querySelector( selector );
+		window.document.body.innerHTML = card( '<div class="itemtitle">Hammer</div>',
+			'Slot: PRIMARY<br>DMG: 4<br>Delay: 60<br>Class: WAR MNK NEC' );
+		window.eqlItemLevelSliderRefresh( window.document );
+		input( window, q( '.ils-slider' ), 10000 );
+		assert.equal( requests.length, 0, 'no profile lookup before activation' );
+		q( '.ils-amplified' ).click();
+		await tick();
+		return {
+			q, config, requests, writes, window, close: () => window.close(),
+			codes: () => Array.from( window.document.querySelectorAll( '.ils-donor-class:checked' ), n => n.value ),
+			box: code => Array.from( window.document.querySelectorAll( '.ils-donor-class' ) ).find( n => n.value === code )
+		};
+	}
+	let p = await page( null );
+	assert.deepEqual( p.codes(), [ 'MNK' ] );
+	p.box( 'WAR' ).click();
+	assert.equal( p.window.localStorage.getItem( local ), 'WAR,MNK' );
+	assert.equal( p.q( '.ils-class-body' ).hidden, false );
+	p.box( 'NEC' ).focus();
+	p.box( 'NEC' ).click();
+	assert.equal( p.q( '.ils-class-body' ).hidden, true, 'third click immediately collapses the grid' );
+	assert.equal( p.window.document.activeElement, p.q( '.ils-class-toggle' ) );
+	assert.equal( p.q( '.ils-class-toggle' ).getAttribute( 'aria-expanded' ), 'false' );
+	assert.equal( p.q( '.ils-class-toggle span' ).textContent, 'WAR / MNK / NEC' );
+	const stored = p.window.localStorage.getItem( local );
+	assert.equal( p.requests.length, 1 );
+	assert.equal( p.writes.length, 0 );
+	p.close();
+	p = await page( null, [], { guest: stored } );
+	assert.equal( p.q( '.ils-class-body' ).hidden, true, 'returning guest sees the summary' );
+	p.q( '.ils-class-toggle' ).click();
+	assert.equal( p.q( '.ils-class-body' ).hidden, false );
+	p.box( 'NEC' ).click();
+	assert.equal( p.q( '.ils-class-body' ).hidden, false );
+	p.box( 'SHD' ).click();
+	assert.equal( p.q( '.ils-class-body' ).hidden, true );
+	assert.equal( p.q( '.ils-class-toggle span' ).textContent, 'WAR / SHD / MNK' );
+	p.close();
+
+	p = await page( 'Owner', [ { ...one, classes: [ 'WAR', 'MNK', 'NEC' ] } ] );
+	assert.equal( p.q( '.ils-class-body' ).hidden, true, 'single complete character starts collapsed' );
+	assert.equal( p.q( '.ils-class-toggle span' ).textContent, 'WAR / MNK / NEC' );
+	assert.equal( p.writes.length, 0 );
+	p.close();
+	saved.set( key, 'WAR,MNK,NEC' );
+	p = await page( 'Owner', [ one ] );
+	assert.equal( p.q( '.ils-class-body' ).hidden, true, 'account preference starts collapsed' );
+	p.close();
+	saved.clear();
+
+	p = await page( 'Owner', [ one ] );
+	assert.deepEqual( p.codes(), [ 'WAR', 'NEC' ] );
+	assert.equal( p.q( '.ils-donor-select' ).value, 'Rod' );
+	assert.equal( p.writes.length, 0, 'automatic defaults are read only' );
+	p.box( 'NEC' ).click();
+	await tick();
+	assert.deepEqual( p.writes, [ [ key, 'WAR', 'user', 'Owner' ] ] );
+	assert.equal( p.window.localStorage.getItem( local ), 'MNK' );
+	p.close();
+
+	p = await page( 'Owner', [ one ] );
+	assert.deepEqual( p.codes(), [ 'WAR' ], 'manual combination wins on next page' );
+	p.q( '.ils-clear' ).click();
+	await tick();
+	p.close();
+	p = await page( 'Owner', [ one ] );
+	assert.deepEqual( p.codes(), [], 'explicit Any overrides a single character' );
+	p.close();
+	saved.clear();
+	p = await page( 'Owner', [ one, two ] );
+	assert.deepEqual( p.codes(), [], 'no guessing or merging multiple characters' );
+	p.q( '.ils-characters button:last-child' ).click();
+	await tick();
+	assert.equal( saved.get( key ), two.id );
+	assert.equal( p.q( '.ils-donor-select' ).value, 'Staff' );
+	p.close();
+	p = await page( 'Owner', [ { ...two, classes: [ 'WAR', 'NEC' ] }, one ] );
+	assert.deepEqual( p.codes(), [ 'WAR', 'NEC' ], 'follow the selected character on reupload' );
+	p.close();
+
+	saved.clear();
+	let reply;
+	p = await page( 'Owner', new Promise( resolve => { reply = resolve; } ), { fail: true } );
+	p.box( 'MNK' ).click();
+	reply( [ one ] );
+	await tick();
+	assert.deepEqual( p.codes(), [ 'MNK' ], 'late profile cannot replace a manual change' );
+	assert.match( p.q( '.ils-class-notice' ).textContent, /could not be saved/ );
+	assert.equal( p.window.localStorage.getItem( local ), 'MNK' );
+	assert.equal( saved.size, 0 );
+	p.close();
+
+	p = await page( 'Owner', new Promise( resolve => { reply = resolve; } ) );
+	p.config.wgUserName = 'Other';
+	reply( [ one ] );
+	await tick();
+	assert.equal( p.q( '.ils-characters button' ), null );
+	p.box( 'WAR' ).click();
+	assert.equal( p.writes.length, 0 );
+	p.close();
+	console.log( 'Amplification class preferences passed guest isolation, saved choices, profile changes and late replies.' );
+}
+
 async function main() {
+	await checkClassPreferences();
 	const dom = new JSDOM( '', { url: 'https://example.invalid', runScripts: 'outside-only' } );
 	const { window } = dom;
 	const hooks = {};
@@ -272,7 +415,9 @@ async function main() {
 	};
 	const damageOf = wrapper => wrapper.querySelector( '[data-ils-stat="DMG"]' ).textContent;
 	const selectOf = wrapper => wrapper.querySelector( '.ils-donor-select' );
-	const roleOf = wrapper => wrapper.querySelector( '.ils-donor-class' );
+	const classBox = ( wrapper, code ) => Array.from( wrapper.querySelectorAll( '.ils-donor-class' ) )
+		.find( field => field.value === code );
+	const checked = wrapper => Array.from( wrapper.querySelectorAll( '.ils-donor-class:checked' ), field => field.value );
 	const messages = wrapper => wrapper.querySelector( '.ils-estimate' ).textContent;
 	let calls = 0, resolveIndex;
 	window.mediaWiki.Api = class {
@@ -318,7 +463,10 @@ async function main() {
 	] } } );
 	await wait( 0 );
 	assert.equal( damageOf( heavy ), '8', 'a delayed response cannot reactivate a disabled card' );
-	assert.deepEqual( Array.from( roleOf( sword ).options, option => option.value ), [ 'WAR', 'RNG' ] );
+	assert.deepEqual( checked( sword ), [] );
+	assert.equal( sword.querySelectorAll( 'input.ils-donor-class' ).length, 16 );
+	assert.equal( selectOf( sword ).options.length, 5, 'Any considers all allowed classes once' );
+	classBox( sword, 'WAR' ).click();
 	assert.deepEqual( Array.from( selectOf( sword ).options, option => option.value ), [ '', 'Maul', 'Slow' ] );
 	assert.equal( selectOf( sword ).value, 'Maul' );
 	assert.equal( sword.querySelector( '.ils-donor-choice span' ).textContent, 'Maul' );
@@ -330,7 +478,10 @@ async function main() {
 	assert.equal( damageOf( sword ), '32' );
 	assert.match( messages( sword ), /−2 DMG/ );
 	assert.ok( sword.querySelector( '.ils-donor img' ).hidden );
-	choose( roleOf( sword ), 'RNG' );
+	classBox( sword, 'RNG' ).click();
+	assert.deepEqual( checked( sword ), [ 'WAR', 'RNG' ] );
+	assert.equal( selectOf( sword ).value, 'Maul', 'best from either selected class' );
+	classBox( sword, 'WAR' ).click();
 	assert.equal( selectOf( sword ).value, 'Blade', 'equal damage favors more HP' );
 	assert.match( sword.querySelector( '.ils-donor-head' ).textContent, /Tied for best/ );
 	assert.equal( damageOf( sword ), '36' );
@@ -346,18 +497,34 @@ async function main() {
 	open( tied );
 	open( universal );
 	await wait( 0 );
-	choose( roleOf( heavy ), 'NEC' );
+	assert.deepEqual( checked( heavy ), [ 'RNG' ], 'dynamic cards share the selection' );
+	assert.match( heavy.querySelector( '.ils-no-match' ).textContent, /No matching class/ );
+	assert.equal( damageOf( heavy ), '9', 'no incompatible recommendation' );
+	classBox( heavy, 'NEC' ).click();
 	assert.equal( selectOf( heavy ).value, 'Rod' );
 	assert.equal( damageOf( heavy ), '26' );
 	assert.match( messages( heavy ), /9 → 26 DMG.*\+17 DMG \(\+188\.9%\)/ );
 	assert.equal( damageOf( sword ), '36' );
-	assert.equal( roleOf( tied ), null );
+	assert.deepEqual( checked( sword ), [ 'RNG', 'NEC' ] );
+	classBox( tied, 'SHD' ).click();
+	assert.ok( sword.querySelector( '.ils-class-body' ).hidden );
+	sword.querySelector( '.ils-class-toggle' ).click();
+	assert.equal( classBox( sword, 'WAR' ).disabled, true, 'cannot exceed three classes' );
+	assert.equal( classBox( heavy, 'NEC' ).disabled, false );
+	assert.equal( selectOf( heavy ).value, 'Rod', 'NEC beats SHD on this host' );
 	assert.equal( selectOf( tied ).value, '', 'ties with own keep the host' );
 	assert.equal( damageOf( tied ), '41' );
 	choose( selectOf( tied ), 'Maul' );
 	assert.match( messages( tied ), /Same damage as own/ );
-	assert.equal( roleOf( universal ).options.length, 14 );
-	assert.ok( !Array.from( roleOf( universal ).options ).some( opt => [ 'WAR', 'RNG' ].includes( opt.value ) ) );
+	assert.deepEqual( Array.from( selectOf( universal ).options, opt => opt.value ), [ '', 'Rod', 'Host', 'Maul' ] );
+	assert.deepEqual( checked( universal ), [ 'RNG', 'SHD', 'NEC' ] );
+	classBox( sword, 'NEC' ).click();
+	assert.equal( selectOf( heavy ).value, 'Host', 'removing NEC reranks every open weapon' );
+	assert.equal( selectOf( tied ).value, 'Maul', 'unchanged eligible classes keep the manual comparison' );
+	assert.ok( !tied.querySelector( '.ils-class-body' ).hidden );
+	tied.querySelector( '.ils-clear' ).click();
+	assert.deepEqual( checked( sword ), [] );
+	assert.equal( selectOf( heavy ).value, 'Rod' );
 	input( window, sword.querySelector( '.ils-slider' ), 0 );
 	assert.equal( damageOf( sword ), '15' );
 	assert.equal( sword.querySelector( '.ils-extra' ), null );
