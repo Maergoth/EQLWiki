@@ -6,12 +6,13 @@ namespace EQLClientData;
 use DomainException;
 use MediaWiki\Html\Html;
 use MediaWiki\SpecialPage\SpecialPage;
+use MediaWiki\User\UserFactory;
 
 /** Signed-in, non-includable key management. No secrets go into URLs or session flash data. */
 final class SpecialApiKeys extends SpecialPage {
     private const SALT = 'EQLClientData:ApiKeys';
 
-    public function __construct() {
+    public function __construct( private readonly UserFactory $users ) {
         parent::__construct( 'ApiKeys', 'editmyprivateinfo' );
     }
 
@@ -149,15 +150,30 @@ final class SpecialApiKeys extends SpecialPage {
         }
         $html = '<details><summary>Most active profiles in the past 24 hours (up to 100)</summary>'
             . '<div class="eql-keys-table"><table class="wikitable"><thead><tr><th>Profile</th>'
-            . '<th>Last hour</th><th>24 hours</th><th>Peak/min</th><th>Last used (UTC)</th></tr></thead><tbody>';
+            . '<th>Last hour</th><th>24 hours</th><th>Peak/min</th><th>Last used (UTC)</th>'
+            . '<th>Account · calls · last seen (UTC)</th></tr></thead><tbody>';
+        $links = [ 0 => 'Guest' ];
         foreach ( $report['rows'] as $row ) {
             $html .= '<tr>';
             foreach ( [ $row['profile'], $row['hour'], $row['day'], $row['peak'], gmdate( 'M j H:i', $row['last'] ) ] as $value ) {
                 $html .= Html::element( 'td', [], (string)$value );
             }
-            $html .= '</tr>';
+            $contacts = [];
+            foreach ( $report['accounts'][$row['profile']] ?? [] as $contact ) {
+                $id = $contact['account'];
+                if ( !isset( $links[$id] ) ) {
+                    $account = $this->users->newFromId( $id );
+                    $links[$id] = !$account->isNamed() || $account->isHidden() ? 'Unavailable' :
+                        Html::element( 'a', [ 'href' => $account->getTalkPage()->getLocalURL(),
+                            'title' => 'Open user talk page' ], $account->getName() );
+                }
+                $contacts[] = $links[$id] . ' · ' . number_format( $contact['hits'] ) . ' · ' .
+                    gmdate( 'M j H:i', $contact['last'] );
+            }
+            $html .= '<td>' . ( $contacts ? implode( '<br>', $contacts ) : '—' ) . '</td></tr>';
         }
-        $out->addHTML( $html . '</tbody></table></div></details>' );
+        $out->addHTML( $html . '</tbody></table></div><p>Names link to user talk pages. Only signed-in calls carry an account. '
+            . 'Guest calls can come from anyone using that profile. Up to 500 recent profile and account pairs are shown.</p></details>' );
     }
 
     private function showKeys( array $rows, string $dir, bool $admin ): void {

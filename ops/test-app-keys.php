@@ -31,6 +31,8 @@ namespace {
     }
     class RequestFixture {
         public bool $named = false;
+        public int $account = 7;
+        public function getId() { return $this->account; }
         public array $headers = [];
         public array $params = [ 'action' => 'query', 'format' => 'json', 'prop' => 'info', 'titles' => 'Example' ];
         public array $result = [];
@@ -134,6 +136,18 @@ namespace {
         $expect( $request, $now, 200 );
         $expect( $request, $now, 403 );
         check( AppDevice::report( $dir, $now )['calls'] === 1, 'Replay and changed requests excluded' );
+        foreach ( [ 7, 8, 7, 0 ] as $actor ) {
+            $request->named = $actor !== 0;
+            $request->account = $actor;
+            $newNonce = bin2hex( random_bytes( 16 ) );
+            openssl_sign( str_replace( $nonce, $newNonce, $message ), $signature, $pair, OPENSSL_ALGO_SHA256 );
+            $request->headers[AppDevice::HEADER] = "$pub.$now.$newNonce." . base64_encode( $signature );
+            $expect( $request, $now, 200 );
+        }
+        $report = AppDevice::report( $dir, $now );
+        $counts = array_column( reset( $report['accounts'] ), 'hits', 'account' );
+        ksort( $counts );
+        check( $report['profiles'] === 1 && $counts === [ 0 => 2, 7 => 2, 8 => 1 ], 'Verified accounts and guest calls stay separate' );
         $request->params['generator'] = 'allpages';
         check( !AppDevice::allowsRead( $request, 'query' ), 'Restrict anonymous lookups' );
         echo "API key lifecycle, cutoff, private reporting and device signature checks passed.\n";
