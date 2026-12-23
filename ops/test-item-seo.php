@@ -82,21 +82,28 @@ namespace {
 	$summary = ItemSeo::summarize( $html, 'Synthetic Claymore' );
 	$expected = 'Synthetic Claymore is a two-handed slashing weapon in EQ Legends Wiki. ' .
 		'Base DMG: 17; delay: 45. Class: Warrior, Paladin, Ranger, Shadow Knight. Slot: PRIMARY. Listed drop location: Synthetic Keep.';
-	checkSeo( $summary['text'] === $expected && $summary['addLead'], 'Summarize only documented own-card fields and the linked drop zone.' );
+	checkSeo( $summary['text'] === $expected, 'Summarize only documented own-card fields and the linked drop zone.' );
 	checkSeo( !str_contains( $summary['text'], 'missing' ) && !str_contains( $summary['text'], 'Guard' ) && !str_contains( $summary['text'], 'Shop' ), 'Exclude placeholders, NPC names and unrelated sections.' );
 
 	$out = new SeoOutput( $html );
 	ItemSeo::addToOutput( $out, true );
-	checkSeo( count( $out->meta ) === 1 && str_starts_with( $expected, rtrim( $out->meta[0][1], '…' ) ), 'Generate one bounded escaped-by-core meta description from the actual article.' );
-	checkSeo( preg_replace( '~<p class="eql-item-summary">.*?</p>~s', '', $out->html ) === $html, 'Adding a lead must preserve all original rendered markup byte for byte.' );
-	checkSeo( str_contains( $out->html, 'lang="en"><p class="eql-item-summary">' ), 'Place lead inside the original parser output.' );
+	checkSeo( $out->meta === [ [ 'description', $expected ] ], 'Generate one factual meta description from the actual article.' );
+	checkSeo( $out->html === $html, 'A card-first article must remain byte-identical without a generated introduction.' );
 	checkSeo( $out->robotPolicy === 'noindex,nofollow', 'Item metadata must never relax staging or article robots policy.' );
-	$once = $out->html;
 	ItemSeo::addToOutput( $out, true );
-	checkSeo( $out->html === $once && count( $out->meta ) === 1, 'Repeated hooks must not duplicate lead or metadata.' );
-	$out = new SeoOutput( '<div class="mw-parser-output-shadow">Outside</div>' . $html );
+	checkSeo( $out->html === $html && $out->meta === [ [ 'description', $expected ] ], 'Repeated hooks must preserve markup and a single description.' );
+
+	$crystal = itemHtml( 'Synthetic Crystal', 'Slot: SECONDARY<br>AC: 10<br>Class: BRD NEC WIZ MAG ENC' );
+	$out = new SeoOutput( $crystal );
+	$out->title->name = 'Synthetic Crystal';
 	ItemSeo::addToOutput( $out, true );
-	checkSeo( str_starts_with( $out->html, '<div class="mw-parser-output-shadow">Outside</div><div class="mw-content-ltr mw-parser-output" lang="en"><p class="eql-item-summary">' ), 'Match the exact parser-output class token when inserting the lead.' );
+	$description = 'Synthetic Crystal is an item in EQ Legends Wiki. AC: 10. Class: BRD NEC WIZ MAG ENC. ' .
+		'Slot: SECONDARY. Listed drop location: Synthetic Keep.';
+	checkSeo( $out->html === $crystal && $out->meta === [ [ 'description', $description ] ], 'Keep the secondary item summary exclusively in metadata.' );
+	$out = new SeoOutput( $html );
+	$out->meta = [ [ 'description', 'An editor supplied this description.' ] ];
+	ItemSeo::addToOutput( $out, true );
+	checkSeo( $out->html === $html && $out->meta === [ [ 'description', 'An editor supplied this description.' ] ], 'A card without an intro can already have a description.' );
 
 	$out = new SeoOutput( itemHtml( before: '<p>Authored introduction &amp; context.</p>' ) );
 	$out->meta = [ [ 'Description', 'Reviewed description' ] ];
@@ -116,7 +123,7 @@ namespace {
 		'Effect: <a href="/Synthetic_Light"><span class="itemeff">Synthetic Light</span></a> (Combat, Casting Time: Instant) at Level 20<br>Class: PAL';
 	$effect = new SeoOutput( itemHtml( stats: $effectStats ) );
 	ItemSeo::addToOutput( $effect, true );
-	checkSeo( str_contains( $effect->html, 'Effect: Synthetic Light (Combat, level 20).' ) && str_contains( $effect->html, 'Class: Paladin.' ), 'Keep the documented effect, trigger, level and class in the own-item summary.' );
+	checkSeo( str_contains( $effect->meta[0][1], 'Effect: Synthetic Light (Combat, level 20).' ) && str_contains( $effect->meta[0][1], 'Class: Paladin.' ), 'Keep the documented effect, trigger, level and class in the own-item description.' );
 	checkSeo( str_contains( $effect->meta[0][1], 'Synthetic Light (Combat, level 20)' ) && str_contains( $effect->meta[0][1], 'Base DMG: 15; delay: 34.' ), 'Prioritize distinctive effect facts while retaining weapon damage and delay in the bounded description.' );
 	$beltStats = 'MAGIC ITEM<br>Slot: WAIST<br>Haste: <b>+21%</b><br>Class: ALL';
 	$belt = new SeoOutput( itemHtml( stats: $beltStats ) );
@@ -170,7 +177,7 @@ namespace {
 	$out = new SeoOutput( itemHtml( 'Épée &amp; &quot;Lumière&quot;' ) );
 	$out->title->name = 'Épée & "Lumière"';
 	ItemSeo::addToOutput( $out, true );
-	checkSeo( str_contains( $out->html, 'Épée &amp; &quot;Lumière&quot; is a two-handed' ), 'Escape display text without losing Unicode.' );
+	checkSeo( str_starts_with( $out->meta[0][1], 'Épée & "Lumière" is a two-handed' ), 'Pass plain Unicode text to MediaWiki for escaping once.' );
 	$out = new SeoOutput( itemHtml( str_repeat( '長', 210 ) ) );
 	$out->title->name = str_repeat( '長', 210 );
 	ItemSeo::addToOutput( $out, true );
@@ -204,10 +211,10 @@ namespace {
 			$out->title->name = $title;
 			ItemSeo::addToOutput( $out, true );
 			foreach ( $facts as $fact ) {
-				checkSeo( str_contains( $out->html, $fact ), 'Captured own-card HTML must retain this documented fact in its generated lead: ' . $title . ' / ' . $fact );
+				checkSeo( str_contains( $out->meta[0][1], $fact ), 'Keep the captured item fact in the description: ' . $title . ' / ' . $fact );
 			}
-			checkSeo( str_contains( $out->meta[0][1], $facts[0] ), 'The defining real item fact must survive meta description length limits: ' . $title );
-			checkSeo( preg_replace( '~<p class="eql-item-summary">[^<]*</p>~u', '', $out->html ) === $source, 'Captured original article markup remains byte-identical after the new lead is removed: ' . $title );
+			checkSeo( count( $out->meta ) === 1 && mb_strlen( $out->meta[0][1], 'UTF-8' ) <= 200, 'Emit one bounded description: ' . $title );
+			checkSeo( $out->html === $source, 'Leave the captured article byte-identical: ' . $title );
 		}
 		$foreign = file_get_contents( $argv[2] . '/Befallen.html' );
 		checkSeo( ItemSeo::summarize( $foreign, 'Befallen' ) === null, 'Actual multi-item zone HTML cannot acquire one of its embedded item summaries.' );

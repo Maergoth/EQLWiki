@@ -122,14 +122,14 @@ $out->title->name = 'Synthetic Forest';
 $out->categories = [ 'Zones' ];
 EntitySeo::addToOutput( $out, true );
 checkEntity( $out->htmlTitle === 'Synthetic Forest - EQ Legends Wiki', 'Accept a legacy direct zone card as well as its known classless table layout.' );
-$out = new EntityOutput( itemEntityHtml() );
+$html = itemEntityHtml();
+$out = new EntityOutput( $html );
 $out->title->name = 'Synthetic Claymore';
 $out->categories = [ 'Items' ];
 ItemSeo::addToOutput( $out, true );
-$html = $out->html;
 $meta = $out->meta;
 EntitySeo::addToOutput( $out, true );
-checkEntity( $out->htmlTitle === 'Synthetic Claymore - EQ Legends Wiki' && $out->meta === $meta && $out->html === $html, 'The entity hook preserves the existing factual item summary and markup.' );
+checkEntity( $out->htmlTitle === 'Synthetic Claymore - EQ Legends Wiki' && $out->meta === $meta && $out->html === $html, 'Both hooks together must preserve the original article and one item description.' );
 checkEntity( str_contains( $meta[0][1], 'EQ Legends Wiki' ) && str_contains( $meta[0][1], 'Base DMG: 17; delay: 45.' ), 'Item summaries use the preferred brand while retaining real own-card facts.' );
 
 foreach ( [

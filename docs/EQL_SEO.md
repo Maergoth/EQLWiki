@@ -37,14 +37,15 @@ Google Search Console evidence.
   unknown hosts return `Disallow: /` without a sitemap. Staging's existing access
   gate still applies to this route. Production `/sitemap.xml` redirects to the
   native sitemap index; sitemap generation needs no host cron or write command.
-- EQLImmersive `ItemSeo.php` supplies item-specific descriptions and a short
-  visible introduction from the current rendered item card and documented drop
-  zone. It uses the `Items` category and a matching title/card, avoiding unrelated
-  pages and embedded item previews. It does not assert current-era availability,
-  invent rarity, alter item stats, or save revisions. Existing descriptions are
-  retained. See its fixtures for action/revision/permission eligibility. Additional
-  own-card summaries can include an explicitly listed effect, haste, AC and class;
-  details from embedded foreign item cards are excluded.
+- EQLImmersive `ItemSeo.php` fills a missing `<meta name="description">` from the
+  rendered item card and documented drop zone. The generated summary stays in the
+  document head. The article HTML, including authored introductions, notices and
+  item controls, stays byte-for-byte unchanged. The page must belong to the
+  `Items` category and contain one card matching the title. An explicitly listed
+  effect, haste, AC or class can appear in the description. Facts from embedded
+  previews are excluded. The skin does not assert current-era availability,
+  invent rarity, alter stats or save revisions. The fixtures cover action,
+  revision and permission checks.
 - Standalone item/spell/NPC tooltip and dynamic list/builder responses use an
   append-only `X-Robots-Tag: noindex` header. `AjaxHoverHelper`, `DynamicZoneList`,
   `DynamicQuestItemList` and `ClassSlotEquip` own those response boundaries. The
@@ -208,8 +209,9 @@ Google fetching, sitemap processing, indexing or rankings.
 
 Deploy to staging first. Check a current item article, a guide, and a nonarticle
 page using the normal staging access path. Verify one responsive viewport, one
-canonical on the staging hostname, item description/intro only where eligible,
-working item controls/links, and the existing staging `noindex` response header.
+canonical on the staging hostname and the existing staging `noindex` response
+header. On an eligible item, check for a single description in the head, no
+generated `.eql-item-summary` paragraph, and working item controls and links.
 The staging sitemap must remain disabled and production must remain unchanged.
 Check HTTP redirects with automatic redirect following disabled, plus an encoded
 wiki title with query parameters. Verify the wiki and forum login entry points
