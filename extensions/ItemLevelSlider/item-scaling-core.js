@@ -274,25 +274,31 @@
 			}
 			return result;
 		}
-		// Adapters resolve eras and ALL EXCEPT before calling. At least one
-		// selected class must appear on both weapons. Rank the rounded result,
-		// not the unrounded donor ratio. Never replace an equally good own slot.
-		function rankAmplificationDonors( host, donors, classes ) {
-			var codes = Array.isArray( classes ) ? classes : [ classes ];
-			if ( !host || !Array.isArray( host.classes ) || !codes.length || codes.length > 16 ||
-				!codes.every( function ( code ) {
+		// Adapters expand ALL and ALL EXCEPT before calling. The final item
+		// keeps the whole intersection, independently of the viewing character.
+		function validClasses( codes ) {
+			return Array.isArray( codes ) && codes.length > 0 && codes.length <= 16 &&
+				codes.every( function ( code ) {
 					return typeof code === 'string' &&
 						/^(WAR|CLR|PAL|RNG|SHD|DRU|MNK|BRD|ROG|SHM|NEC|WIZ|MAG|ENC|BST|BER)$/.test( code );
-				} ) ) { return null; }
-			var shared = codes.filter( function ( code ) { return host.classes.includes( code ); } );
+				} );
+		}
+		function amplificationClasses( weapon, donor ) {
+			if ( !validClasses( weapon ) || !validClasses( donor ) ) { return []; }
+			return weapon.filter( function ( code, index ) {
+				return weapon.indexOf( code ) === index && donor.includes( code );
+			} );
+		}
+		// Check the build against the resulting item before ranking or searching.
+		function rankAmplificationDonors( host, donors, classes ) {
+			var codes = Array.isArray( classes ) ? classes : [ classes ];
+			if ( !host || !amplificationClasses( host.classes, codes ).length ) { return null; }
 			function identity( item ) {
 				return item && typeof item.title === 'string' ?
 					item.title.replace( /[_\s]+/g, ' ' ).trim().toLowerCase() : '';
 			}
 			function allowed( item ) {
-				return item && Array.isArray( item.classes ) &&
-					shared.some( function ( code ) { return item.classes.includes( code ); } ) &&
-					!item.classes.includes( 'NONE' ) && ( !item.slots ||
+				return item && ( !item.slots ||
 						/\b(?:PRIMARY|SECONDARY|RANGE)\b/i.test( String( item.slots ) ) );
 			}
 			var title = identity( host );
@@ -316,6 +322,8 @@
 			} );
 			byTitle.forEach( function ( item ) {
 				if ( !allowed( item ) || item.event ) { return; }
+				var resultClasses = amplificationClasses( host.classes, item.classes );
+				if ( !resultClasses.some( function ( code ) { return codes.includes( code ); } ) ) { return; }
 				var bonuses = amplificationBonuses( host.stats, item.stats );
 				if ( !bonuses ) { return; }
 				var damage = empty.DMG + bonuses.DMG, changes = {};
@@ -324,7 +332,7 @@
 					if ( key !== 'DMG' && delta ) { changes[ key ] = delta; }
 				} );
 				ranked.push( { item: item, damage: damage, delta: damage - own.DMG,
-					bonuses: bonuses, changes: changes } );
+					bonuses: bonuses, changes: changes, resultClasses: resultClasses } );
 			} );
 			ranked.sort( function ( a, b ) {
 				return b.damage - a.damage || ( b.bonuses.HP || 0 ) - ( a.bonuses.HP || 0 ) ||
@@ -337,6 +345,7 @@
 		}
 		return Object.freeze( { rules: rules, revision: rules.revision, normalizeRank: normalizeRank,
 			rankAmplificationDonors: rankAmplificationDonors,
+			amplificationClasses: amplificationClasses,
 			amplificationBonuses: amplificationBonuses,
 			canonicalStatKey: canonicalStatKey, statFamily: statFamily, effectiveLevel: effectiveLevel,
 			accuracyBonus: accuracyBonus, voidEligible: voidEligible, voidBonus: voidBonus,

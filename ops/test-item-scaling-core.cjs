@@ -154,6 +154,19 @@ const split = weaponRow( 'Slow weapon', heavy, [ 'NEC', 'WAR' ] );
 assert.equal( engine.rankAmplificationDonors( split, pool, 'NEC' ).best.delta, 17 );
 assert.equal( engine.rankAmplificationDonors( split, pool, 'WAR' ).best.delta, 11 );
 assert.equal( engine.rankAmplificationDonors( split, pool, [ 'WAR', 'NEC', 'RNG' ] ).best.delta, 17 );
+const restricted = weaponRow( 'Bardic blade', slow, [ 'BRD', 'ROG', 'ENC' ] );
+const rogueOnly = weaponRow( 'Shaman exalt', fast, [ 'SHM', 'ROG', 'BER' ] );
+const eligibleDonors = combo => engine.rankAmplificationDonors( restricted, [ rogueOnly ], combo ).ranked;
+assert.deepEqual( eligibleDonors( [ 'BRD', 'WAR', 'ENC' ] ), [] );
+assert.deepEqual( eligibleDonors( [ 'BRD', 'SHM', 'ENC' ] ), [], 'different classes cannot qualify each side' );
+assert.deepEqual( eligibleDonors( [ 'BRD', 'ROG', 'ENC' ] )[ 0 ].resultClasses, [ 'ROG' ] );
+assert.deepEqual( engine.amplificationClasses( [ 'WAR', 'NONE' ], [ 'WAR' ] ), [] );
+assert.deepEqual( engine.amplificationClasses( [ 'WAR' ], [] ), [] );
+assert.deepEqual( engine.amplificationClasses( [ 'WAR' ], [ 'ROG' ] ), [] );
+assert.deepEqual( engine.amplificationClasses( [ 'WAR', 'ROG', 'BRD' ], [ 'BRD', 'ROG' ] ), [ 'ROG', 'BRD' ] );
+assert.deepEqual( engine.rankAmplificationDonors( restricted, [
+	weaponRow( 'Dual class', fast, [ 'ENC', 'BRD' ] )
+], [ 'ENC' ] ).ranked[ 0 ].resultClasses, [ 'BRD', 'ENC' ], 'selection never narrows the actual item classes' );
 oldRules.revision = 5;
 delete oldRules.amplification.donorPercent;
 assert.equal( core.createEngine( oldRules ).scaleStat( 'DMG', 4, 11, slot ), 8 );
