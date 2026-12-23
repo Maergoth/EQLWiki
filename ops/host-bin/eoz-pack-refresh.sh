@@ -86,8 +86,20 @@ if (( LOCAL_ONLY )); then
   echo "  $DATASET/manifest.json"
   echo "  $DATASET/eqlwiki-eye-of-zomm-data.json.gz"
 else
-  [[ -x "$SYNCER" ]] || { echo "Missing GitHub syncer: $SYNCER" >&2; exit 6; }
-  bash "$SYNCER" "$DATASET"
+  CHANNEL="${EQL_EOZ_CHANNEL:-$HOME/bin/eoz-channel.php}"
+  MODE=open
+  if [[ -d "$PRIVATE/eoz-channel" || -e "$PRIVATE/eoz-pack-signing.pem" ]]; then
+    MODE="$(cat "$PRIVATE/eoz-channel/mode")"
+    case "$MODE" in open|transition|restricted) ;; *) echo "Invalid dataset mode" >&2; exit 7 ;; esac
+    "$PHPBIN" "$CHANNEL" prepare
+  fi
+  if [[ "$MODE" != restricted ]]; then
+    [[ -x "$SYNCER" ]] || { echo "Missing GitHub syncer: $SYNCER" >&2; exit 6; }
+    bash "$SYNCER" "$DATASET"
+  fi
+  if [[ -d "$PRIVATE/eoz-channel" ]]; then
+    "$PHPBIN" "$CHANNEL" activate
+  fi
   # Only a published pack advances freshness; failures/local-only leave it intact.
   date +%s > "$SUCCESS_TMP"
   mv -f "$SUCCESS_TMP" "$SUCCESS"

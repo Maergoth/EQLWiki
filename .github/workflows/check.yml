@@ -87,7 +87,9 @@ jobs:
           node --check extensions/EQLClientData/resources/drop-database-browser.js
           node --check skins/EQLImmersive/resources/ads.js
       - name: Check Eye of Zomm refresh wrapper
-        run: bash ops/test-eoz-refresh-wrapper.sh
+        run: |
+          bash ops/test-eoz-refresh-wrapper.sh
+          bash ops/test-eoz-channel.sh
       - name: Check bounded native job runner
         run: |
           bash -n ops/host-bin/eqlwiki-run-jobs.sh

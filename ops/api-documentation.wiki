@@ -18,7 +18,20 @@ If the Action or REST API returns HTTP 403 with <code>eql-app-blocked</code>, st
 * '''Signed-in tools''' can keep using a named wiki session. Normal wiki browsing, internal requests and the login handshake keep working. Edits and uploads still require the usual login, permissions and CSRF checks.
 * '''Eye of Zomm''' players should update to [https://github.com/Maergoth/EQL-EOZ/releases/latest 1.1.8 or newer] and use ''Contribute → Log in to wiki'' for live checks. It reuses that login. Local features and dataset updates work while signed out.
 
+<div id="eql-dataset">
+'''EQLWiki dataset''' · [[Special:Dataset/download|Download with your wiki login]] · [[Special:ApiKeys|Generate or manage API keys]]
+
 '''For bulk lookups''', cache the [https://github.com/Maergoth/EQL-EOZ/tree/dataset public dataset] locally. Check the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/manifest.json version and checksum] before downloading the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/eqlwiki-eye-of-zomm-data.json.gz compressed JSON] again. It can be about a day behind the wiki.
+</div>
+
+=== Daily dataset ===
+The public GitHub download and manifest continue to work. You can switch at your own pace. Both channels publish the same compressed JSON. The December 31 identification deadline for the Action API does not turn off the GitHub download.
+
+* Sign in for a manual download. Private scripts can reuse an existing [[Special:ApiKeys|EQLWiki app key]]. Keep each key private and send it only to this wiki over HTTPS.
+* Send <code>X-EQL-App-Key</code> to <code>https://eqlwiki.com/Special:Dataset/manifest</code>. When the version changes, use the returned <code>download</code> path on <code>https://eqlwiki.com</code> with that same header. Never send credentials on redirects. The fixed path <code>/Special:Dataset/download</code> serves the latest version.
+* Verify <code>bytes</code> and <code>sha256</code> on the gzip file. Keep the last valid copy until the new one passes validation. A 409 means a new version was published. Refresh the manifest. On 401 or 403, stop and check access. On 503, wait and retry later.
+* Installed apps may sign each GET using a fresh [[#Signed app requests|v2 signature]] over the exact dataset URL with the account link from a signed-in wiki session. A self-declared name alone cannot authorize a dataset download. Never embed a shared API key in distributed software.
+* Check at most hourly during normal use. Only the server's daily job builds the export. Download permissions apply to the service. Existing [[EQLWiki:Copyrights|content licensing and attribution requirements]] still apply.
 
 === Check your app before the deadline ===
 Send a regular public lookup such as <code>action=query&amp;prop=info&amp;titles=Main_Page&amp;format=json&amp;formatversion=2</code> using your app’s normal credentials. A successful HTTP response during the grace period alone cannot confirm readiness. Check the response headers and the JSON body.

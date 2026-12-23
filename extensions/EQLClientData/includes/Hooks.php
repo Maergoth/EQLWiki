@@ -43,6 +43,13 @@ final class Hooks implements
 			return;
 		}
 
+		if ( $this->config->get( 'EQLClientDataDatasetDirectory' ) &&
+			$out->getTitle()?->getPrefixedDBkey() === 'API_Documentation' &&
+			$out->getRequest()->getVal( 'action', 'view' ) === 'view'
+		) {
+			$out->addModules( 'ext.eqlDataset' );
+		}
+
 		$vars = [
 			'wgEQLClientDataEnabled' => true
 		];

@@ -25,7 +25,8 @@ final class AppDevice {
 
     /** Return the attribution only once the signature AND the nonce have been accepted. */
     public static function verify(
-        $request, string $proof, string $dir, int $now, $user, string $secret, ?SignedApp &$identity
+        $request, string $proof, string $dir, int $now, $user, string $secret, ?SignedApp &$identity,
+        string $path = '/api.php'
     ): string {
         $identity = null;
         if ( $request->getProtocol() !== 'https' || strlen( $proof ) > 1024 ) {
@@ -56,7 +57,15 @@ final class AppDevice {
             return 'invalid';
         }
         $raw = $request->getRawQueryString();
-        $url = 'https://eqlwiki.com/api.php' . ( $raw !== '' ? '?' . $raw : '' );
+        // Dataset requests sign the exact route without query parameters. Never
+        // allow a public API proof to cross the dataset authorization boundary.
+        if ( $path !== '/api.php' ) {
+            if ( !$v2 || $method !== 'GET' || $request->getRequestURL() !== $path ) {
+                return 'invalid';
+            }
+            $raw = '';
+        }
+        $url = 'https://eqlwiki.com' . $path . ( $raw !== '' ? '?' . $raw : '' );
         $message = implode( "\n", [
             $v2 ? 'EQL-APP-2' : 'EQL-EOZ-1', ...$fields, $stamp, $nonce, $method, $url, hash( 'sha256', $body ),
         ] );

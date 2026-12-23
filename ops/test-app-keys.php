@@ -11,6 +11,7 @@ namespace MediaWiki\Config {
             return match ( $name ) {
                 'Server' => 'https://eqlwiki.com',
                 'EQLClientDataBlockedApps' => $this->blocked,
+                'EQLClientDataBlockedCrawlers', 'EQLClientDataDatasetBlockedApps', 'EQLClientDataDatasetBlockedAccounts' => [],
                 default => $this->dir,
             };
         }
@@ -45,6 +46,8 @@ namespace {
         }
     }
     class RequestFixture implements MediaWiki\Rest\RequestInterface {
+        public string $path = '';
+        public function getRequestURL() { return $this->path; }
         public bool $named = false;
         public int $account = 7;
         public function getId() { return $this->account; }

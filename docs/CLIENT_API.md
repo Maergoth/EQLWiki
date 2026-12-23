@@ -66,6 +66,41 @@ Use the same settings backup and lock procedure as above. Test direct and short
 URLs and verify public crawler controls before and after changing the list.
 Remove only the page entry to restore crawling while retaining an API restriction.
 
+## Daily dataset
+
+Both the existing GitHub pack and its manifest remain available in open mode.
+The shared host serves the same compressed bytes from a separate, verified
+snapshot under `$wgEQLClientDataDatasetDirectory`. Keep this outside the web
+root. An empty path disables the new service. See [host operations](../PROJECT.md#authenticated-dataset-channel).
+
+* `GET /Special:Dataset/status` reports only version, date, mode and size.
+* `GET /Special:Dataset/manifest` authenticates the request and returns the
+  existing manifest fields, a version-specific local download path and a
+  base64 P-256 SHA-256 signature covering the canonical fields in
+  `DatasetStore::message`. Never trust a manifest to choose a credential destination.
+* `GET /Special:Dataset/download/<version>` returns gzip bytes or 409 on a
+  publication race. The versionless download serves the latest snapshot.
+  Verify size and SHA-256 before committing a replacement.
+* `GET /Special:Dataset/releases` serves the independent public, owner-signed
+  desktop release index. It contains no game data or credentials.
+
+Only the two protected routes accept a named, unblocked session, a current
+HTTPS app key with an eligible owner, or a fresh v2 GET proof with a verified
+login link. The latter uses the exact URL and a new nonce for each request.
+Anonymous grace periods, self-declared names and same-origin hints do not
+authorize the download. Denied requests never redirect to a public mirror.
+The mode controls the publisher and discovery links. Open and transition
+publish both copies. Restricted suppresses future public Git pushes. It
+cannot withdraw prior releases or remove a public Git branch.
+
+The key administrator view shows approximate hourly dataset activity for
+24 buckets. A private SQLite ledger stores account ID, app, credential ID,
+version, counts, bytes and last time for about seven days. Failed credentials
+are grouped by outcome. The existing signed-device replay store still applies.
+Dataset-only blocks use `$wgEQLClientDataDatasetBlockedApps` (names) and
+`$wgEQLClientDataDatasetBlockedAccounts` (numeric IDs). Account and application
+access controls do not change rights to previously obtained licensed material.
+
 ## App keys and signed lookups
 
 Starting **December 31, 2026 at 17:00 UTC** (noon Eastern), external clients

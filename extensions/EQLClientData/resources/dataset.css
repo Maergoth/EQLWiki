@@ -1,0 +1,21 @@
+#eql-dataset {
+    max-width: 56rem;
+    margin: 1.2em 0;
+    padding: 1.1rem 1.3rem;
+    border: 1px solid color-mix(in srgb, currentColor 23%, transparent);
+    border-radius: .7rem;
+    background: color-mix(in srgb, currentColor 3%, transparent);
+}
+#eql-dataset .eql-data-title { font-size: 1.3em; }
+#eql-dataset .eql-data-meta { margin-top: .3rem; font-size: .94em; }
+#eql-dataset .eql-data-actions { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; margin: 1rem 0; }
+#eql-dataset .eql-data-action {
+    padding: .46rem .9rem; color: inherit; font: inherit; font-weight: 600;
+    background: transparent; border: 1px solid currentColor; border-radius: .4rem; cursor: pointer;
+}
+#eql-dataset .eql-data-primary { background: #edcb77; border-color: #edcb77; color: #231909; }
+#eql-dataset .eql-data-action:hover { text-decoration: underline; }
+#eql-dataset summary { cursor: pointer; font-weight: 600; }
+#eql-dataset details { margin: .75em 0; }
+#eql-dataset details code { display: block; overflow-wrap: anywhere; margin: .7em 0; }
+#eql-dataset input { width: 100%; box-sizing: border-box; }

@@ -1,6 +1,7 @@
 {
   "@metadata": { "authors": [ "EQLWiki" ] },
   "dropdatabase": "Drop database",
+  "dataset": "EQLWiki dataset",
   "apikeys": "API keys",
   "right-eql-manage-app-keys": "Review usage and revoke API keys for all accounts",
   "apierror-eql-key-required": "Sign in or use a valid API key. Apps can also sign public reads with an app name and username. See https://eqlwiki.com/API_Documentation. Eye of Zomm users should update and sign in.",
