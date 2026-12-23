@@ -289,6 +289,22 @@
 				return weapon.indexOf( code ) === index && donor.includes( code );
 			} );
 		}
+		// Catalog rows carry arrays. Item cards provide the text of the Slot line.
+		// Only named weapon slots qualify, never a Range stat or an ammo socket.
+		function weaponSlots( slots ) {
+			var values = typeof slots === 'string' ? slots.split( /[\s,\/|]+/ ) : slots;
+			if ( !Array.isArray( values ) ) { return []; }
+			var normalized = values.map( function ( value ) {
+				return typeof value === 'string' ? value.trim().toUpperCase().replace( /^RANGED$/, 'RANGE' ) : '';
+			} );
+			return [ 'PRIMARY', 'SECONDARY', 'RANGE' ].filter( function ( slot ) {
+				return normalized.includes( slot );
+			} );
+		}
+		function amplificationSlots( weapon, donor ) {
+			var allowed = weaponSlots( donor );
+			return weaponSlots( weapon ).filter( function ( slot ) { return allowed.includes( slot ); } );
+		}
 		// Check the build against the resulting item before ranking or searching.
 		function rankAmplificationDonors( host, donors, classes ) {
 			var codes = Array.isArray( classes ) ? classes : [ classes ];
@@ -297,12 +313,9 @@
 				return item && typeof item.title === 'string' ?
 					item.title.replace( /[_\s]+/g, ' ' ).trim().toLowerCase() : '';
 			}
-			function allowed( item ) {
-				return item && ( !item.slots ||
-						/\b(?:PRIMARY|SECONDARY|RANGE)\b/i.test( String( item.slots ) ) );
-			}
 			var title = identity( host );
-			if ( !title || !Array.isArray( donors ) || !allowed( host ) ||
+			var hostSlots = weaponSlots( host.slots );
+			if ( !title || !Array.isArray( donors ) || !hostSlots.length ||
 				!amplificationBonuses( host.stats, host.stats ) ) { return null; }
 			var options = { slots: host.slots, amplifyNegatives: host.amplifyNegatives === true };
 			var empty = scaleItemStats( host.stats, rules.maxTier, options );
@@ -321,9 +334,11 @@
 				if ( key && key !== title ) { byTitle.set( key, byTitle.has( key ) ? null : item ); }
 			} );
 			byTitle.forEach( function ( item ) {
-				if ( !allowed( item ) || item.event ) { return; }
+				if ( !item || item.event ) { return; }
 				var resultClasses = amplificationClasses( host.classes, item.classes );
 				if ( !resultClasses.some( function ( code ) { return codes.includes( code ); } ) ) { return; }
+				var resultSlots = amplificationSlots( hostSlots, item.slots );
+				if ( !resultSlots.length ) { return; }
 				var bonuses = amplificationBonuses( host.stats, item.stats );
 				if ( !bonuses ) { return; }
 				var damage = empty.DMG + bonuses.DMG, changes = {};
@@ -332,7 +347,7 @@
 					if ( key !== 'DMG' && delta ) { changes[ key ] = delta; }
 				} );
 				ranked.push( { item: item, damage: damage, delta: damage - own.DMG,
-					bonuses: bonuses, changes: changes, resultClasses: resultClasses } );
+					bonuses: bonuses, changes: changes, resultClasses: resultClasses, resultSlots: resultSlots } );
 			} );
 			ranked.sort( function ( a, b ) {
 				return b.damage - a.damage || ( b.bonuses.HP || 0 ) - ( a.bonuses.HP || 0 ) ||
@@ -346,6 +361,8 @@
 		return Object.freeze( { rules: rules, revision: rules.revision, normalizeRank: normalizeRank,
 			rankAmplificationDonors: rankAmplificationDonors,
 			amplificationClasses: amplificationClasses,
+			weaponSlots: weaponSlots,
+			amplificationSlots: amplificationSlots,
 			amplificationBonuses: amplificationBonuses,
 			canonicalStatKey: canonicalStatKey, statFamily: statFamily, effectiveLevel: effectiveLevel,
 			accuracyBonus: accuracyBonus, voidEligible: voidEligible, voidBonus: voidBonus,

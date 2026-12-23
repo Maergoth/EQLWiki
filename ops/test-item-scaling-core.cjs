@@ -130,6 +130,24 @@ const pool = [ host, good, betterHP, archer, weaponRow( 'Test_host', fast ),
 	{ ...weaponRow( 'Event', { DMG: 175, DELAY: 20 } ), event: true },
 	weaponRow( 'Unknown', fast, [] ), weaponRow( 'Bad', { DMG: 9 } ),
 	weaponRow( 'Dupe', fast ), weaponRow( 'dupe', fast ), { ...weaponRow( 'Ammo', fast ), slots: [ 'AMMO' ] } ];
+// Every weapon slot mask in both directions, including the wiki's text format.
+const slotsOf = mask => [ 'PRIMARY', 'SECONDARY', 'RANGE' ].filter( ( slot, i ) => mask & ( 1 << i ) );
+for ( let a = 1; a <= 7; ++a ) {
+	for ( let b = 1; b <= 7; ++b ) {
+		const expected = slotsOf( a & b );
+		const combos = engine.rankAmplificationDonors( { ...host, slots: slotsOf( a ).join( ', ' ) },
+			[ { ...good, slots: slotsOf( b ) } ], 'WAR' );
+		assert.deepEqual( combos.ranked.map( row => row.resultSlots ), expected.length ? [ expected ] : [] );
+		assert.equal( combos.upgrades, expected.length ? 1 : 0 );
+		assert.equal( !!combos.best, !!expected.length );
+	}
+}
+for ( const slots of [ null, undefined, '', [], 'ALL', 'AMMO', 'NOT_PRIMARY', [ 'CHEST' ], [ [ 'PRIMARY' ] ] ] ) {
+	assert.equal( engine.rankAmplificationDonors( { ...host, slots }, [ good ], 'WAR' ), null );
+	assert.deepEqual( engine.rankAmplificationDonors( host, [ { ...good, slots } ], 'WAR' ).ranked, [] );
+}
+assert.deepEqual( engine.amplificationSlots( 'primary / ranged', [ 'RANGE', 'AMMO', 'RANGE' ] ), [ 'RANGE' ] );
+assert.deepEqual( engine.amplificationSlots( 'PRIMARY', 'SECONDARY RANGE' ), [] );
 const ranking = engine.rankAmplificationDonors( host, pool, 'WAR' );
 assert.deepEqual( ranking.ranked.map( r => r.item.title ), [ 'Z test maul', 'Test maul' ] );
 assert.deepEqual( [ ranking.empty, ranking.own, ranking.best.damage, ranking.best.delta, ranking.upgrades, ranking.ties ],

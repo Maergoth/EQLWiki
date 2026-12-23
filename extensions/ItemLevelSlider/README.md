@@ -75,7 +75,7 @@ Class changes apply across open comparisons. **Use own** and
 **Best donor** switch the estimate without changing gear or the saved rank.
 If the catalog or host cannot be identified, the existing manual mainspace
 lookup remains available. Parsing a selected title requires one named weapon
-card with damage, delay and a usable class list on each side.
+card with damage, delay, usable classes and explicit weapon slots on each side.
 
 On activation, a named account requests its [published characters](../../docs/PLAYER_LIST.md#class-combinations-for-weapon-comparisons)
 separately from the public weapon catalog. One usable sheet supplies the
@@ -95,6 +95,15 @@ The weapon catalog supplies the donor's listed class restrictions. The
 build filters suggestions without changing the resulting item's list.
 When a swap narrows the classes, the wiki updates the plain Class line
 for the duration of the preview. Unknown class lists cannot justify a swap.
+
+Each row also carries `resultSlots`. The shared `amplificationSlots` helper
+keeps the intersection of PRIMARY, SECONDARY and RANGE from the weapon
+and donor. A Primary/Range donor leaves a Primary/Secondary weapon usable
+in Primary only. On a ranged-only weapon it keeps Range. The same check
+applies before ranking, searching or previewing a manually chosen title.
+Missing or disjoint slots and ammo alone cannot qualify. The numeric Range
+stat has no bearing on eligibility. A narrower slot list appears in the
+donor menu and preview, and Use own restores the original Slot line.
 
 The optional `eql.equipmentClassDefaults` hook provides a read-only function
 returning the preference as a promise of full names. Equipment By Class
