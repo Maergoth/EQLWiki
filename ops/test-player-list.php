@@ -112,6 +112,14 @@ namespace MediaWiki\Permissions {
 }
 namespace MediaWiki\User {
 	class UserFactory { public function newAnonymous() { return (object)[ 'anonymous' => true ]; } }
+	class User {
+		public function __construct( private string $name, private bool $temporary = false ) {}
+		public function isNamed(): bool { return $this->name !== '' && !$this->temporary; }
+		public function getUserPage() {
+			\check( $this->isNamed(), 'Only named users resolve a personal User page.' );
+			return new \FixtureTitle( NS_USER, str_replace( ' ', '_', $this->name ) );
+		}
+	}
 }
 namespace Wikimedia\ParamValidator {
 	class ParamValidator { public const PARAM_TYPE = 'type'; public const PARAM_DEFAULT = 'default'; }
@@ -122,11 +130,15 @@ namespace Wikimedia\ParamValidator\TypeDef {
 namespace MediaWiki\Api {
 	class ApiMain {
 		public array $data = [];
+		public array $supplied = [];
+		public function getCheck( $name ) { return isset( $this->supplied[$name] ); }
 		public function setCacheMode( $mode ) { \check( $mode === 'private', 'HTTP response cannot be shared across future visibility changes.' ); }
 		public function setCacheMaxAge( $seconds ) { \check( $seconds === 0, 'Do not retain browser snapshots after rights change.' ); }
 	}
 	class ApiBase {
 		public array $params = [];
+		public \MediaWiki\User\User $user;
+		public function getUser() { return $this->user; }
 		public function __construct( private ApiMain $main, private string $action ) {}
 		public function extractRequestParams() { return $this->params; }
 		public function getMain() { return $this->main; }
@@ -375,6 +387,55 @@ namespace {
 	[ $repo, $db, $pages, $lookup, $permissions, $parser ] = fixtures();
 	$parser->outputs[10]->dependencies = [];
 	check( $repo->getBatch( null, 1 )['players'] === [], 'A stale link-index candidate without current canonical template provenance cannot return handmade DOM lookalikes.' );
+
+	// Class recommendations use only the signed-in user's public schema-1 rows.
+	[ $repo, $db, $pages, $lookup, $permissions, $parser ] = fixtures();
+	$parser->outputs[10]->html = sheet() . sheet() .
+		sheet( [ 'server' => 'Other Realm', 'classes' => 'NEC / SHD / DRU' ] ) .
+		sheet( [ 'name' => 'Incomplete', 'classes' => 'WAR / Unknown' ] ) .
+		sheet( [ 'name' => 'Conflict', 'classes' => 'PAL' ] ) . sheet( [ 'name' => 'Conflict', 'classes' => 'ROG' ] );
+	$parser->outputs[20]->html = sheet( [ 'name' => 'Other Hero', 'classes' => 'BRD' ] );
+	$main = new \MediaWiki\Api\ApiMain(); $api = new \EQLClientData\ApiPlayers( $main, 'eqlplayers', $repo );
+	$api->params = [ 'myclasses' => true, 'limit' => 10 ];
+	foreach ( [ new \MediaWiki\User\User( '' ), new \MediaWiki\User\User( 'Fixture 10', true ), new \MediaWiki\User\User( 'Missing' ) ] as $user ) {
+		$api->user = $user; $api->execute();
+		check( $main->data['eqlplayers'] === [ 'characters' => [] ] && !$parser->calls,
+			'Visitors, temporary accounts and missing profiles never fall back to the directory.' );
+	}
+	$api->user = new \MediaWiki\User\User( 'Fixture 10' );
+	foreach ( [ 'limit' => 10, 'continue' => 'cursor', 'detail' => 'id', 'snapshot' => 'token' ] as $key => $value ) {
+		$main->supplied = [ $key => $value ]; $api->params[$key] = $value;
+		rejects( fn () => $api->execute(), 'badvalue' );
+		unset( $api->params[$key] );
+	}
+	$main->supplied = [ 'myclasses' => '1' ];
+	$api->params = [ 'myclasses' => true, 'limit' => 10 ];
+	$api->execute();
+	check( $parser->calls === 1, 'The default directory limit permits one direct lookup.' );
+	$directory = $repo->getBatch( null, 1 )['players'];
+	check( $main->data['eqlplayers'] === [ 'characters' => [
+		[ 'id' => $directory[0]['id'], 'name' => 'Fixture Hero', 'server' => 'Test Realm', 'classes' => [ 'WAR', 'CLR' ] ],
+		[ 'id' => $directory[1]['id'], 'name' => 'Fixture Hero', 'server' => 'Other Realm', 'classes' => [ 'NEC', 'SHD', 'DRU' ] ]
+	] ] && $directory[0]['id'] !== $directory[1]['id'],
+		'Expose only stable directory IDs, names, servers and distinct valid combinations. Collapse duplicates and omit conflicts.' );
+	$api->user = new \MediaWiki\User\User( 'Fixture 20' ); $api->execute();
+	$characters = $main->data['eqlplayers']['characters'];
+	check( count( $characters ) === 1 && $characters[0]['name'] === 'Other Hero' && $characters[0]['classes'] === [ 'BRD' ],
+		'Switching accounts resolves the new owner even when the prior public profile is cached.' );
+	$permissions->denied[] = 'User:Fixture 20'; $api->execute();
+	check( $main->data['eqlplayers']['characters'] === [], 'Anonymous read permission is required even on the current user’s own profile.' );
+	$permissions->denied = []; $lookup->revisions[120]->public = false; $api->execute();
+	check( $main->data['eqlplayers']['characters'] === [], 'Suppression immediately invalidates a cached class suggestion.' );
+	$lookup->revisions[120]->public = true; $pages->pages[20]->redirect = true; $api->execute();
+	check( $main->data['eqlplayers']['characters'] === [], 'A redirect cannot provide another profile.' );
+	$pages->pages[20]->redirect = false; $pages->pages[20]->title = 'Fixture_20/Subpage';
+	check( $repo->getCharacterClasses( 'Fixture_20/Subpage' ) === [], 'Subpages cannot supply class suggestions.' );
+	$parser->outputs[30]->dependencies = [];
+	check( $repo->getCharacterClasses( 'Fixture_30' ) === [], 'Class suggestions require current Character sheet provenance.' );
+	$parser->onParse = static function ( $page ) use ( $pages ) {
+		$pages->pages[$page->id] = new FixturePage( $page->id, 'Moved', 2, $page->latest );
+	};
+	check( $repo->getCharacterClasses( 'Fixture_40' ) === [], 'Do not return classes after a concurrent move.' );
 
 	// Lazy details use the same public boundary and exact identity, without a
 	// directory traversal, account lookup, arbitrary source or whole User HTML.

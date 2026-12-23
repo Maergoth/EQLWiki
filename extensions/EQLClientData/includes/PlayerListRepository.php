@@ -80,7 +80,7 @@ final class PlayerListRepository {
 			}
 			$title = $this->titleFactory->newFromPageIdentity( $current );
 			foreach ( $snapshot['rows'] as $row ) {
-				$players[] = [ 'id' => $id . ':' . substr( hash( 'sha256', $row['name'] . "\0" . $row['server'] ), 0, 16 ) ] + $row + [
+				$players[] = [ 'id' => self::characterId( $id, $row ) ] + $row + [
 					'pageTitle' => $title->getPrefixedText(), 'pageUrl' => $title->getLocalURL(),
 					'pageRevision' => $page->getLatest(), 'snapshotToken' => $snapshot['snapshotToken']
 				];
@@ -91,6 +91,39 @@ final class PlayerListRepository {
 			$result['continue'] = self::encodeContinue( $after, $until );
 		}
 		return $result;
+	}
+
+	private static function characterId( int $pageId, array $row ): string {
+		return $pageId . ':' . substr( hash( 'sha256', $row['name'] . "\0" . $row['server'] ), 0, 16 );
+	}
+
+	/** One server-resolved root User page. Reuse the public directory's visibility and conflict checks. */
+	public function getCharacterClasses( string $userPageKey ): array {
+		$page = $this->pageStore->getPageByName( NS_USER, $userPageKey, IDBAccessObject::READ_LATEST );
+		if ( !$this->isRootUserPage( $page ) || $page->getDBkey() !== $userPageKey ) {
+			return [];
+		}
+		$maxLevel = max( 1, min( 1000, (int)$this->config->get( 'EQLClientDataPlayerMaxLevel' ) ) );
+		$snapshot = $this->snapshots( $page, $maxLevel );
+		if ( !$snapshot['rows'] ) {
+			return [];
+		}
+		$current = $this->pageStore->getPageById( $page->getId(), IDBAccessObject::READ_LATEST );
+		if ( !$this->isRootUserPage( $current ) || !$this->samePageVersion( $page, $current ) ||
+			!$this->publicRevision( $current ) || !$this->dependenciesCurrent( $snapshot['dependencies'] ) ) {
+			return [];
+		}
+		$characters = [];
+		foreach ( $snapshot['rows'] as $row ) {
+			if ( !$row['classes'] || !empty( $row['snapshotConflict'] ) ) {
+				continue;
+			}
+			$characters[] = [
+				'id' => self::characterId( $page->getId(), $row ),
+				'name' => $row['name'], 'server' => $row['server'], 'classes' => $row['classes']
+			];
+		}
+		return $characters;
 	}
 
 	/** Direct lookup only: never traverse the directory or parse caller-supplied source. */
@@ -104,7 +137,7 @@ final class PlayerListRepository {
 		$maxLevel = max( 1, min( 1000, (int)$this->config->get( 'EQLClientDataPlayerMaxLevel' ) ) );
 		$snapshot = $this->snapshots( $page, $maxLevel );
 		if ( !hash_equals( $snapshot['snapshotToken'], $token ) ) { throw new RuntimeException( 'eqlplayers-detail-stale' ); }
-		$rows = array_values( array_filter( $snapshot['rows'], static fn ( $row ) => substr( hash( 'sha256', $row['name'] . "\0" . $row['server'] ), 0, 16 ) === $match[2] ) );
+		$rows = array_values( array_filter( $snapshot['rows'], static fn ( $row ) => self::characterId( $page->getId(), $row ) === $id ) );
 		if ( count( $rows ) !== 1 ) { throw new RuntimeException( 'eqlplayers-detail-unavailable' ); }
 		if ( !empty( $rows[0]['snapshotConflict'] ) ) { throw new RuntimeException( 'eqlplayers-detail-conflict' ); }
 		$key = $this->cache->makeKey( 'eqlplayerdetail', 'schema1-v2', $id, $token );

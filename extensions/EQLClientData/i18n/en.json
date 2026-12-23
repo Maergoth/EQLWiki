@@ -30,6 +30,8 @@
   "apihelp-eqlcharactereffects-param-titles": "Pipe-separated canonical main-namespace item titles, at most 50 per request.",
   "apierror-eqlcharactereffects-limit": "Request at most 50 item titles in one effect lookup.",
   "apihelp-eqlplayers-param-limit": "Maximum User pages examined in this batch (1–25). Follow continuation even when a batch contains no players.",
+  "apihelp-eqlplayers-param-myclasses": "List character names, servers, IDs and classes from the signed-in account's public User page.",
+  "apierror-eqlplayers-myclasses-invalid": "Use myclasses without limit, continue, detail or snapshot.",
   "apihelp-eqlplayers-param-continue": "Opaque continuation returned by the preceding batch.",
   "apihelp-eqlplayers-param-detail": "Exact player ID from the directory. Fetch one bounded public equipment snapshot only when expanded.",
   "apihelp-eqlplayers-param-snapshot": "Snapshot token from the same directory row; page or template changes invalidate it.",

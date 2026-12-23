@@ -84,6 +84,24 @@ visibility and current revisions are checked again before returning cached data.
 A stale token triggers one silent directory renewal per expansion attempt.
 Repeated changes cannot start a refresh loop.
 
+## Class combinations for weapon comparisons
+
+ItemLevelSlider can request `action=eqlplayers&myclasses=1&formatversion=2`
+when opening a comparison. Send `assert=user` and `assertuser` with the current
+wiki name to prevent a stale tab from reading a different account's choices.
+The server resolves only the signed-in named account's root User page from the
+session. It applies the directory's public visibility, template dependency and
+current revision checks. This lookup skips the directory scan and accepts no
+profile target. Leave out `limit`, `continue`, `detail` and `snapshot`.
+
+Each entry in `eqlplayers.characters` contains the stable directory `id`,
+`name`, `server` and one to three distinct class codes in `classes`. Characters
+on different servers keep separate identities. Identical snapshots collapse.
+Conflicting snapshots and invalid or missing class combinations are omitted.
+Missing or unreadable profiles, anonymous visitors and temporary accounts
+return an empty list. The response is private with zero HTTP cache lifetime.
+Reading the classes leaves the User page and account settings unchanged.
+
 ## Editable provisional Gear Score
 
 This browser-only benchmark weights published whole-character totals. It does
