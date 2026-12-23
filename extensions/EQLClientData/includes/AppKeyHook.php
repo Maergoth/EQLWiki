@@ -72,14 +72,27 @@ final class AppKeyHook implements ApiCheckCanExecuteHook {
         $device = $request->getHeader( AppDevice::HEADER );
         $response = $request->response();
         if ( $device && !$token ) {
+            $identity = null;
+            $secret = (string)$this->config->get( 'SecretKey' );
+            if ( str_starts_with( $device, 'context.' ) && $request->getProtocol() === 'https' &&
+                $request->getMethod() === 'GET' && $request->getVal( 'meta' ) === 'userinfo' &&
+                $module->getModuleName() === 'query' && self::bootstrap( $request, 'query' )
+            ) {
+                SignedApp::context( $request, $device, $user, $now, $secret );
+                return;
+            }
             try {
-                // The session, never the request payload or profile, supplies the account.
-                $deviceStatus = AppDevice::verify( $request, $device, $dir, $now, $user->isNamed() ? $user->getId() : 0 );
+                $deviceStatus = AppDevice::verify( $request, $device, $dir, $now, $user, $secret, $identity );
             } catch ( \Throwable ) {
                 $deviceStatus = 'unavailable';
             }
+            // Legacy proofs remain visible in reports, but carry no app or user.
+            if ( $deviceStatus === 'accepted' && !$identity && !$user->isNamed() && $now >= self::CUTOFF ) {
+                $deviceStatus = 'upgrade-required';
+            }
             $response->header( 'X-EQL-Device-Status: ' . $deviceStatus );
-            if ( $deviceStatus === 'accepted' && AppDevice::allowsRead( $request, $module->getModuleName() ) ) {
+            $response->header( 'Access-Control-Expose-Headers: X-EQL-Device-Status', false );
+            if ( $identity && !$user->isNamed() && $identity->allowsPublicRead( $module ) ) {
                 return;
             }
         }

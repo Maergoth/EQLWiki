@@ -407,6 +407,7 @@ wfLoadExtension( 'EQLClientData' );
 // Activate only after initializing a separate private registry for this wiki.
 // $wgEQLClientDataAppKeyDirectory = dirname( __DIR__ ) . '/eql-app-keys';
 // $wgAllowedCorsHeaders[] = 'X-EQL-App-Key';
+// $wgAllowedCorsHeaders[] = 'X-EQL-Device';
 
 $wgEQLClientDataEnableEra = true;
 

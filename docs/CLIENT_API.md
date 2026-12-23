@@ -24,17 +24,20 @@ See the [item scaling guide](../extensions/ItemLevelSlider/README.md#rank-11-and
 
 ## App keys and signed lookups
 
-External callers using the Action API without a named session must present a
-key starting **December 31, 2026 at 17:00 UTC** (noon Eastern). During the
-grace period an unkeyed call still works. Use the HTTPS header
-`X-EQL-App-Key` and check `X-EQL-App-Key-Status: accepted`. The cutoff in
-`AppKeyHook` is absolute. Afterward an absent, invalid or revoked key returns
-403 with `eql-key-required` for covered requests. A registry outage during
-verification returns 503. Avoid retry loops. Normal account authorization,
-the scoped login and siteinfo handshake, same-origin wiki clients and internal
-requests remain independent. Browser metadata is a compatibility signal and
-can be imitated by non-browser clients. Keep access controls on private data
-and independent scraper defenses in place.
+Starting **December 31, 2026 at 17:00 UTC** (noon Eastern), external clients
+without a named session need an app key or a signed v2 request for public
+reads. This replaces the v1 anonymous profile exception at the same cutoff.
+During the grace period a response can succeed without valid identification.
+Check `X-EQL-Device-Status: accepted` for a signature or
+`X-EQL-App-Key-Status: accepted` for an HTTPS `X-EQL-App-Key`. Send only
+one header. A key takes precedence if both are supplied. After the cutoff
+expect 403 `eql-key-required` for covered requests without identification,
+or 503 when verification storage is unavailable. Avoid retry loops.
+
+Named sessions, the narrow login and siteinfo handshake, same-origin wiki
+clients and internal requests remain independent. Browser metadata is a
+routing hint which non-browser clients can imitate. Keep access controls
+on private data and independent scraper defenses in place.
 
 Sign in at [Special:ApiKeys](https://eqlwiki.com/Special:ApiKeys) to create,
 rotate and revoke keys. A named unblocked account with the private-info right
@@ -51,24 +54,55 @@ use the all-apps view and revoke other keys. Approximate counts use a private
 counter for requests that fail earlier MediaWiki checks. This view does not
 measure wall time or identify an individual using a copied key.
 
-Eye of Zomm 1.1.5 signs fixed-origin lookups with a per-profile P-256 key.
-`AppDevice` validates the method, URL, body digest, timestamp and nonce. A
-valid signature permits only the supported public GET query shapes without
-an app key. The existing session and CSRF rules govern submissions. Signed
-URL-encoded posts from a named session also contribute to the profile totals.
-Multipart uploads retain the ordinary MediaWiki flow. The administrative
-report groups signed calls by a random profile fingerprint. On authenticated
-calls the verified session supplies a numeric user ID. Administrators see
-per-account counts and links to current, visible user talk pages. Guest calls
-stay separate even on shared profiles. The report stores no IP addresses,
-hardware identifiers or query text. It cannot prove official
-binary provenance. Reinstalling or copying a profile can change the counts.
-Nonce and time records share the private report database. Reports show 24
-hours. Older rows are pruned in bounded batches as new calls arrive.
+### Signed apps
+
+The [wire format and working Node example](../ops/api-documentation.wiki)
+are the shared contract. Each app supplies a stable slug and a player-selected
+username. App names are unregistered, including `eye-of-zomm`. The profile
+signature covers the app, UTF-8 name, server-observed IP, optional login link,
+timestamp, nonce, method, exact URL and SHA-256 of the body. `AppDevice`
+uses OpenSSL P-256 and a shared atomic replay check across names and versions.
+`SignedApp::allowsPublicRead` is the single point for future app-specific
+handling of these reads. No app quotas, exceptions or bans are configured.
+Names and keys are replaceable. Do not infer publisher identity.
+
+[Userinfo](https://www.mediawiki.org/wiki/API:Userinfo) with the context
+header returns MediaWiki's observed address. Keep the host's trusted proxy
+configuration correct. Never accept an arbitrary forwarded header. On a named
+session, the server also returns a 15-minute HMAC link scoped to the profile,
+app, account ID and name, IP and expiry. Eye of Zomm 1.1.8 uses this link to
+attribute subsequent cookie-free reads. An app with no wiki login sends a
+hyphen. Links cannot authenticate, make edits or retrieve private information.
+Only the live session supplies `account`. Discard the link on logout.
+The usual login, CSRF and permission checks still apply to all writes and
+multipart uploads. The signed read path supports GET and URL-encoded POST.
+
+`Special:ApiKeys?all=1` requires `eql-manage-app-keys`. The 24-hour
+report separates signed-in requests, prior login links, self-declared names
+and legacy guest calls. Confirmed accounts use numeric IDs and resolve visible
+names and talk links at display time. Private usage records contain the profile
+fingerprint, app, observed address, declared name or account reference,
+timestamp and nonce. No request text, private keys, login links or hardware
+IDs are stored in the report. Cleanup runs in bounded batches as traffic
+arrives. Older records can persist during inactivity or in private backups.
 
 ### Installation and recovery
 
-Run `php ops/test-app-keys.php` (synthetic local OpenSSL and PDO SQLite).
+Run `php ops/test-app-keys.php`, `php ops/test-signed-app-report.php`,
+`php ops/test-upgrade-signed-apps.php` and `node ops/test-signed-app-example.mjs`
+with synthetic data, OpenSSL, PDO SQLite and Node 22.
+
+**Existing installation** — before deploying v2, copy the reviewed
+`ops/upgrade-signed-apps.php` outside the web root. Under the deployment
+lock, from the installed wiki root run
+`php /private/path/upgrade-signed-apps.php "$HOME/eql-app-keys"`.
+With approval repeat with `--apply`. The tool verifies a fresh private
+SQLite snapshot, adds four nullable columns and preserves old writers.
+Repeat the preflight to confirm. A code rollback can leave the columns intact.
+Never reinstall an existing registry or overwrite newer nonces with a backup.
+
+**Fresh installation**
+
 With the owner-approved release installed, create a new owner-only directory
 outside any web root on local storage. From the wiki root, initialize it once.
 
@@ -79,7 +113,7 @@ php -r 'require "extensions/EQLClientData/includes/AppKeyRegistry.php"; EQLClien
 ```
 
 Back up the current ignored settings privately under the deployment lock.
-Apply the two reviewed lines following the EQLClientData registration in
+Apply the registry path and both allowed CORS request headers following registration in
 `LocalSettings.example.php` to the appropriate private settings. Keep a
 separate registry for every environment. The empty default disables the hook.
 Verify the hash, syntax, anonymous health check, sign-in redirect and exact

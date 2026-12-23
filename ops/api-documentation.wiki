@@ -4,8 +4,76 @@ The EQLWiki API is available at '''https://eqlwiki.com/api.php'''. Tools may rea
 '''Page writes and observation uploads are separate.''' The standard <code>action=edit</code> creates or edits wiki pages with contributor attribution. <code>action=eozobservations</code> stores private attributed gameplay observations; it does not create pages, change drop lists or publish probabilities.
 
 == API keys for apps ==
-Starting '''December 31, 2026 at noon Eastern (17:00 UTC)''', external apps making anonymous Action API calls need a valid key. The wiki itself, normal signed-in sessions and the login handshake keep working. Eye of Zomm 1.1.5 and newer sign their live lookups automatically. Players need no key or account for those lookups.
+Starting '''December 31, 2026 at noon Eastern (17:00 UTC)''', external apps need one of these options for public Action API reads. Normal wiki use, signed-in sessions and the login handshake keep working.
 
+* '''Player apps''' can [[#Signed app requests|sign requests]] with a local key, app name and a username set by the player. No app registration, wiki login or shared secret is required.
+* '''Services and scripts''' can use a private [[Special:ApiKeys|API key]] issued to a wiki account.
+* '''Eye of Zomm''' 1.1.8 uses your existing wiki sign-in. Open ''Contribute → Log in to wiki'' for live checks. Older signatures without an app and username stop qualifying at the deadline. Local data and dataset updates work while signed out.
+
+Neither signing nor an API key grants account rights. Keep using normal login, permission checks and CSRF tokens for contributions. During the grace period an HTTP success alone does not confirm identification. Check the response header for the method you use. Send only one identification header per request.
+
+=== Signed app requests ===
+Give the player a place to set a username. Reuse it for that profile. Keep a separate P-256 signing key per installation in private storage. Use a stable lowercase app name of 1–64 ASCII letters, digits or hyphens with a letter or digit at each end. A username must contain a letter or number, fit in 255 UTF-8 bytes and have no surrounding whitespace, controls or formatting characters. Do not use an IP, generic placeholder or shared developer name as the player name.
+
+'''Privacy.''' Wiki administrators can see 24 hours of signed requests grouped by app, profile, username and connection IP. Older entries are pruned in batches as traffic arrives. App names and player-supplied names are unverified. A signed-in request is shown separately from a cookie-free request linked to a recent wiki login. No hardware ID or player password is required. Tell players about this before sending lookups.
+
+# Send an HTTPS GET to <code>https://eqlwiki.com/api.php?action=query&meta=userinfo&format=json</code> with <code>X-EQL-Device: context.APP.PUB</code>. PUB is the standard base64 of the P-256 public key in DER SubjectPublicKeyInfo format. Read <code>X-EQL-Device-IP</code> and reuse its exact text until the network changes. No external IP service is needed.
+# Encode the username and that address separately as unpadded base64url of UTF-8. For LINK use a literal hyphen. Apps already signed in can use the exact wiki username and the opaque <code>X-EQL-Device-Link</code> from that account sync. It lasts 15 minutes and is bound to the account, app, public key and IP. Discard it on logout or account change. It cannot open a session.
+# Sign the following fields in order, one per line, UTF-8 with LF separators and no final newline. Use ECDSA P-256 with SHA-256 and encode the DER signature in standard base64. TIME is Unix seconds within 90 seconds of wiki time. NONCE is 16 fresh random bytes as lowercase hex. Use the exact HTTPS URL including query order and escaping. Hash the exact body bytes as lowercase SHA-256 hex, including the empty body for GET.
+<pre>EQL-APP-2
+APP
+USER64
+IP64
+LINK
+TIME
+NONCE
+METHOD
+URL
+BODYHASH</pre>
+Send <code>X-EQL-Device: v2.APP.USER64.IP64.LINK.PUB.TIME.NONCE.SIGNATURE</code> to the Action API. Keep all these fields out of URLs and logs. Use GET or a form POST with <code>application/x-www-form-urlencoded</code>. Public reads include query, parse and read-only metadata. Account operations, uploads and writes retain their usual authentication rules.
+
+Check <code>X-EQL-Device-Status</code>. Look for <code>accepted</code> and also check the API result. On <code>ip-changed</code> or <code>stale-link</code>, refresh the context and retry a read once with a new nonce. For <code>invalid</code> check the clock, name and exact request bytes. Never reuse a nonce (<code>replayed</code>). For <code>unavailable</code>, back off. Do not automatically replay submissions.
+
+==== Working example for Node.js 22 ====
+Save as <code>lookup.mjs</code> and run <code>node lookup.mjs "Your username"</code>. The example keeps a private key in your home directory. Use your platform’s secure key store in a distributed app.
+<pre>import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const username = process.argv[2]?.trim();
+if (!username) throw Error('Supply your username as the first argument');
+const app = 'example-map';  // Set your app's stable name here
+const file = join(homedir(), '.example-map-eql.pem');
+if (!existsSync(file)) {
+  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  writeFileSync(file, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600, flag: 'wx' });
+}
+const key = readFileSync(file);
+const pub = createPublicKey(key).export({ type: 'spki', format: 'der' }).toString('base64');
+const api = 'https://eqlwiki.com/api.php';
+const get = (url, proof) => fetch(url, {
+  redirect: 'error', credentials: 'omit', cache: 'no-store',
+  headers: { 'X-EQL-Device': proof, 'User-Agent': app + '/1.0' }
+});
+const sync = await get(api + '?action=query&meta=userinfo&format=json', 'context.' + app + '.' + pub);
+const ip = sync.headers.get('X-EQL-Device-IP');
+await sync.body?.cancel();
+if (!sync.ok || !ip) throw Error('Unable to confirm network address');
+const encode = text => Buffer.from(text).toString('base64url');
+const fields = [app, encode(username), encode(ip), '-'];
+const url = api + '?action=query&prop=info&titles=Main_Page&format=json';
+const time = Math.floor(Date.now() / 1000);
+const nonce = randomBytes(16).toString('hex');
+const hash = createHash('sha256').update('').digest('hex');
+const message = ['EQL-APP-2', ...fields, time, nonce, 'GET', url, hash].join('\n');
+const sig = sign('sha256', Buffer.from(message), key).toString('base64');
+const result = await get(url, ['v2', ...fields, pub, time, nonce, sig].join('.'));
+const status = result.headers.get('X-EQL-Device-Status');
+if (!result.ok || status !== 'accepted') throw Error(status || 'Lookup failed');
+console.log(await result.json());</pre>
+
+=== Private API keys ===
 # Sign in and visit [[Special:ApiKeys|API keys]]. Enter the app name and a key name such as ''Production''.
 # Generate a key and save it immediately in private storage. The wiki shows it once.
 # Send <code>X-EQL-App-Key</code> as an HTTPS request header to <code>https://eqlwiki.com/api.php</code>. Keep secrets out of URLs, repositories, downloadable apps and browser code. Use a private service or let each user supply a personal key.
@@ -13,7 +81,7 @@ Starting '''December 31, 2026 at noon Eastern (17:00 UTC)''', external apps maki
 
 A key identifies the app, issuing wiki account and key name for private usage reports. It grants no account permissions. Keep using normal login and CSRF tokens for contributions.
 
-Eye of Zomm signs lookups with a random installation key. Wiki administrators can review the last 24 hours of signed traffic by profile and contact accounts associated with signed-in requests. Guest requests are counted separately. No hardware identifier is needed.
+For an HTTP 403 with <code>eql-key-required</code>, sign in, supply a valid key or correct the signature for public reads. Update older Eye of Zomm installations.
 
 '''Prefer the [https://github.com/Maergoth/EQL-EOZ/tree/dataset GitHub dataset] for bulk lookups.''' Cache the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/eqlwiki-eye-of-zomm-data.json.gz compressed JSON] locally. Check the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/manifest.json version and checksum] before downloading it again. The snapshot may be about a day behind the wiki. Most lookups can run locally without hitting the live site.
 
