@@ -321,6 +321,7 @@ async function main() {
 	assert.deepEqual( Array.from( roleOf( sword ).options, option => option.value ), [ 'WAR', 'RNG' ] );
 	assert.deepEqual( Array.from( selectOf( sword ).options, option => option.value ), [ '', 'Maul', 'Slow' ] );
 	assert.equal( selectOf( sword ).value, 'Maul' );
+	assert.equal( sword.querySelector( '.ils-donor-choice span' ).textContent, 'Maul' );
 	assert.equal( damageOf( sword ), '39' );
 	assert.match( messages( sword ), /34 → 39 DMG.*\+5 DMG \(\+14\.7%\).*Ratio 0\.975.*Shared classes WAR/ );
 	assert.match( messages( sword ), /\+1 Heroic STR.*−5 SV Disease/ );
@@ -336,6 +337,7 @@ async function main() {
 	assert.match( messages( sword ), /\+10 HP/ );
 	assert.equal( sword.querySelector( '.ils-ratio-value' ).textContent, '(0.9)' );
 	sword.querySelector( '.ils-self' ).click();
+	assert.equal( sword.querySelector( '.ils-donor-choice span' ).textContent, 'Own amplification' );
 	assert.equal( damageOf( sword ), '34' );
 	assert.equal( sword.querySelector( '.ils-extra' ), null );
 	sword.querySelector( '.ils-self' ).click();

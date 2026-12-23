@@ -682,7 +682,8 @@
 			'<div class="ils-donor-head"><strong></strong>' +
 			'<button type="button" class="ils-self"></button></div>' +
 			'<div class="ils-donor-field"><img hidden alt="" width="32" height="32">' +
-			'<select aria-label="Amplification donor" class="ils-donor-select"></select></div>' +
+			'<label class="ils-donor-choice"><span aria-hidden="true"></span>' +
+			'<select aria-label="Amplification donor" class="ils-donor-select"></select></label></div>' +
 			'<div role="status" class="ils-estimate">' +
 			'<div class="ils-donor-summary"><span></span><b></b></div>' +
 			'<div class="ils-donor-details"></div><div class="ils-donor-changes"></div></div>'
@@ -702,6 +703,7 @@
 			$heading.text( damage !== top ? 'Preview' : tied ? 'Tied for best' : 'Best damage' );
 			$reset.text( row ? 'Use own' : 'Best donor' ).prop( 'hidden', !row && !results.best );
 			$choices.val( row ? item.title : '' );
+			$panel.find( '.ils-donor-choice span' ).text( row ? item.title : 'Own amplification' );
 			$icon.prop( 'hidden', true );
 			if ( item.iconUrl ) {
 				var url = new URL( item.iconUrl, location.href );
