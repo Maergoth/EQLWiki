@@ -306,6 +306,11 @@ testing. Standard permissions are described in the [MediaWiki user rights manual
 version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations). Start with `extension.json`, `includes/Hooks.php`,
 `includes/ApiMetadata.php`, and `includes/ConfigRepository.php`.
 
+- [Authenticated dataset downloads](CLIENT_API.md#daily-dataset) use
+  `SpecialDataset`, `DatasetAccess` and `DatasetStore` in EQLClientData.
+  The API documentation module reads public status and directs key creation
+  to the private `Special:ApiKeys` form. The separate host publisher can
+  serve the same validated bytes alongside the existing GitHub branch.
 - [API keys and signed lookups](CLIENT_API.md#app-keys-and-signed-lookups) use
   `Special:ApiKeys`, `AppKeyHook`, `AppKeyRegistry`, `AppKeyUsage` and `AppDevice`.
   `SignedApp` binds a declared app, username, observed IP and optional login
@@ -761,7 +766,7 @@ a dataset after at least 24 hours since its last successful GitHub publication;
 `eoz-sync-github.sh` manages the separate **Maergoth/EQL-EOZ dataset branch**.
 Its force-pushed data branch is independent of this repository's protected
 application branches. The private `eoz-pack-last-success` epoch advances atomically
-only after synchronization succeeds; malformed/future markers trigger a rebuild.
+only after all enabled destinations succeed. Bad clocks trigger a rebuild.
 Default/manual runs force a build, and `--local-only` always builds without
 publishing or advancing freshness. An unpublished staged manifest never counts as
 a success. The desktop checks the public manifest at startup/hourly and replaces

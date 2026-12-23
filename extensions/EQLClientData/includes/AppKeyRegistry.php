@@ -119,11 +119,12 @@ final class AppKeyRegistry {
         return $query->rowCount() === 1;
     }
 
-    public function lookup( #[\SensitiveParameter] string $token, ?string &$app = null ): int {
-        $query = $this->db->prepare( 'SELECT id, app FROM app_keys WHERE digest = ? AND revoked IS NULL' );
+    public function lookup( #[\SensitiveParameter] string $token, ?string &$app = null, ?int &$owner = null ): int {
+        $query = $this->db->prepare( 'SELECT id, app, owner FROM app_keys WHERE digest = ? AND revoked IS NULL' );
         $query->execute( [ hash( 'sha256', $token ) ] );
         $row = $query->fetch();
         $app = $row['app'] ?? null;
+        $owner = $row ? (int)$row['owner'] : null;
         return (int)( $row['id'] ?? 0 );
     }
 

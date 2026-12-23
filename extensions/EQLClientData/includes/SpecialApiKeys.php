@@ -82,6 +82,7 @@ final class SpecialApiKeys extends SpecialPage {
                 $this->issueForm();
             }
             if ( $admin ) {
+                $this->showDatasets();
                 $this->showDevices( $dir );
             }
             $before = max( 1, $request->getInt( 'before', PHP_INT_MAX ) );
@@ -126,7 +127,7 @@ final class SpecialApiKeys extends SpecialPage {
     }
 
     private function issueForm(): void {
-        $this->getOutput()->addHTML( '<h2>Generate a key</h2>' . $this->openForm( false )
+        $this->getOutput()->addHTML( '<h2 id="generate">Generate a key</h2>' . $this->openForm( false )
             . '<div class="eql-keys-fields"><label>App name'
             . Html::input( 'app', '', 'text', [ 'placeholder' => 'Example tracker', 'required' => true, 'maxlength' => 64 ] )
             . '</label><label>Key name'
@@ -202,6 +203,37 @@ final class SpecialApiKeys extends SpecialPage {
                     'title' => 'Open user talk page' ], $account->getName() );
         }
         return ( $contact['account'] ? 'Signed in · ' : 'Linked · ' ) . $links[$id];
+    }
+
+    private function showDatasets(): void {
+        $dir = $this->getConfig()->get( 'EQLClientDataDatasetDirectory' );
+        if ( !$dir ) {
+            return;
+        }
+        try {
+            $rows = ( new DatasetStore( $dir ) )->summary();
+        } catch ( \Throwable ) {
+            $this->getOutput()->addHTML( '<p>Dataset activity unavailable.</p>' );
+            return;
+        }
+        $links = [];
+        $html = '<h2>Dataset activity</h2><p>Last 24 hourly buckets, UTC. Counts cover the authenticated channel only. '
+            . 'Bytes reflect server output. Denied requests are grouped without personal details.</p>'
+            . '<div class="eql-keys-table"><table class="wikitable"><thead><tr>';
+        foreach ( [ 'Account', 'App', 'Credential', 'Version', 'Outcome', 'Requests', 'MiB', 'Last seen' ] as $name ) {
+            $html .= Html::element( 'th', [ 'scope' => 'col' ], $name );
+        }
+        $html .= '</tr></thead><tbody>';
+        foreach ( $rows as $row ) {
+            $id = (int)$row['account'];
+            $html .= '<tr><td>' . ( $id ? $this->contactName( [ 'account' => $id ], $links ) : '—' ) . '</td>';
+            foreach ( [ $row['app'], $row['credential'], $row['version'], $row['kind'], number_format( $row['requests'] ),
+                number_format( $row['bytes'] / 1048576, 1 ), gmdate( 'M j H:i', $row['last'] ) ] as $value ) {
+                $html .= Html::element( 'td', [], $value );
+            }
+            $html .= '</tr>';
+        }
+        $this->getOutput()->addHTML( $html . '</tbody></table></div>' );
     }
 
     private function showKeys( array $rows, string $dir, bool $admin ): void {

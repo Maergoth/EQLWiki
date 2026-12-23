@@ -45,6 +45,10 @@
     }
   },
   "SpecialPages": {
+    "Dataset": {
+      "class": "EQLClientData\\SpecialDataset",
+      "services": [ "UserFactory" ]
+    },
     "ApiKeys": {
       "class": "EQLClientData\\SpecialApiKeys",
       "services": [ "UserFactory" ]
@@ -55,6 +59,13 @@
     }
   },
   "ResourceModules": {
+    "ext.eqlDataset": {
+      "scripts": [ "resources/dataset.js" ],
+      "styles": [ "resources/dataset.css" ],
+      "dependencies": [ "mediawiki.util", "mediawiki.user" ],
+      "localBasePath": "",
+      "remoteExtPath": "EQLClientData"
+    },
     "ext.eqlAppKeys.styles": {
       "styles": [ "resources/app-keys.css" ],
       "localBasePath": "",
@@ -108,6 +119,9 @@
     "PageMoveComplete": "main"
   },
   "config": {
+    "EQLClientDataDatasetBlockedApps": { "value": [] },
+    "EQLClientDataDatasetBlockedAccounts": { "value": [] },
+    "EQLClientDataDatasetDirectory": { "value": "" },
     "EQLClientDataAppKeyDirectory": { "value": "" },
     "EQLClientDataBlockedApps": { "value": [] },
     "EQLClientDataBlockedCrawlers": { "value": [] },

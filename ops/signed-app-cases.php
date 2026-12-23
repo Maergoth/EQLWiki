@@ -16,7 +16,7 @@ $sign = static function (
     $fields = [ $app, $encode( $name ), $encode( $r->ip ), $link ];
     $time ??= $now;
     $nonce ??= bin2hex( random_bytes( 16 ) );
-    $url = 'https://eqlwiki.com/api.php?' . $r->getRawQueryString();
+    $url = 'https://eqlwiki.com' . ( $r->path ?: '/api.php?' . $r->getRawQueryString() );
     $message = implode( "\n", [ 'EQL-APP-2', ...$fields, $time, $nonce, $r->method, $url, hash( 'sha256', $r->body ) ] );
     openssl_sign( $message, $signature, $pair, OPENSSL_ALGO_SHA256 );
     $r->headers[AppDevice::HEADER] = implode( '.', [ 'v2', ...$fields, $pub, $time, $nonce, base64_encode( $signature ) ] );
@@ -133,4 +133,5 @@ for ( $i = 0; $i < 40; $i++ ) {
     $sign( $r, 'another-tool' );
     $expect( $r, $now, 200 );
 }
+require __DIR__ . '/dataset-access-cases.php';
 echo "Signed reads, identity, consent boundaries and login link checks passed.\n";

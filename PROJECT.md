@@ -364,6 +364,36 @@ The publishing helper validates the new damage-bonus contracts and does not
 accept the original template as rollback input. A full staging database refresh
 replaces staging-only template changes; republish the reviewed template after refresh.
 
+## Authenticated dataset channel
+
+The optional private copy shares the daily export. Install the reviewed
+`ops/host-bin/eoz-channel.php` and refresh wrapper outside the document root
+after deploying EQLClientData. Preserve the prior scripts and configuration.
+Hold the deployment and pack locks for installation. Run `php ~/bin/eoz-channel.php init`
+once to create the protected store and signing key in the existing private
+mediawiki cache directory. Back up the signing key securely. Pin only the
+public key in the desktop client. Compare the staged manifest and compressed
+hash against the public pair before invoking `prepare`, `activate` and `check`
+to seed the channel. Set `$wgEQLClientDataDatasetDirectory` to the absolute
+path of the resulting private `eoz-channel` directory. Publish the reviewed
+API_Documentation revision separately with a fresh private backup.
+
+Under the pack lock, the private `mode` file selects open, transition or
+restricted. Keep open during migration. The job prepares the new private
+copy, performs the legacy push in open or transition mode, and atomically
+activates the prepared manifest. If activation fails after a successful push,
+the old private manifest remains available and the next hourly check retries.
+Only the enabled destinations advance freshness. Local-only runs never publish.
+Restricted mode needs separate owner approval, a migration notice, independent
+application downloads and a review of public snapshots and old links. Changing
+this flag cannot hide an existing GitHub branch or repository.
+
+For recovery, disable the private endpoint via its setting and restore the
+previous wrapper under both locks. Retain the signing key and signed snapshots.
+For a content issue verify the previous manifest and digest before restoring it
+atomically. Prefer republishing corrected data with a new version. The signed
+desktop update index is managed independently of the dataset key and export.
+
 ## Unified data refresh policy
 
 Production wiki pages and revisions are authoritative. Staging and Eye of Zomm
@@ -373,9 +403,9 @@ accounts, settings, and uploads must never be published to the dataset branch.
 
 | Consumer | Automatic eligibility checks | Expensive work | Manual behavior |
 | --- | --- | --- | --- |
-| Eye of Zomm public dataset | Host cron at minute 17 every hour, UTC | Build from production only when the last successful GitHub publication is at least 24 hours old | Default wrapper invocation forces a build/publication; `--local-only` forces a build/stage without publication |
+| Eye of Zomm public dataset | Host cron at minute 17 every hour, UTC | Build after at least 24 hours since all enabled channels last succeeded | Default wrapper invocation forces a build/publication; `--local-only` forces a build/stage without publication |
 | Staging wiki/forum copy | GitHub Actions at minute 47 every hour, UTC, and before staging deployments | Replace staging DBs when the last successful replacement is at least 24 hours old | Explicit **Refresh staging data** dispatch uses `force`; scheduled runs use `if-stale` |
-| Eye of Zomm desktop cache | Startup and hourly while the app is running | Check the small public manifest, download only a changed dataset, and validate before replacing the cache | **Sync with Wiki** requests a check immediately; it does not rebuild the source dataset |
+| Eye of Zomm desktop cache | Startup and hourly while the app is running | Check the applicable small manifest, download only a changed dataset, and validate before replacing the cache | **Sync with Wiki** requests a check immediately; it does not rebuild the source dataset |
 
 Hourly eligibility checks avoid the roughly 48-hour gap that can occur when a
 once-daily job tests a 24-hour threshold measured from yesterday's completion.
@@ -396,7 +426,7 @@ entry with the following rule; preserve every unrelated host job:
 
 Under the existing `eoz-pack.lock`, the wrapper reads the private plain epoch
 `eoz-pack-last-success`. It atomically advances that marker **only after** the
-validated pack has been staged and `eoz-sync-github.sh` has succeeded. Local-only,
+validated pack reaches all enabled channels. Local-only,
 failed, skipped, and overlapping runs never advance it. Missing, malformed, or
 future markers cause a rebuild rather than suppressing refreshes. Never infer
 publication from the staged manifest's age: a successful local-only build or
