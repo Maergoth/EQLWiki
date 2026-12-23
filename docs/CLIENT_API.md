@@ -44,10 +44,27 @@ The [Action hook](https://www.mediawiki.org/wiki/Manual:Hooks/ApiCheckCanExecute
 and [REST hook](https://www.mediawiki.org/wiki/Manual:Hooks/RestCheckCanExecute)
 return HTTP 403 `eql-app-blocked` even during the grace period and for named
 clients. Stop retries. Only the Action API uses the identification deadline
-below. Normal wiki pages, robots.txt and internal Action calls are unaffected.
+below. The API list alone has no effect on page requests or internal Action calls.
 After deployment, under the deployment lock, back up the private settings,
 apply the reviewed list and verify both endpoints with matching and unrelated
 clients. Remove the entries to restore service. No registry migration is needed.
+
+### Page crawling
+
+Use the separate private `$wgEQLClientDataBlockedCrawlers` list to deny specific
+products access to MediaWiki page content. It defaults to empty. Use reviewed
+product aliases as above. The page check reads only User-Agent, Api-User-Agent
+and device app declarations. It does not query the registry, use IPs, inspect
+referrers or match page names. An app that omits or changes its identifiers
+cannot reliably be distinguished from other clients by this policy.
+
+`CrawlerAccessHook` runs at [SetupAfterCache](https://www.mediawiki.org/wiki/Manual:Hooks/SetupAfterCache)
+for the index entry point, before article rendering, redirects, raw revisions,
+history and Special:Export. Matches receive a private, non-cacheable HTTP 403.
+Static files, robots.txt, the forum, jobs and API handlers remain separate.
+Use the same settings backup and lock procedure as above. Test direct and short
+URLs and verify public crawler controls before and after changing the list.
+Remove only the page entry to restore crawling while retaining an API restriction.
 
 ## App keys and signed lookups
 

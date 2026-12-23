@@ -7,6 +7,9 @@ Google Search Console evidence.
 
 ## Application ownership
 
+- [Targeted page restrictions](CLIENT_API.md#page-crawling) run independently
+  of discovery. Keep the public robots and sitemap rules unchanged when
+  restricting a specific client's access to articles and raw text.
 - Root `.htaccess` upgrades HTTP requests for the explicit production and staging
   hosts to their own HTTPS origins. `www.eqlwiki.com` uses the production apex.
   Permanent 308 redirects preserve request methods, paths and queries, including

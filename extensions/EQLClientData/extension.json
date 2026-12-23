@@ -81,6 +81,10 @@
     }
   },
   "HookHandlers": {
+    "crawlerAccess": {
+      "class": "EQLClientData\\CrawlerAccessHook",
+      "services": [ "MainConfig" ]
+    },
     "appKeys": {
       "class": "EQLClientData\\AppKeyHook",
       "services": [ "MainConfig" ]
@@ -94,6 +98,7 @@
     }
   },
   "Hooks": {
+    "SetupAfterCache": "crawlerAccess",
     "ApiCheckCanExecute": "appKeys",
     "RestCheckCanExecute": "appKeys",
     "LoadExtensionSchemaUpdates": "EQLClientData\\SchemaHooks::onLoadExtensionSchemaUpdates",
@@ -105,6 +110,7 @@
   "config": {
     "EQLClientDataAppKeyDirectory": { "value": "" },
     "EQLClientDataBlockedApps": { "value": [] },
+    "EQLClientDataBlockedCrawlers": { "value": [] },
     "EQLClientDataPlayerMaxLevel": { "value": 50 },
     "EQLClientDataEnableObservations": { "value": false },
     "EQLClientDataObservationRequireConfirmedEmail": { "value": true },
