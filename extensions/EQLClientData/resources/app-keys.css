@@ -1,0 +1,62 @@
+.eql-app-keys {
+    max-width: 72rem;
+    line-height: 1.55;
+}
+.eql-app-keys .eql-keys-notice,
+.eql-app-keys .eql-keys-secret {
+    padding: 1rem;
+    margin: 1rem 0;
+    border-inline-start: .25rem solid #b78b39;
+    background: rgba(182, 145, 76, .1);
+}
+.eql-app-keys .eql-keys-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 1rem;
+}
+.eql-app-keys label {
+    flex: 1 1 13rem;
+    font-weight: 600;
+}
+.eql-app-keys input[type=text] {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    margin: .35rem 0 0;
+    padding: .65rem;
+}
+.eql-keys-secret input {
+    font-family: monospace;
+    user-select: all;
+}
+.eql-app-keys button {
+    padding: .65rem 1rem;
+    border: 1px solid #987339;
+    border-radius: .25rem;
+    background: #efd298;
+    color: #211707;
+    cursor: pointer;
+    font-weight: bold;
+}
+.eql-app-keys button:hover {
+    background: #ffebb9;
+}
+.eql-app-keys summary {
+    cursor: pointer;
+    text-decoration: underline;
+}
+.eql-keys-table {
+    overflow-x: auto;
+}
+.eql-keys-table table {
+    width: 100%;
+}
+.eql-keys-table td {
+    overflow-wrap: anywhere;
+    min-width: 5rem;
+}
+.eql-keys-table button {
+    margin-top: .5rem;
+    background: #f5b7a9;
+}

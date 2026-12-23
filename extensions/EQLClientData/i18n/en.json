@@ -1,6 +1,10 @@
 {
   "@metadata": { "authors": [ "EQLWiki" ] },
   "dropdatabase": "Drop database",
+  "apikeys": "API keys",
+  "right-eql-manage-app-keys": "Review usage and revoke API keys for all accounts",
+  "apierror-eql-key-required": "External apps need a valid API key. Sign in to EQLWiki at https://eqlwiki.com/Special:ApiKeys, generate a key, and send it in the X-EQL-App-Key request header. Keep it out of URLs.",
+  "apierror-eql-key-unavailable": "EQLWiki cannot check app keys right now. Retry in 60 seconds.",
   "apihelp-eqldrops-summary": "Read corpse-loot report aggregates from the first eligible report. Percentages describe reported loot, not drop chance. Private event and contributor identifiers are never returned.",
   "apihelp-eqldrops-param-zone": "Exact reported zone or zone title.",
   "apihelp-eqldrops-param-npc": "Exact reported NPC or NPC title.",

@@ -22,6 +22,73 @@ fields through the current era. The browser applies the shared ranking
 function locally. An unavailable or incomplete pack returns an empty array.
 See the [item scaling guide](../extensions/ItemLevelSlider/README.md#rank-11-and-amplification).
 
+## App keys and signed lookups
+
+External callers using the Action API without a named session must present a
+key starting **December 31, 2026 at 17:00 UTC** (noon Eastern). During the
+grace period an unkeyed call still works. Use the HTTPS header
+`X-EQL-App-Key` and check `X-EQL-App-Key-Status: accepted`. The cutoff in
+`AppKeyHook` is absolute. Afterward an absent, invalid or revoked key returns
+403 with `eql-key-required` for covered requests. A registry outage during
+verification returns 503. Avoid retry loops. Normal account authorization,
+the scoped login and siteinfo handshake, same-origin wiki clients and internal
+requests remain independent. Browser metadata is a compatibility signal and
+can be imitated by non-browser clients. Keep access controls on private data
+and independent scraper defenses in place.
+
+Sign in at [Special:ApiKeys](https://eqlwiki.com/Special:ApiKeys) to create,
+rotate and revoke keys. A named unblocked account with the private-info right
+can generate 20 credentials per rolling day and hold 10 active keys. Names
+are unique per account and app among active keys. The private registry stores
+the issuing account ID and name, app and key names and a SHA-256 verifier for
+a random 256-bit secret. The response shows the secret once. A key holder
+cannot act as the creator. Distribute no shared secret in a client. See
+[OWASP API key guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html#api-keys).
+
+The issuer sees their own records. Only `eql-manage-app-keys` holders can
+use the all-apps view and revoke other keys. Approximate counts use a private
+24-hour ring per key. A busy lock drops a sample. Processing stops before the
+counter for requests that fail earlier MediaWiki checks. This view does not
+measure wall time or identify an individual using a copied key.
+
+Eye of Zomm 1.1.5 signs fixed-origin lookups with a per-profile P-256 key.
+`AppDevice` validates the method, URL, body digest, timestamp and nonce. A
+valid signature permits only the supported public GET query shapes without
+an app key. The existing session and CSRF rules govern submissions. Signed
+URL-encoded posts from a named session also contribute to the profile totals.
+Multipart uploads retain the ordinary MediaWiki flow. The administrative
+report groups signed calls by a random profile fingerprint. On authenticated
+calls the verified session supplies a numeric user ID. Administrators see
+per-account counts and links to current, visible user talk pages. Guest calls
+stay separate even on shared profiles. The report stores no IP addresses,
+hardware identifiers or query text. It cannot prove official
+binary provenance. Reinstalling or copying a profile can change the counts.
+Nonce and time records share the private report database. Reports show 24
+hours. Older rows are pruned in bounded batches as new calls arrive.
+
+### Installation and recovery
+
+Run `php ops/test-app-keys.php` (synthetic local OpenSSL and PDO SQLite).
+With the owner-approved release installed, create a new owner-only directory
+outside any web root on local storage. From the wiki root, initialize it once.
+
+```sh
+umask 077
+mkdir -m 700 "$HOME/eql-app-keys"
+php -r 'require "extensions/EQLClientData/includes/AppKeyRegistry.php"; EQLClientData\AppKeyRegistry::install($argv[1]);' "$HOME/eql-app-keys"
+```
+
+Back up the current ignored settings privately under the deployment lock.
+Apply the two reviewed lines following the EQLClientData registration in
+`LocalSettings.example.php` to the appropriate private settings. Keep a
+separate registry for every environment. The empty default disables the hook.
+Verify the hash, syntax, anonymous health check, sign-in redirect and exact
+response headers. Test issuance, isolation, signed reads, expiry and revocation
+in a synthetic wiki. Never submit live edits to test this feature. To roll
+back, remove only the added private settings under the same lock and retain
+the private registry. The public API documentation is a separate database
+publication with a reviewed revision and a fresh private backup.
+
 ## Source and authentication
 
 The active extension is `extensions/EQLClientData/`, registered by the actual
