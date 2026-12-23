@@ -51,10 +51,13 @@ final class SpecialApiKeys extends SpecialPage {
         $out->addHTML( '<div class="eql-app-keys">' );
         $remaining = AppKeyHook::CUTOFF - time();
         $notice = $remaining > 0
-            ? 'External apps will need a key on December 31, 2026 at noon Eastern (17:00 UTC). '
+            ? 'Starting December 31, 2026 at noon Eastern (17:00 UTC), external apps without a wiki login '
+                . 'will need a key or a signed request for public reads. '
                 . (int)ceil( $remaining / 3600 ) . ' hours or less remain.'
-            : 'External apps now need a valid key for anonymous Action API requests.';
+            : 'External apps without a wiki login need a key or a signed request for public reads.';
         $out->addHTML( Html::element( 'p', [ 'class' => 'eql-keys-notice' ], $notice ) );
+        $out->addHTML( '<p>Distributing an app? <a href="/API_Documentation">Sign requests with an app name and username</a> '
+            . 'without registering a key here.</p>' );
         $out->addHTML( '<p>Send your key over HTTPS to <code>/api.php</code> in the <code>X-EQL-App-Key</code> header. '
             . 'Your app name, creator account and key name identify this traffic to wiki administrators. '
             . 'The key grants no editing or account permissions. Keep personal keys out of URLs, public code and distributed builds.</p>' );
@@ -133,52 +136,77 @@ final class SpecialApiKeys extends SpecialPage {
 
     private function showDevices( string $dir ): void {
         $out = $this->getOutput();
-        $out->addHTML( '<h2>Eye of Zomm</h2>' );
+        $out->addHTML( '<h2>Signed apps</h2>' );
         try {
             $report = AppDevice::report( $dir, time() );
         } catch ( \Throwable ) {
-            $out->addHTML( '<p>Installation traffic is temporarily unavailable.</p>' );
+            $out->addHTML( '<p>Signed app traffic is temporarily unavailable.</p>' );
             return;
         }
         $out->addHTML( Html::element( 'p', [], sprintf(
-            'Last hour · %s requests across %s profiles · %.1f per active profile. A profile represents a signing key and can change on reinstall.',
+            'Last hour · %s requests across %s profiles · %.1f per active profile.',
             number_format( $report['calls'] ), number_format( $report['profiles'] ),
             $report['calls'] / max( 1, $report['profiles'] )
         ) ) );
         if ( !$report['rows'] ) {
             return;
         }
-        $html = '<details><summary>Most active profiles in the past 24 hours (up to 100)</summary>'
-            . '<div class="eql-keys-table"><table class="wikitable"><thead><tr><th>Profile</th>'
+        $html = '<p>Apps choose their own names. Each profile represents a signing key that can change on reinstall.</p>'
+            . '<div class="eql-keys-table" tabindex="0"><table class="wikitable">'
+            . '<caption>Most active apps in the past 24 hours (up to 100)</caption><thead><tr>'
+            . '<th>App (unverified)</th><th>Profiles</th><th>Last hour</th><th>24 hours</th><th>Last used (UTC)</th>'
+            . '</tr></thead><tbody>';
+        foreach ( $report['apps'] as $app ) {
+            $html .= '<tr>';
+            foreach ( [ $app['app'] ?? 'Legacy (unnamed)', $app['profiles'], $app['hour'], $app['day'],
+                gmdate( 'M j H:i', $app['last'] ) ] as $value ) {
+                $html .= Html::element( 'td', [], (string)$value );
+            }
+            $html .= '</tr>';
+        }
+        $html .= '</tbody></table></div>'
+            . '<details><summary>Most active profiles in the past 24 hours (up to 100)</summary>'
+            . '<p>Linked calls used a recent wiki login without sending session cookies. '
+            . 'Unverified usernames come from the app. Only confirmed wiki accounts link to talk pages.</p>'
+            . '<div class="eql-keys-table" tabindex="0"><table class="wikitable"><thead><tr><th>App (unverified)</th><th>Profile</th>'
             . '<th>Last hour</th><th>24 hours</th><th>Peak/min</th><th>Last used (UTC)</th>'
-            . '<th>Account · calls · last seen (UTC)</th></tr></thead><tbody>';
-        $links = [ 0 => 'Guest' ];
+            . '<th>User · source IP · calls · last seen (UTC)</th></tr></thead><tbody>';
+        $links = [];
         foreach ( $report['rows'] as $row ) {
             $html .= '<tr>';
-            foreach ( [ $row['profile'], $row['hour'], $row['day'], $row['peak'], gmdate( 'M j H:i', $row['last'] ) ] as $value ) {
+            foreach ( [ $row['app'] ?? 'Legacy (unnamed)', $row['profile'], $row['hour'], $row['day'],
+                $row['peak'], gmdate( 'M j H:i', $row['last'] ) ] as $value ) {
                 $html .= Html::element( 'td', [], (string)$value );
             }
             $contacts = [];
-            foreach ( $report['accounts'][$row['profile']] ?? [] as $contact ) {
-                $id = $contact['account'];
-                if ( !isset( $links[$id] ) ) {
-                    $account = $this->users->newFromId( $id );
-                    $links[$id] = !$account->isNamed() || $account->isHidden() ? 'Unavailable' :
-                        Html::element( 'a', [ 'href' => $account->getTalkPage()->getLocalURL(),
-                            'title' => 'Open user talk page' ], $account->getName() );
-                }
-                $contacts[] = $links[$id] . ' · ' . number_format( $contact['hits'] ) . ' · ' .
+            foreach ( $report['accounts'][SignedAppReport::group( $row )] ?? [] as $contact ) {
+                $contacts[] = $this->contactName( $contact, $links ) . ' · ' .
+                    Html::element( 'bdi', [], $contact['ip'] ?? '—' ) . ' · ' . number_format( $contact['hits'] ) . ' · ' .
                     gmdate( 'M j H:i', $contact['last'] );
             }
             $html .= '<td>' . ( $contacts ? implode( '<br>', $contacts ) : '—' ) . '</td></tr>';
         }
-        $out->addHTML( $html . '</tbody></table></div><p>Names link to user talk pages. Only signed-in calls carry an account. '
-            . 'Guest calls can come from anyone using that profile. Up to 500 recent profile and account pairs are shown.</p></details>' );
+        $out->addHTML( $html . '</tbody></table></div><p>Up to 500 recent user and IP combinations are shown.</p></details>' );
+    }
+
+    private function contactName( array $contact, array &$links ): string {
+        $id = $contact['account'] ?: $contact['linked'];
+        if ( !$id ) {
+            return $contact['username'] === null ? 'Guest' :
+                'Unverified · ' . Html::element( 'bdi', [], $contact['username'] );
+        }
+        if ( !isset( $links[$id] ) ) {
+            $account = $this->users->newFromId( $id );
+            $links[$id] = !$account->isNamed() || $account->isHidden() ? 'Unavailable' :
+                Html::element( 'a', [ 'href' => $account->getTalkPage()->getLocalURL(),
+                    'title' => 'Open user talk page' ], $account->getName() );
+        }
+        return ( $contact['account'] ? 'Signed in · ' : 'Linked · ' ) . $links[$id];
     }
 
     private function showKeys( array $rows, string $dir, bool $admin ): void {
         $out = $this->getOutput();
-        $out->addHTML( $admin ? '<h2>All apps</h2>' : '<h2>My keys</h2>' );
+        $out->addHTML( $admin ? '<h2>App keys</h2>' : '<h2>My keys</h2>' );
         if ( !$rows ) {
             $out->addHTML( '<p>No keys to show.</p>' );
             return;

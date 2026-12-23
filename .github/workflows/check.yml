@@ -95,6 +95,9 @@ jobs:
       - name: Check client API and guarded activation contracts
         run: |
           php ops/test-app-keys.php
+          php ops/test-signed-app-report.php
+          php ops/test-upgrade-signed-apps.php
+          node ops/test-signed-app-example.mjs
           php ops/test-eoz-observations.php
           php ops/test-drop-database.php
           php ops/test-drop-set-members.php

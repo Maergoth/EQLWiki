@@ -308,8 +308,10 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
 
 - [API keys and signed lookups](CLIENT_API.md#app-keys-and-signed-lookups) use
   `Special:ApiKeys`, `AppKeyHook`, `AppKeyRegistry`, `AppKeyUsage` and `AppDevice`.
-  The private registry requires separate installation. Named app credentials and
-  anonymous device proofs do not grant account permissions.
+  `SignedApp` binds a declared app, username, observed IP and optional login
+  link to each signed public read. `SignedAppReport` separates declarations
+  from linked and signed-in accounts for administrators. V2 requires a private
+  registry upgrade. Neither app keys nor signatures grant account rights.
 - The read-only `action=eqlmetadata` API requires **POST**. Pipe-delimited titles
   are capped by `EQLClientDataApiMaxTitles` (configured 500). Skin requests batch
   450 titles; retain the response/normalization contract.
