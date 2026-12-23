@@ -7,7 +7,7 @@ use DOMElement;
 use DOMNode;
 use DOMXPath;
 
-/** Summarizes the article's own rendered Itembox without changing stored content. */
+/** Derives search metadata from the article's own Itembox without rewriting the body. */
 class ItemSeo {
 	private const SKILLS = [
 		'1H Slashing' => 'a one-handed slashing weapon',
@@ -43,43 +43,19 @@ class ItemSeo {
 			return;
 		}
 
-		$html = $out->getHTML();
-		$summary = self::summarize( $html, $title->getText() );
-		if ( $summary === null ) {
-			return;
-		}
-
-		$hasDescription = false;
-		foreach ( $out->getMetaTags() as [ $name, $value ] ) {
+		foreach ( $out->getMetaTags() as [ $name ] ) {
 			if ( strtolower( $name ) === 'description' ) {
-				$hasDescription = true;
-				break;
+				return;
 			}
-		}
-		if ( !$hasDescription ) {
-			$out->addMeta( 'description', self::shorten( $summary['text'], 200 ) );
 		}
 
-		// Keep authored introductions and notices. Insert into the existing
-		// wrapper without reserializing template markup, links or attributes.
-		if ( $summary['addLead'] && !str_contains( $html, 'eql-item-summary' ) ) {
-			$lead = '<p class="eql-item-summary">' .
-				htmlspecialchars( $summary['text'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ) . '</p>';
-			$updated = preg_replace_callback(
-				'/<div\b[^>]*\sclass\s*=\s*([\'"])(?:[^\'"]*\s)?mw-parser-output(?:\s[^\'"]*)?\1[^>]*>/i',
-				static fn ( $match ) => $match[0] . $lead,
-				$html,
-				1,
-				$count
-			);
-			if ( $count === 1 ) {
-				$out->clearHTML();
-				$out->addHTML( $updated );
-			}
+		$summary = self::summarize( $out->getHTML(), $title->getText() );
+		if ( $summary !== null ) {
+			$out->addMeta( 'description', self::shorten( $summary['text'], 200 ) );
 		}
 	}
 
-	/** @return array{text:string,addLead:bool}|null */
+	/** @return array{text:string}|null */
 	public static function summarize( string $html, string $title ): ?array {
 		if ( !str_contains( $html, 'itemdata' ) || !str_contains( $html, 'mw-parser-output' ) ) {
 			return null;
@@ -156,22 +132,7 @@ class ItemSeo {
 				implode( ', ', $zones ) . '.';
 		}
 
-		$top = $name->parentNode;
-		$addLead = $top && $top->parentNode === $root;
-		if ( $addLead ) {
-			for ( $node = $top->previousSibling; $node; $node = $node->previousSibling ) {
-				if ( $node->nodeType === XML_COMMENT_NODE ||
-					( $node instanceof DOMElement && in_array( strtolower( $node->tagName ), [ 'style', 'script' ], true ) )
-				) {
-					continue;
-				}
-				if ( self::text( $node ) !== '' ) {
-					$addLead = false;
-					break;
-				}
-			}
-		}
-		return [ 'text' => $text, 'addLead' => $addLead ];
+		return [ 'text' => $text ];
 	}
 
 	private static function classQuery( string $class ): string {
