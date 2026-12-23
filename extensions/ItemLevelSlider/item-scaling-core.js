@@ -290,20 +290,29 @@
 			} );
 		}
 		// Catalog rows carry arrays. Item cards provide the text of the Slot line.
-		// Only named weapon slots qualify, never a Range stat or an ammo socket.
+		// Preserve the extra equip slots of multi-use weapons. A shared extra
+		// slot alone never qualifies a pair of weapons for amplification.
+		var weaponPositions = [ 'PRIMARY', 'SECONDARY', 'RANGE' ];
+		var itemPositions = weaponPositions.concat( [
+			'AMMO', 'EAR', 'HEAD', 'FACE', 'NECK', 'SHOULDERS', 'ARMS', 'BACK', 'WRIST',
+			'HANDS', 'FINGER', 'CHEST', 'LEGS', 'WAIST', 'FEET', 'CHARM', 'POWER SOURCE'
+		] );
+		function isWeaponSlot( slot ) { return weaponPositions.includes( slot ); }
 		function weaponSlots( slots ) {
-			var values = typeof slots === 'string' ? slots.split( /[\s,\/|]+/ ) : slots;
+			var values = typeof slots === 'string' ?
+				slots.replace( /\bPOWER\s+SOURCE\b/gi, 'POWER_SOURCE' ).split( /[\s,\/|]+/ ) : slots;
 			if ( !Array.isArray( values ) ) { return []; }
 			var normalized = values.map( function ( value ) {
-				return typeof value === 'string' ? value.trim().toUpperCase().replace( /^RANGED$/, 'RANGE' ) : '';
+				return typeof value === 'string' ? value.trim().toUpperCase()
+					.replace( /^RANGED$/, 'RANGE' ).replace( /^POWER_SOURCE$/, 'POWER SOURCE' ) : '';
 			} );
-			return [ 'PRIMARY', 'SECONDARY', 'RANGE' ].filter( function ( slot ) {
-				return normalized.includes( slot );
-			} );
+			if ( !normalized.some( isWeaponSlot ) ) { return []; }
+			return itemPositions.filter( function ( slot ) { return normalized.includes( slot ); } );
 		}
 		function amplificationSlots( weapon, donor ) {
 			var allowed = weaponSlots( donor );
-			return weaponSlots( weapon ).filter( function ( slot ) { return allowed.includes( slot ); } );
+			var shared = weaponSlots( weapon ).filter( function ( slot ) { return allowed.includes( slot ); } );
+			return shared.some( isWeaponSlot ) ? shared : [];
 		}
 		// Check the build against the resulting item before ranking or searching.
 		function rankAmplificationDonors( host, donors, classes ) {

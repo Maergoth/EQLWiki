@@ -148,6 +148,10 @@ for ( const slots of [ null, undefined, '', [], 'ALL', 'AMMO', 'NOT_PRIMARY', [ 
 }
 assert.deepEqual( engine.amplificationSlots( 'primary / ranged', [ 'RANGE', 'AMMO', 'RANGE' ] ), [ 'RANGE' ] );
 assert.deepEqual( engine.amplificationSlots( 'PRIMARY', 'SECONDARY RANGE' ), [] );
+assert.deepEqual( engine.amplificationSlots( 'RANGE AMMO', [ 'RANGE', 'PRIMARY', 'AMMO' ] ), [ 'RANGE', 'AMMO' ] );
+assert.deepEqual( engine.amplificationSlots( 'RANGE AMMO', 'RANGE' ), [ 'RANGE' ] );
+assert.deepEqual( engine.amplificationSlots( 'BACK PRIMARY', 'BACK RANGE' ), [] );
+assert.deepEqual( engine.amplificationSlots( 'PRIMARY SECONDARY WAIST', 'PRIMARY WAIST' ), [ 'PRIMARY', 'WAIST' ] );
 const ranking = engine.rankAmplificationDonors( host, pool, 'WAR' );
 assert.deepEqual( ranking.ranked.map( r => r.item.title ), [ 'Z test maul', 'Test maul' ] );
 assert.deepEqual( [ ranking.empty, ranking.own, ranking.best.damage, ranking.best.delta, ranking.upgrades, ranking.ties ],

@@ -334,6 +334,8 @@ That swap leaves Primary only. Check that Use own restores Primary and
 Secondary. A ranged-only donor should disappear from the list and fail
 the manual fallback. A Primary/Range donor must leave only Primary on
 this sword. The engine suite covers every pair of weapon slot combinations.
+Check Antonian Javelin with Brokenskull Club. It keeps Range and Ammo.
+A Range-only donor should remove Ammo until the preview ends.
 Switch to Ranger, select Arydryidriyorn and confirm 36, +10 HP, heroic STR
 and WIS +1, SV Disease 52 and the shared RNG class. Use own resets to 34.
 On Hammer of Exoneration check Warrior and Necromancer for 26 with Rod

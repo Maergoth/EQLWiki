@@ -17,7 +17,7 @@ final class ApiAmplificationDonors extends ApiBase {
 				if ( $info && $info['size'] > 0 && $info['size'] <= 536870912 ) {
 					$services = MediaWikiServices::getInstance();
 					$cache = $services->getMainWANObjectCache();
-					$key = $cache->makeKey( 'eql-weapon-donors', 'v1', $info['ino'], $info['size'], $info['mtime'] );
+					$key = $cache->makeKey( 'eql-weapon-donors', 'v2', $info['ino'], $info['size'], $info['mtime'] );
 					$items = $cache->getWithSetCallback( $key, 86400, static function () use ( $file, $services ): array {
 						$rows = AmplificationCatalog::read( $file );
 						$repo = $services->getRepoGroup()->getLocalRepo();

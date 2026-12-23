@@ -606,7 +606,8 @@ from item screenshots, not published game formulas. Important contracts:
   extension's AmplificationCatalog reads public weapon fields from the local
   Eye of Zomm snapshot. Both clients rank by +11 damage gain across selected
   classes that can use both weapons. The amplified weapon keeps only the
-  shared classes and shared weapon slots. Automatic and manual comparisons
+  shared classes and shared equipment slots. The donor catalog includes
+  additional slots such as Ammo or Back on multi-use weapons. Automatic and manual comparisons
   require a compatible class and an explicit slot in common. Both restrictions
   appear on the card during the preview. The donor stays on that card. The wiki
   remembers up to three classes across cards. A single published character
