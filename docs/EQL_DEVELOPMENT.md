@@ -192,6 +192,7 @@ layout and native keyboard behavior still need a browser check.
 | Spell rank caps | `node ops/test-spell-level-slider.cjs` | jsdom; categories, cap shorthand, split markup, base restoration, pets, and dynamic cards |
 | Shared item scaling kernel | `node ops/test-item-scaling-core.cjs` | No dependencies; numeric boundaries, contextual fields, unknown values, JSON validation/versioning, immutable engines and identical browser/CommonJS execution |
 | Equipment By Class sorting | `node ops/test-equipment-ratio-sort.cjs` | PHP CLI on PATH, jsdom and bundled jQuery tablesorter. Checks synthetic ClassSlotEquip rows with mixed decimal lengths, identical rounded ratios, empty cells and item rank changes. |
+| Equipment By Class defaults | `node ops/test-equipment-class-defaults.cjs` | jsdom with synthetic preferences. Checks both module load orders, saved filters, union search parameters, account isolation, late replies and unavailable storage. |
 | Item ranks and weapon stat layout | `node ops/test-item-level-slider.cjs` | jsdom and bundled jQuery; loads the shared engine/rules and checks intrinsic/generated Void, Backstab aliases and screenshot values, Accuracy eligibility/formatting, bows, throwing weapons, ammo, fractional ranks, base restoration, multiple/dynamic cards, and DMG/bonus/Ratio ordering with generated and explicit values |
 | Itembox damage bonus | `php maintenance/run.php ./ops/test-itembox.php` | Configured local wiki with ParserFunctions string functions and Variables; supplies the reviewed template in memory, parses synthetic cards, and saves no pages. Covers handedness, level-55 rounding, delay cap, explicit/zero overrides, Backstab, excluded items, and per-card isolation |
 | Interactive Character sheets | `php maintenance/run.php ./ops/test-character-sheet.php`, `node ops/test-character-sheet.cjs` and `node ops/build-character-sheet-templates.cjs --check` | Configured local wiki for unsaved two-template parser checks, observed modifiers/unknowns and distinct accuracy fields; jsdom for collapsed/keyboard/dynamic behavior. No page/account/upload writes; [separate publication contract](CHARACTER_SHEETS.md) |
@@ -340,6 +341,13 @@ uploaded character, several characters, manual overrides and failed saves
 in the slider suite. Keep account choices separate from guest preferences.
 On Greenmist verify that ties retain own. Check the fallback with no local
 pack. Closing a comparison while loading must leave unamplified stats.
+
+On Equipment By Class, set a slot, stat and compatible damage type. Save
+Bard, Warrior and Enchanter on a weapon comparison, then revisit the builder.
+Check all three defaults and the previous filters. Results should appear only
+after Search and include equipment usable by any selected class. A temporary
+change to the search must leave the saved character combination intact.
+Repeat with a one-class default and check that the other two fields clear.
 
 For ItemLevelSlider, check Backstab and Accuracy inside article and hover item
 frames at rank zero, a whole rank, and fractional progress. Backstab uses the

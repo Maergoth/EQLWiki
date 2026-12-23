@@ -131,18 +131,30 @@
 		return [];
 	}
 
-	function readSavedState() {
+	function storageKey() {
+		var id = Number( mw.config.get( 'wgUserId' ) ) || 0;
+		var name = mw.config.get( 'wgUserName' );
+		if ( mw.config.get( 'wgUserIsTemp' ) ) {
+			return null;
+		}
+		// The existing unscoped builder key remains the guest's search history.
+		if ( !id && !name ) {
+			return STORAGE_KEY;
+		}
+		if ( id > 0 && name ) {
+			var wiki = mw.config.get( 'wgWikiID' ) || location.host + ( mw.config.get( 'wgScriptPath' ) || '' );
+			return STORAGE_KEY + ':' + encodeURIComponent( wiki ) + ':user:' + id;
+		}
+		return null;
+	}
+
+	function readSavedState( key ) {
 		try {
-			return JSON.parse( window.localStorage.getItem( STORAGE_KEY ) || '{}' );
+			var saved = key && JSON.parse( window.localStorage.getItem( key ) );
+			return saved && typeof saved === 'object' && !Array.isArray( saved ) ? saved : {};
 		} catch ( e ) {
 			return {};
 		}
-	}
-
-	function saveState( state ) {
-		try {
-			window.localStorage.setItem( STORAGE_KEY, JSON.stringify( state ) );
-		} catch ( e ) {}
 	}
 
 	function populateSelect( select, values, selected, labels ) {
@@ -290,7 +302,6 @@
 	function markFiltersChanged() {
 		var results = document.getElementById( 'eql-equipment-builder-results' );
 
-		saveState( getState() );
 		cancelActiveSearch();
 
 		if ( results ) {
@@ -567,7 +578,6 @@
 
 		cancelActiveSearch();
 		resetListLevelControl();
-		saveState( state );
 
 		if ( selectedClasses.length < 1 ) {
 			results.innerHTML = '';
@@ -653,6 +663,9 @@
 
 	function initBuilder() {
 		var root = document.getElementById( 'eql-equipment-trio-builder' );
+		var key, userName;
+		var classesEdited = false;
+		var searched = false;
 		var saved;
 		var controls;
 		var classControls;
@@ -674,7 +687,9 @@
 
 		root.dataset.eqlReady = '1';
 
-		saved = readSavedState();
+		key = storageKey();
+		userName = mw.config.get( 'wgUserName' );
+		saved = readSavedState( key );
 
 		root.className = 'eql-equipment-builder';
 
@@ -780,16 +795,67 @@
 
 		syncWeaponTypeControl( saved.weaponType || '' );
 
+		function sameUser() {
+			return key && storageKey() === key && mw.config.get( 'wgUserName' ) === userName;
+		}
+
+		function saveFilters() {
+			if ( !sameUser() ) {
+				return;
+			}
+			var state = getState();
+			// Keep the last manual search as fallback. A character's classes stay
+			// tied to its live sheet even if the player changes a slot or stat.
+			if ( !classesEdited ) {
+				state.classA = saved.classA;
+				state.classB = saved.classB;
+				state.classC = saved.classC;
+			}
+			try {
+				window.localStorage.setItem( key, JSON.stringify( state ) );
+			} catch ( e ) {}
+		}
+
+		classControls.addEventListener( 'input', function () { classesEdited = true; } );
 		controls.addEventListener( 'change', function ( event ) {
+			if ( classControls.contains( event.target ) ) {
+				classesEdited = true;
+			}
 			if ( event.target && event.target.id === 'eql-equipment-slot' ) {
 				syncWeaponTypeControl();
 			}
 
+			saveFilters();
 			markFiltersChanged();
 		} );
 
-		searchButton.addEventListener( 'click', loadResults );
+		searchButton.addEventListener( 'click', function () {
+			searched = true;
+			saveFilters();
+			loadResults();
+		} );
 		setStatus( 'Choose your filters, then select Search.', false );
+
+		// The optional slider can load before or after this module. Its hook
+		// supplies only full class names, never a writable account preference.
+		if ( mw.hook ) {
+			mw.hook( 'eql.equipmentClassDefaults' ).add( function ( getDefaults ) {
+				if ( typeof getDefaults !== 'function' || classesEdited || searched || !sameUser() ) {
+					return;
+				}
+				Promise.resolve().then( getDefaults ).then( function ( names ) {
+					if ( classesEdited || searched || !root.isConnected || !sameUser() ||
+						!Array.isArray( names ) || !names.length || names.length > 3 ||
+						new Set( names ).size !== names.length ||
+						!names.every( function ( name ) { return classes.indexOf( name ) > 0; } ) ) {
+						return;
+					}
+					classControls.querySelectorAll( 'select' ).forEach( function ( select, index ) {
+						select.value = names[ index ] || '';
+					} );
+				}, function () { /* Keep the available search filters if the profile lookup fails. */ } );
+			} );
+		}
 	}
 
 	if ( document.readyState === 'loading' ) {

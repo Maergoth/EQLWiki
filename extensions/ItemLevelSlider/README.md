@@ -57,8 +57,8 @@ stats. An authored Void value suppresses generation.
 These are estimates based on player comparisons. The Hammer swap gives
 4.5 extra damage and the observed result is 12. More halfway examples would
 help distinguish rounding policies. Delay, damage bonus, Accuracy, Attack,
-Range and bane damage receive no transfer. Shared classes are informational.
-Eligibility, haste, intrinsic Void interactions and effects need more evidence.
+Range and bane damage receive no transfer. The comparison enforces class
+restrictions. Haste, intrinsic Void interactions and effects need more evidence.
 
 For own amplification keep the earlier 20% of absolute base, rounded down,
 for Backstab, AC, mana, endurance, nonweapon primaries and growing penalties.
@@ -75,7 +75,7 @@ Class changes apply across open comparisons. **Use own** and
 **Best donor** switch the estimate without changing gear or the saved rank.
 If the catalog or host cannot be identified, the existing manual mainspace
 lookup remains available. Parsing a selected title requires one named weapon
-card with damage and delay.
+card with damage, delay and a usable class list on each side.
 
 On activation, a named account requests its [published characters](../../docs/PLAYER_LIST.md#class-combinations-for-weapon-comparisons)
 separately from the public weapon catalog. One usable sheet supplies the
@@ -87,7 +87,21 @@ later uploads. Anonymous preferences use only the wiki-specific browser
 key `ils-classes-v1:<wiki>:anon`. No profile data moves into guest storage.
 
 `rankAmplificationDonors(host, donors, classes)` accepts one class code
-or an array. At least one selected class must appear on both weapons.
+or an array. Each ranked row includes `resultClasses`. The same
+`amplificationClasses(weaponClasses, donorClasses)` intersection applies
+to manual comparisons. A BRD ROG ENC weapon with a SHM ROG BER donor
+becomes ROG only. Both BRD WAR ENC and BRD SHM ENC fail that check.
+The weapon catalog supplies the donor's listed class restrictions. The
+build filters suggestions without changing the resulting item's list.
+When a swap narrows the classes, the wiki updates the plain Class line
+for the duration of the preview. Unknown class lists cannot justify a swap.
+
+The optional `eql.equipmentClassDefaults` hook provides a read-only function
+returning the preference as a promise of full names. Equipment By Class
+uses that combination on entry and still matches any class in the search.
+Temporary filter changes stay local to the builder. No weapon catalog is
+requested for this initialization.
+
 Pass unranked stats with a unique title and expanded class codes. Exclude the host, ambiguous
 titles and GM event donors. Rank by the resulting integer damage, then HP
 and title. A damage tie keeps own selected. Other changes compare the

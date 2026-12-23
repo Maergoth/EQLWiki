@@ -385,6 +385,26 @@ async function main() {
 	assert.equal( host.querySelectorAll( '.ils-extra .ils-amp-bonus' ).length, 2 );
 	assert.equal( host.querySelector( '[data-ils-stat="SV_DISEASE"]' ).textContent, '+52' );
 	assert.equal( host.querySelector( '.ils-void-resist' ).textContent, 'SV VOID: +2' );
+	assert.match( host.querySelector( '.itemdata' ).textContent, /Class: RNG/ );
+	const manualBox = code => Array.from( picker.querySelectorAll( '.ils-donor-class' ) ).find( b => b.value === code );
+	manualBox( 'WAR' ).click();
+	manualBox( 'SHM' ).click();
+	assert.match( picker.textContent, /RNG only\. No match/ );
+	assert.equal( hostDamage(), '34', 'class change removes invalid manual stats immediately' );
+	assert.equal( host.querySelector( '.ils-extra' ), null );
+	assert.match( host.querySelector( '.itemdata' ).textContent, /Class: WAR, RNG/ );
+	manualBox( 'RNG' ).click();
+	assert.equal( hostDamage(), '36' );
+	picker.querySelector( '.ils-class-toggle' ).click();
+	picker.querySelector( '.ils-clear' ).click();
+	for ( const [ replacement, message ] of [ [ 'Class: SHM', /No shared class/ ], [ '', /Donor classes unavailable/ ] ] ) {
+		await lookup();
+		reply( { parse: { title: 'Donor', text: donorPage.parse.text.replace( 'Class: RNG', replacement ) } } );
+		await wait( 0 );
+		assert.match( picker.textContent, message );
+		assert.equal( hostDamage(), '34' );
+		assert.equal( host.querySelector( '.ils-extra' ), null );
+	}
 	await lookup();
 	reply( { parse: { title: 'Donor', text: donorPage.parse.text.repeat( 2 ) } } );
 	await wait( 0 );
@@ -432,10 +452,11 @@ async function main() {
 	window.document.body.innerHTML = weapon( 'Offline', 'WAR' ) + weapon( 'Host', 'WAR, RNG' ) +
 		weapon( 'Heavy', 'WAR SHD MNK SHM NEC', 'Delay: 60<br>DMG: 4' ) +
 		weapon( 'Tie', 'SHD', 'Delay: 22<br>DMG: 18' ) + weapon( 'Universal', 'ALL EXCEPT WAR RNG' ) +
+		weapon( 'Bardic weapon', 'BRD ROG ENC' ) +
 		'<div class="eql-equipment-builder-results">' + weapon( 'List', 'WAR' ) + '</div>' +
 		'<div id="itemHoverContainer">' + weapon( 'Hover', 'WAR' ) + '</div>';
 	window.eqlItemLevelSliderRefresh( window.document );
-	const [ offline, sword, heavy, tied, universal, list, hover ] = window.document.querySelectorAll( '.ils-item-wrapper' );
+	const [ offline, sword, heavy, tied, universal, bard, list, hover ] = window.document.querySelectorAll( '.ils-item-wrapper' );
 	for ( const wrapper of [ list, hover ] ) {
 		open( wrapper );
 		assert.equal( wrapper.querySelector( '.ils-donor' ), null );
@@ -456,6 +477,7 @@ async function main() {
 	resolveIndex( { eqlamplificationdonors: { items: [
 		maul, blade,
 		{ title: 'Rod', stats: { DMG: 60, DELAY: 40 }, classes: [ 'NEC' ] },
+		{ title: 'Restricted', stats: { DMG: 40, DELAY: 40 }, classes: [ 'SHM', 'ROG', 'BER' ] },
 		{ title: 'Twin', stats: { DMG: 12, DELAY: 21 }, classes: [ 'RNG' ] },
 		{ title: 'Slow', stats: { DMG: 4, DELAY: 60 }, classes: [ 'WAR' ], iconUrl: 'https://untrusted.invalid/not-a-local-icon' },
 		{ ...maul, title: 'Host' }, { ...maul, title: 'Event', event: true },
@@ -471,7 +493,9 @@ async function main() {
 	assert.equal( selectOf( sword ).value, 'Maul' );
 	assert.equal( sword.querySelector( '.ils-donor-choice span' ).textContent, 'Maul' );
 	assert.equal( damageOf( sword ), '39' );
-	assert.match( messages( sword ), /34 → 39 DMG.*\+5 DMG \(\+14\.7%\).*Ratio 0\.975.*Shared classes WAR/ );
+	assert.match( messages( sword ), /34 → 39 DMG.*\+5 DMG \(\+14\.7%\).*Ratio 0\.975.*Usable by WAR only/ );
+	assert.match( selectOf( sword ).selectedOptions[ 0 ].textContent, /WAR only/ );
+	assert.equal( sword.querySelector( '.itemdata' ).textContent.match( /Class: (.*?)Race/ )[ 1 ], 'WAR' );
 	assert.match( messages( sword ), /\+1 Heroic STR.*−5 SV Disease/ );
 	assert.equal( sword.querySelector( '.ils-donor img' ).src, 'https://example.invalid/images/maul.png' );
 	choose( selectOf( sword ), 'Slow' );
@@ -525,6 +549,26 @@ async function main() {
 	tied.querySelector( '.ils-clear' ).click();
 	assert.deepEqual( checked( sword ), [] );
 	assert.equal( selectOf( heavy ).value, 'Rod' );
+	open( bard );
+	await wait( 0 );
+	const bardLine = () => bard.querySelector( '.itemdata' ).textContent.match( /Class: (.*?)Race/ )[ 1 ];
+	assert.equal( selectOf( bard ).value, 'Restricted' );
+	assert.equal( bardLine(), 'ROG' );
+	for ( const code of [ 'BRD', 'WAR', 'ENC' ] ) { classBox( bard, code ).click(); }
+	assert.deepEqual( Array.from( selectOf( bard ).options, o => o.value ), [ '' ] );
+	assert.equal( bardLine(), 'BRD ROG ENC' );
+	bard.querySelector( '.ils-class-toggle' ).click();
+	classBox( bard, 'WAR' ).click();
+	classBox( bard, 'SHM' ).click();
+	assert.equal( selectOf( bard ).options.length, 1, 'BRD and SHM cannot qualify each other' );
+	bard.querySelector( '.ils-class-toggle' ).click();
+	classBox( bard, 'SHM' ).click();
+	classBox( bard, 'ROG' ).click();
+	assert.equal( selectOf( bard ).value, 'Restricted' );
+	assert.match( messages( bard ), /Usable by ROG only/ );
+	assert.equal( bardLine(), 'ROG' );
+	bard.querySelector( '.ils-self' ).click();
+	assert.equal( bardLine(), 'BRD ROG ENC' );
 	input( window, sword.querySelector( '.ils-slider' ), 0 );
 	assert.equal( damageOf( sword ), '15' );
 	assert.equal( sword.querySelector( '.ils-extra' ), null );
