@@ -30,6 +30,7 @@ $rows = [
 	$weapon,
 	array_replace( $weapon, [
 		'wikiTitle' => 'Excluded classes', 'classes' => [ 'ALL', 'CLR' ], 'era' => 'Kunark',
+		'slots' => [ 'AMMO', 'RANGE', 'UNKNOWN', 'RANGE', 'BACK' ],
 		'displayLines' => [ 'Class: ALL EXCEPT CLR NEC' ], 'notes' => 'GM Event reward',
 	] ),
 	array_replace( $weapon, [ 'classes' => [] ] ),
@@ -53,6 +54,7 @@ $encode = static fn ( array $data ) => json_encode( $data, JSON_PRETTY_PRINT | J
 $text = $encode( $pack );
 $items = catalogFromText( $text );
 expectDonors( count( $items ) === 2, 'Availability and weapon eligibility' );
+expectDonors( $items[1]['slots'] === [ 'RANGE', 'AMMO', 'BACK' ], 'Retain only known additional slots' );
 expectDonors( $items[0] === [
 	'title' => 'Synthetic weapon', 'classes' => [ 'WAR', 'SHD' ], 'slots' => [ 'PRIMARY' ],
 	'stats' => [ 'DMG' => 15, 'DELAY' => 40, 'SV_DISEASE' => 25 ], 'iconId' => 123,

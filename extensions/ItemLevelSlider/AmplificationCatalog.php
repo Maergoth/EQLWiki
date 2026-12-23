@@ -9,6 +9,11 @@ final class AmplificationCatalog {
 		'ROG', 'SHM', 'NEC', 'WIZ', 'MAG', 'ENC', 'BST', 'BER',
 	];
 	private const ERAS = [ 'Classic', 'Kunark', 'Velious' ];
+	private const WEAPON_SLOTS = [ 'PRIMARY', 'SECONDARY', 'RANGE' ];
+	private const OTHER_SLOTS = [
+		'AMMO', 'EAR', 'HEAD', 'FACE', 'NECK', 'SHOULDERS', 'ARMS', 'BACK', 'WRIST',
+		'HANDS', 'FINGER', 'CHEST', 'LEGS', 'WAIST', 'FEET', 'CHARM', 'POWER SOURCE',
+	];
 	private const FIELDS = [
 		'DMG', 'DELAY', 'HP', 'STR', 'STA', 'AGI', 'DEX', 'WIS', 'INT', 'CHA',
 		'SV_MAGIC', 'SV_FIRE', 'SV_COLD', 'SV_POISON', 'SV_DISEASE',
@@ -79,9 +84,12 @@ final class AmplificationCatalog {
 			!is_int( $stats['DELAY'] ?? null ) || $stats['DELAY'] < 1 ) {
 			return null;
 		}
-		$slots = array_values( array_intersect( [ 'PRIMARY', 'SECONDARY', 'RANGE' ], array_filter( $record['slots'], 'is_string' ) ) );
+		$listedSlots = array_filter( $record['slots'], 'is_string' );
+		$slots = array_intersect( self::WEAPON_SLOTS, $listedSlots );
 		$listed = array_filter( $record['classes'], 'is_string' );
 		if ( !$slots || in_array( 'NONE', $listed, true ) ) { return null; }
+		// Other slots can survive an eligible swap but cannot qualify one.
+		$slots = array_merge( $slots, array_intersect( self::OTHER_SLOTS, $listedSlots ) );
 		$all = in_array( 'ALL', $listed, true );
 		$classes = $all ? self::CLASSES : array_intersect( self::CLASSES, $listed );
 		$event = is_string( $record['notes'] ?? null ) && preg_match( '/\bGM event\b/i', $record['notes'] );

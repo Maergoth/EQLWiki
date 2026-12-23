@@ -104,6 +104,9 @@ applies before ranking, searching or previewing a manually chosen title.
 Missing or disjoint slots and ammo alone cannot qualify. The numeric Range
 stat has no bearing on eligibility. A narrower slot list appears in the
 donor menu and preview, and Use own restores the original Slot line.
+Multi-use weapons keep additional equipment slots such as Ammo and Back
+only when both weapons list them. The v2 catalog cache includes these
+slots so the comparison can preserve them without a second lookup.
 
 The optional `eql.equipmentClassDefaults` hook provides a read-only function
 returning the preference as a promise of full names. Equipment By Class
