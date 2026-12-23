@@ -3,6 +3,18 @@ The EQLWiki API is available at '''https://eqlwiki.com/api.php'''. Tools may rea
 
 '''Page writes and observation uploads are separate.''' The standard <code>action=edit</code> creates or edits wiki pages with contributor attribution. <code>action=eozobservations</code> stores private attributed gameplay observations; it does not create pages, change drop lists or publish probabilities.
 
+== API keys for apps ==
+Starting '''December 31, 2026 at noon Eastern (17:00 UTC)''', external apps making anonymous Action API calls need a valid key. The wiki itself, normal signed-in sessions and the login handshake keep working. Eye of Zomm 1.1.5 and newer sign their live lookups automatically. Players need no key or account for those lookups.
+
+# Sign in and visit [[Special:ApiKeys|API keys]]. Enter the app name and a key name such as ''Production''.
+# Generate a key and save it immediately in private storage. The wiki shows it once.
+# Send <code>X-EQL-App-Key</code> as an HTTPS request header to <code>https://eqlwiki.com/api.php</code>. Keep secrets out of URLs, repositories, downloadable apps and browser code. Use a private service or let each user supply a personal key.
+# Check the <code>X-EQL-App-Key-Status</code> response header for <code>accepted</code>. During the grace period, calls with a missing or invalid key can still succeed. After the deadline, HTTP 403 with <code>eql-key-required</code> means to add or replace the key before retrying. Revoke lost keys on [[Special:ApiKeys]].
+
+A key identifies the app, issuing wiki account and key name for private usage reports. It grants no account permissions. Keep using normal login and CSRF tokens for contributions.
+
+'''Prefer the [https://github.com/Maergoth/EQL-EOZ/tree/dataset GitHub dataset] for bulk lookups.''' Cache the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/eqlwiki-eye-of-zomm-data.json.gz compressed JSON] locally. Check the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/manifest.json version and checksum] before downloading it again. The snapshot may be about a day behind the wiki. Most lookups can run locally without hitting the live site.
+
 == Discover the current API ==
 * [https://eqlwiki.com/api.php?action=help API help] and [https://eqlwiki.com/api.php?action=paraminfo&modules=edit%7Cupload%7Clogin%7Cclientlogin%7Ceqlmetadata%7Ceozobservations&format=json module parameters]. An unavailable optional module returns an API error; do not assume source deployment activated its storage.
 * Read <code>action=query&amp;meta=siteinfo&amp;siprop=general|extensions</code> for the actual installed version/modules.
@@ -19,8 +31,10 @@ For a user-operated command-line tool, [[Special:BotPasswords|Bot passwords]] pr
 After login query <code>action=query&amp;meta=userinfo&amp;uiprop=rights|blockinfo</code>. Use the returned canonical account name in every write’s <code>assert=user&amp;assertuser=Name</code>. Acquire a CSRF token using <code>action=query&amp;meta=tokens&amp;type=csrf</code> in the same session. Tokens are not substitutes for permissions. Handle <code>badtoken</code> by refreshing the token and rechecking the account/review; handle assertions/challenges by stopping the pending operation.
 
 == Query and preview ==
+For the following commands, create a private file named <code>private-eql-header.txt</code> with the single line <code>X-EQL-App-Key: YOUR_KEY</code>. Replace the placeholder, restrict the file to your own account and keep it outside your project.
 <pre>
 curl --get 'https://eqlwiki.com/api.php' \
+  --header @private-eql-header.txt \
   --data-urlencode 'action=query' --data-urlencode 'prop=info|revisions' \
   --data-urlencode 'titles=Thornstinger' --data-urlencode 'rvprop=ids|timestamp|content' \
   --data-urlencode 'rvslots=main' --data-urlencode 'curtimestamp=1' \
@@ -28,6 +42,7 @@ curl --get 'https://eqlwiki.com/api.php' \
 
 # Preview only: does not save a page.
 curl 'https://eqlwiki.com/api.php' \
+  --header @private-eql-header.txt \
   --data-urlencode 'action=parse' --data-urlencode 'title=Example item' \
   --data-urlencode 'text@reviewed-page.wiki' --data-urlencode 'contentmodel=wikitext' \
   --data-urlencode 'prop=text|modules' --data-urlencode 'format=json' \
@@ -121,13 +136,13 @@ For [[Help:Contents#Item Page Blueprint|item contributions]], use tier 0 values.
 Read [[Help:Contents]] through revisions, parse and normal article source APIs. Item hover consumers must preserve Itempage/Itembox, onlyinclude and canonical title contracts. A tiered item screenshot is not verified tier 0 data. Character sheet exports use [[Template:Character sheet]] and [[Template:Character sheet item]] plus the supported skin module; preview and check those capabilities before sharing. New Character shares belong on the authenticated user’s own User page, preserving other content and characters.
 
 == Private kill/loot observations: schema 1 ==
-=== Production status and storage (2026-10-24) ===
-As of '''2026-10-24''', production '''eqlwiki.com''' has '''EQLClientData 1.2.0 observation storage installed and enabled'''. The three logical tables are:
+=== Production status and storage (2026-11-21) ===
+As of '''2026-11-21''', production '''eqlwiki.com''' has '''EQLClientData 1.5.0 observation storage and cumulative drop totals installed and enabled'''. The three authoritative observation tables are:
 * <code>eql_eoz_observations</code>: accepted kill/loot events, attributed to the authenticated wiki actor, with normalized source provenance and separate observed/received times.
 * <code>eql_eoz_batches</code>: attributed batch receipts and retry/deduplication records.
 * <code>eql_eoz_state</code>: storage counters used to enforce bounded collection.
 
-Eye of Zomm keeps a persistent local outbox. Current clients start a paced background drain after startup or wiki login when collection is enabled, newest observed timestamps first; interruptions preserve pending records and immutable batches. Login inside EoZ is required; browser login is a different session. '''The server persists accepted batches immediately in a transaction'''; it does not wait for a server job. This stores observations, not a raw log archive or an edited article drop list.
+Eye of Zomm keeps a persistent local outbox. Eye of Zomm 1.0.13 and later start a paced background drain after startup or wiki login when collection is enabled, newest observed timestamps first; interruptions preserve pending records and immutable batches. Login inside EoZ is required; browser login is a different session. '''The server persists accepted batches immediately in a transaction'''; it does not wait for a server job. This stores observations, not a raw log archive or an edited article drop list.
 
 Version 1.4 defaults to 120 new batches per account/hour with no lifetime entry or receipt quota. The 100-event request size is a batch boundary, not a backlog cap: send further batches until the queue is empty, resuming after backoff. Positive operator-configured emergency capacity bounds still return explicit errors and never evict data. Call the authenticated status operation below for current <code>enabled</code>, <code>available</code> and limits.
 
@@ -157,7 +172,7 @@ The response is wrapped in <code>eozobservations</code>:
 </pre>
 Each valid input ID must appear exactly once across accepted, duplicates, conflicts or rejected; rejected entries are objects <code>{id,code}</code>. Verify the batch and account before acknowledging anything. Delete local pending events only for accepted/duplicates. Reusing an actor/event ID with the same normalized payload yields duplicate; changed payload yields conflict and never overwrites the stored event. Exact batch retries are safe; do not generate new IDs after an uncertain response. Same ID from another account remains a separate attributed report, not an additional proven world kill.
 
-Errors include eoz-login, eoz-email, eoz-blocked, permissiondenied, eoz-disabled, eoz-schema-unavailable, eoz-invalid-batch, eoz-rate-limit, eoz-capacity and eoz-batch-conflict. Invalid envelope, duplicate IDs within a batch or oversize batch reject the batch; valid peers may survive an individual event rejection. Capacity is bounded and does not silently evict stored observations. Keep failed/conflicting data locally for review and back off after rate/capacity errors.
+Errors include eoz-login, eoz-email, eoz-blocked, permissiondenied, eoz-disabled, eoz-schema-unavailable, eoz-invalid-batch, eoz-rate-limit, eoz-capacity and eoz-batch-conflict. Invalid envelope, duplicate IDs within a batch or oversize batch reject the batch; valid peers may survive an individual event rejection. Configured emergency capacity bounds never silently evict stored observations. Keep failed/conflicting data locally for review and back off after rate/capacity errors.
 
 Coverage and denominators are unknown: logging can begin/end mid-session, sources can be inferred or unknown, kills/loot can be missed, groups/accounts can overlap, and instances differ. These are observations with provenance, not official drop rates. This endpoint does not publish a page, aggregate a probability or assert complete kill coverage.
 
@@ -177,3 +192,5 @@ Cumulative reads use indexed aggregate and bounded LIMIT/OFFSET queries, not a p
 == Further references ==
 * [https://www.mediawiki.org/wiki/API:Main_page MediaWiki Action API], [https://www.mediawiki.org/wiki/API:Tokens tokens], [https://www.mediawiki.org/wiki/API:Assert assert], [https://www.mediawiki.org/wiki/API:Edit edits], [https://www.mediawiki.org/wiki/API:Upload uploads].
 * [[Help:Contents]] for EQLWiki contribution rules, blueprints and existing content conventions.
+* [https://github.com/Maergoth/EQLWiki#developer-workflow-and-client-integration Wiki Development README]
+* [https://github.com/Maergoth/EQL-EOZ?tab=contributing-ov-file Eye of Zomm README]

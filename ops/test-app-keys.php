@@ -1,0 +1,147 @@
+<?php
+declare( strict_types = 1 );
+
+namespace MediaWiki\Api\Hook {
+    interface ApiCheckCanExecuteHook { public function onApiCheckCanExecute( $module, $user, &$message ); }
+}
+namespace MediaWiki\Config {
+    class Config {
+        public function __construct( private string $dir ) {}
+        public function get( $name ) { return $name === 'Server' ? 'https://eqlwiki.com' : $this->dir; }
+    }
+}
+namespace MediaWiki\Deferred {
+    class DeferredUpdates {
+        public static function addCallableUpdate( $cb ) { $cb(); }
+    }
+}
+namespace {
+    use EQLClientData\AppDevice;
+    use EQLClientData\AppKeyHook;
+    use EQLClientData\AppKeyRegistry;
+    use EQLClientData\AppKeyUsage;
+
+    foreach ( [ 'AppKeyRegistry', 'AppKeyHook', 'AppKeyUsage', 'AppDevice' ] as $class ) {
+        require __DIR__ . "/../extensions/EQLClientData/includes/$class.php";
+    }
+    function check( $ok, string $label ): void {
+        if ( !$ok ) {
+            throw new RuntimeException( $label );
+        }
+    }
+    class RequestFixture {
+        public bool $named = false;
+        public array $headers = [];
+        public array $params = [ 'action' => 'query', 'format' => 'json', 'prop' => 'info', 'titles' => 'Example' ];
+        public array $result = [];
+        public function isNamed() { return $this->named; }
+        public function getRequest() { return $this; }
+        public function getMain() { return $this; }
+        public function getOutput() { return $this; }
+        public function addVaryHeader( $header ) {}
+        public function getModuleName() { return $this->params['action']; }
+        public function getHeader( $name ) { return $this->headers[$name] ?? false; }
+        public function getVal( $name, $default = null ) { return $this->params[$name] ?? $default; }
+        public function getValueNames() { return array_keys( $this->params ); }
+        public function getRawQueryString() { return http_build_query( $this->params ); }
+        public function getMethod() { return 'GET'; }
+        public function getProtocol() { return 'https'; }
+        public function response() { return $this; }
+        public function header( $header ) { $this->result[] = $header; }
+        public function dieWithError( $message, $code, $data, $status ) { throw new LogicException( $code, $status ); }
+    }
+    $dir = sys_get_temp_dir() . '/eql-keys-' . bin2hex( random_bytes( 12 ) );
+    mkdir( $dir, 0700 );
+    $now = AppKeyHook::CUTOFF;
+    check( gmdate( 'c', $now ) === '2026-12-31T17:00:00+00:00', 'Noon Eastern' );
+    $hook = new AppKeyHook( new MediaWiki\Config\Config( $dir ) );
+    $request = new RequestFixture();
+    $expect = static function ( RequestFixture $r, int $time, int $expected ) use ( $dir, $hook ) {
+        $status = 200;
+        try {
+            $hook->check( $r, $r, $dir, $time );
+        } catch ( LogicException $e ) {
+            $status = $e->getCode();
+            check( $e->getMessage() === 'eql-key-required', 'Helpful error' );
+        }
+        check( $status === $expected, "Expected $expected but got $status" );
+    };
+    try {
+        AppKeyRegistry::install( $dir );
+        $registry = new AppKeyRegistry( $dir, true );
+        $key = $registry->issue( 7, 'Alice', 'Inventory', 'Desktop' );
+        $id = $registry->lookup( $key );
+        check( $id > 0 && !$registry->lookup( $key . 'a' ), 'Exact credential' );
+        check( !str_contains( file_get_contents( "$dir/keys.sqlite" ), $key ), 'No raw token on disk' );
+        check( $registry->listing( 8, false, PHP_INT_MAX ) === [], 'Account isolation' );
+        $row = $registry->listing( 8, true, PHP_INT_MAX )[0];
+        check( $row['creator'] === 'Alice' && $row['label'] === 'Desktop' && $row['app'] === 'Inventory'
+            && !isset( $row['digest'] ), 'Private admin metadata' );
+        check( !$registry->revoke( 8, $id, false ), 'Cross-owner revocation' );
+        foreach ( [ 'Inventory', '<script>' ] as $bad ) {
+            try {
+                $registry->issue( 7, 'Alice', $bad, 'Desktop' );
+                throw new RuntimeException( 'Duplicate or invalid label' );
+            } catch ( DomainException ) {}
+        }
+        $expect( $request, $now - 1, 200 );
+        $expect( $request, $now, 403 );
+        $request->params['key'] = $key;
+        $expect( $request, $now, 403 );
+        unset( $request->params['key'] );
+        $request->headers = [ AppKeyHook::HEADER => $key ];
+        $expect( $request, $now, 200 );
+        $expect( $request, $now + 1, 200 );
+        $expect( $request, $now + 60, 200 );
+        $stats = AppKeyUsage::summary( $dir, $id, $now + 60 );
+        check( $stats['day'] === 3 && $stats['peak'] === 2, 'Minute buckets' );
+        AppKeyUsage::record( $dir, $id, $now + 86460 );
+        check( AppKeyUsage::summary( $dir, $id, $now + 86460 )['day'] === 1, 'Ring expiry' );
+        check( $registry->revoke( 7, $id, false ), 'Owner revocation' );
+        $expect( $request, $now - 1, 200 );
+        $expect( $request, $now, 403 );
+        $request->headers = [ 'Sec-Fetch-Site' => 'same-origin' ];
+        $expect( $request, $now, 200 );
+        $request->headers['Origin'] = 'https://eqlwiki.com.invalid';
+        $expect( $request, $now, 403 );
+        $request->headers = [ 'User-Agent' => 'EQLWiki-EyeOfZomm/1.1.5', 'Referer' => 'https://eqlwiki.com/' ];
+        $expect( $request, $now, 403 );
+        $request->named = true;
+        $expect( $request, $now, 200 );
+        $request->named = false;
+        $bootstrap = new RequestFixture();
+        foreach ( [ [ 'action' => 'clientlogin' ], [ 'action' => 'query', 'meta' => 'siteinfo', 'format' => 'json' ],
+            [ 'action' => 'query', 'meta' => 'tokens', 'type' => 'login' ] ] as $fields ) {
+            $bootstrap->params = $fields;
+            $expect( $bootstrap, $now, 200 );
+        }
+        $bootstrap->params['list'] = 'search';
+        $expect( $bootstrap, $now, 403 );
+
+        $config = dirname( PHP_BINARY ) . '/extras/ssl/openssl.cnf';
+        $pair = openssl_pkey_new( [ 'private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1' ]
+            + ( is_file( $config ) ? [ 'config' => $config ] : [] ) );
+        $pub = preg_replace( '~-----[^-]+-----|\s~', '', openssl_pkey_get_details( $pair )['key'] );
+        $nonce = bin2hex( random_bytes( 16 ) );
+        $message = implode( "\n", [ 'EQL-EOZ-1', $now, $nonce, 'GET', 'https://eqlwiki.com/api.php?' .
+            $request->getRawQueryString(), hash( 'sha256', '' ) ] );
+        openssl_sign( $message, $signature, $pair, OPENSSL_ALGO_SHA256 );
+        $request->headers[AppDevice::HEADER] = "$pub.$now.$nonce." . base64_encode( $signature );
+        $expect( $request, $now + 91, 403 );
+        $request->params['titles'] = 'Different';
+        $expect( $request, $now, 403 );
+        $request->params['titles'] = 'Example';
+        $expect( $request, $now, 200 );
+        $expect( $request, $now, 403 );
+        check( AppDevice::report( $dir, $now )['calls'] === 1, 'Replay and changed requests excluded' );
+        $request->params['generator'] = 'allpages';
+        check( !AppDevice::allowsRead( $request, 'query' ), 'Restrict anonymous lookups' );
+        echo "API key lifecycle, cutoff, private reporting and device signature checks passed.\n";
+    } finally {
+        unset( $registry );
+        foreach ( glob( "$dir/*" ) as $file ) {
+            unlink( $file );
+        }
+        rmdir( $dir );
+    }
+}

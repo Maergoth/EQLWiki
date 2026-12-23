@@ -399,6 +399,9 @@ $wgOnlyUserEditUserPage = true;
 // BEGIN EQLCLIENTDATA STAGED ROLLOUT
 // Stage 01: batched, revision-aware era metadata.
 wfLoadExtension( 'EQLClientData' );
+// Activate only after initializing a separate private registry for this wiki.
+// $wgEQLClientDataAppKeyDirectory = dirname( __DIR__ ) . '/eql-app-keys';
+// $wgAllowedCorsHeaders[] = 'X-EQL-App-Key';
 
 $wgEQLClientDataEnableEra = true;
 
