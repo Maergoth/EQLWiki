@@ -110,8 +110,8 @@ Major custom skin behavior:
 - [`SeoConfig.php`](../skins/EQLImmersive/includes/SeoConfig.php) enables native
   canonical links and a production-only article sitemap after private settings
   load. Root routing and `robots.php` preserve separate production/staging hosts.
-  [`ItemSeo.php`](../skins/EQLImmersive/includes/ItemSeo.php) adds factual item
-  introductions/descriptions at display time without rewriting database pages.
+  [`ItemSeo.php`](../skins/EQLImmersive/includes/ItemSeo.php) fills a missing
+  meta description from the item's own card and leaves the article HTML intact.
   The skin emits one native responsive viewport. See the
   [SEO ownership and release guide](EQL_SEO.md), including staging protections.
   `SiteIdentity.php` declares the homepage's preferred search name and alternate
