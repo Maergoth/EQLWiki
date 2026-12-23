@@ -4,22 +4,39 @@ The EQLWiki API is available at '''https://eqlwiki.com/api.php'''. Tools may rea
 '''Page writes and observation uploads are separate.''' The standard <code>action=edit</code> creates or edits wiki pages with contributor attribution. <code>action=eozobservations</code> stores private attributed gameplay observations; it does not create pages, change drop lists or publish probabilities.
 
 == API keys for apps ==
-Starting '''December 31, 2026 at noon Eastern (17:00 UTC)''', external apps need one of these options for public Action API reads. Normal wiki use, signed-in sessions and the login handshake keep working.
+'''December 31, 2026 at noon Eastern (17:00 UTC)''' is the deadline for identifying external Action API requests. This includes public lookups such as search, page parsing, revisions and loot. Choose one method for each request.
 
-* '''Player apps''' can [[#Signed app requests|sign requests]] with a local key, app name and a username set by the player. No app registration, wiki login or shared secret is required.
-* '''Services and scripts''' can use a private [[Special:ApiKeys|API key]] issued to a wiki account.
-* '''Eye of Zomm''' 1.1.8 uses your existing wiki sign-in. Open ''Contribute → Log in to wiki'' for live checks. Older signatures without an app and username stop qualifying at the deadline. Local data and dataset updates work while signed out.
+* '''Desktop and mobile apps''' can [[#Signed app requests|sign public reads]] with a local key, app name and a username set by the player. No app registration, wiki login or shared secret is required.
+* '''Private scripts and services''' can send an [[#Private API keys|API key]] issued to a wiki account. Never bundle a shared key in a public client.
+* '''Signed-in tools''' can keep using a named wiki session. Normal wiki browsing, internal requests and the login handshake keep working. Edits and uploads still require the usual login, permissions and CSRF checks.
+* '''Eye of Zomm''' players should update to [https://github.com/Maergoth/EQL-EOZ/releases/latest 1.1.8 or newer] and use ''Contribute → Log in to wiki'' for live checks. It reuses that login. Local features and dataset updates work while signed out.
 
-Neither signing nor an API key grants account rights. Keep using normal login, permission checks and CSRF tokens for contributions. During the grace period an HTTP success alone does not confirm identification. Check the response header for the method you use. Send only one identification header per request.
+'''For bulk lookups''', cache the [https://github.com/Maergoth/EQL-EOZ/tree/dataset public dataset] locally. Check the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/manifest.json version and checksum] before downloading the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/eqlwiki-eye-of-zomm-data.json.gz compressed JSON] again. It can be about a day behind the wiki.
+
+=== Check your app before the deadline ===
+Send a regular public lookup such as <code>action=query&amp;prop=info&amp;titles=Main_Page&amp;format=json&amp;formatversion=2</code> using your app’s normal credentials. A successful HTTP response during the grace period alone cannot confirm readiness. Check the response headers and the JSON body.
+
+* '''Signed v2 request''' — expect <code>X-EQL-Device-Status: accepted</code>. A signature proves the request was signed by that installation key. App names are self-declared.
+* '''Private key''' — expect <code>X-EQL-App-Key-Status: accepted</code>. A supplied app key takes precedence over a signature. Send only one of those headers.
+* '''External guest''' — a key status of <code>missing</code> or <code>invalid</code> with <code>X-EQL-App-Key-Required-At: 2026-12-31T17:00:00Z</code> means this call needs attention. At the deadline it will return HTTP 403 (<code>eql-key-required</code>) unless the app changes how it connects.
+* '''Older signatures''' — v1 signatures have no signed app name or username. Before the deadline, a guest may see an accepted device signature alongside a missing key. Upgrade to v2. After the deadline, a valid v1 guest signature reports <code>upgrade-required</code> and no longer qualifies for external reads.
+* '''Named session''' — check <code>action=query&amp;meta=userinfo</code> for the current user. The key status header can be absent. When verification storage is unavailable, a covered request can return HTTP 503 (<code>eql-key-unavailable</code>). Honor <code>Retry-After</code>.
+
+Do not use a login or health check as your readiness test. Standalone <code>meta=userinfo</code>, <code>meta=authmanagerinfo</code>, login or account-creation tokens and basic <code>meta=siteinfo</code> with only <code>siprop=general</code> can work before identification. Extra query modules or a request for <code>siprop=general|extensions</code> fall outside this exception.
 
 === Signed app requests ===
-Give the player a place to set a username. Reuse it for that profile. Keep a separate P-256 signing key per installation in private storage. Use a stable lowercase app name of 1–64 ASCII letters, digits or hyphens with a letter or digit at each end. A username must contain a letter or number, fit in 255 UTF-8 bytes and have no surrounding whitespace, controls or formatting characters. Do not use an IP, generic placeholder or shared developer name as the player name.
+Let each player set a username. Use a persistent P-256 key pair per installation and keep the private key in secure storage. Pick one stable lowercase app name. App and player names are part of the signed request.
+
+* '''APP''' — 1–64 ASCII lowercase letters, digits or hyphens. The first and last characters must be letters or digits.
+* '''Username''' — up to 255 UTF-8 bytes including at least one letter or number. Omit surrounding whitespace, control and formatting characters. Choose a real handle instead of an IP address, placeholder or shared developer name. If sending wiki session cookies, use the exact account name returned by the wiki.
+* '''PUB''' — standard padded base64 of the P-256 public key in DER SubjectPublicKeyInfo format.
 
 '''Privacy.''' Wiki administrators can see 24 hours of signed requests grouped by app, profile, username and connection IP. Older entries are pruned in batches as traffic arrives. App names and player-supplied names are unverified. A signed-in request is shown separately from a cookie-free request linked to a recent wiki login. No hardware ID or player password is required. Tell players about this before sending lookups.
 
-# Send an HTTPS GET to <code>https://eqlwiki.com/api.php?action=query&meta=userinfo&format=json</code> with <code>X-EQL-Device: context.APP.PUB</code>. PUB is the standard base64 of the P-256 public key in DER SubjectPublicKeyInfo format. Read <code>X-EQL-Device-IP</code> and reuse its exact text until the network changes. No external IP service is needed.
-# Encode the username and that address separately as unpadded base64url of UTF-8. For LINK use a literal hyphen. Apps already signed in can use the exact wiki username and the opaque <code>X-EQL-Device-Link</code> from that account sync. It lasts 15 minutes and is bound to the account, app, public key and IP. Discard it on logout or account change. It cannot open a session.
-# Sign the following fields in order, one per line, UTF-8 with LF separators and no final newline. Use ECDSA P-256 with SHA-256 and encode the DER signature in standard base64. TIME is Unix seconds within 90 seconds of wiki time. NONCE is 16 fresh random bytes as lowercase hex. Use the exact HTTPS URL including query order and escaping. Hash the exact body bytes as lowercase SHA-256 hex, including the empty body for GET.
+# '''Get the connection address.''' Send an HTTPS GET to <code>https://eqlwiki.com/api.php?action=query&meta=userinfo&format=json</code> with <code>X-EQL-Device: context.APP.PUB</code>. Reuse the exact <code>X-EQL-Device-IP</code> response header until the network changes. The wiki checks this value against the address it observes. No external IP service is needed.
+# '''Prepare the identity.''' USER64 and IP64 are the username and address separately encoded as UTF-8, then unpadded base64url. For LINK use a literal hyphen (<code>-</code>). A signed-in desktop app can use the opaque <code>X-EQL-Device-Link</code> from its account sync to associate later cookie-free reads with that login. It expires after 15 minutes and is bound to the account, app, public key and IP. Discard it on logout or account change. It cannot start a session.
+# '''Build the request.''' Use uppercase GET without a body, or POST with <code>application/x-www-form-urlencoded</code> for a read-only operation. URL is the exact <code>https://eqlwiki.com/api.php</code> URL including query order and escapes, with no fragment. BODYHASH is the lowercase SHA-256 hex digest of the exact bytes sent, including the empty string for GET. TIME is Unix seconds within 90 seconds of wiki time. NONCE is 16 new random bytes in lowercase hex for every attempt.
+# '''Sign.''' Join these ten fields in order with LF separators and no trailing newline. Sign the UTF-8 bytes with ECDSA P-256 and SHA-256. Encode the DER signature in standard base64. Clients that return a raw signature must convert it to DER first.
 <pre>EQL-APP-2
 APP
 USER64
@@ -30,9 +47,11 @@ NONCE
 METHOD
 URL
 BODYHASH</pre>
-Send <code>X-EQL-Device: v2.APP.USER64.IP64.LINK.PUB.TIME.NONCE.SIGNATURE</code> to the Action API. Keep all these fields out of URLs and logs. Use GET or a form POST with <code>application/x-www-form-urlencoded</code>. Public reads include query, parse and read-only metadata. Account operations, uploads and writes retain their usual authentication rules.
+Send <code>X-EQL-Device: v2.APP.USER64.IP64.LINK.PUB.TIME.NONCE.SIGNATURE</code> as a single header (up to 1,024 bytes for its value). Keep the proof out of URLs and logs. The signature can identify a public read. It cannot authenticate an account or grant write permissions.
 
-Check <code>X-EQL-Device-Status</code>. Look for <code>accepted</code> and also check the API result. On <code>ip-changed</code> or <code>stale-link</code>, refresh the context and retry a read once with a new nonce. For <code>invalid</code> check the clock, name and exact request bytes. Never reuse a nonce (<code>replayed</code>). For <code>unavailable</code>, back off. Do not automatically replay submissions.
+On <code>ip-changed</code> or <code>stale-link</code>, refresh the context and retry a read once with a new nonce. For <code>invalid</code>, check the clock, name, address, request bytes and signature format. For <code>replayed</code>, generate a new nonce. For <code>unavailable</code>, back off. Never automatically replay a submission.
+
+Browser clients making [https://www.mediawiki.org/wiki/API:Cross-site_requests cross-origin] public reads should omit credentials and include <code>origin=*</code> in the URL before signing. Keep the exact encoded URL unchanged when sending it. For direct integrations, check that the runtime can send the required header and read the device status and IP headers.
 
 ==== Working example for Node.js 22 ====
 Save as <code>lookup.mjs</code> and run <code>node lookup.mjs "Your username"</code>. The example keeps a private key in your home directory. Use your platform’s secure key store in a distributed app.
@@ -62,7 +81,7 @@ await sync.body?.cancel();
 if (!sync.ok || !ip) throw Error('Unable to confirm network address');
 const encode = text => Buffer.from(text).toString('base64url');
 const fields = [app, encode(username), encode(ip), '-'];
-const url = api + '?action=query&prop=info&titles=Main_Page&format=json';
+const url = api + '?action=query&prop=info&titles=Main_Page&format=json&formatversion=2';
 const time = Math.floor(Date.now() / 1000);
 const nonce = randomBytes(16).toString('hex');
 const hash = createHash('sha256').update('').digest('hex');
@@ -70,8 +89,11 @@ const message = ['EQL-APP-2', ...fields, time, nonce, 'GET', url, hash].join('\n
 const sig = sign('sha256', Buffer.from(message), key).toString('base64');
 const result = await get(url, ['v2', ...fields, pub, time, nonce, sig].join('.'));
 const status = result.headers.get('X-EQL-Device-Status');
-if (!result.ok || status !== 'accepted') throw Error(status || 'Lookup failed');
-console.log(await result.json());</pre>
+const accepted = result.ok && status === 'accepted';
+if (!accepted) throw Error(status || 'Lookup failed');
+const data = await result.json();
+if (data.error || data.errors) throw Error(data.error?.code || data.errors?.[0]?.code || 'API error');
+console.log(data);</pre>
 
 === Private API keys ===
 # Sign in and visit [[Special:ApiKeys|API keys]]. Enter the app name and a key name such as ''Production''.
@@ -79,16 +101,12 @@ console.log(await result.json());</pre>
 # Send <code>X-EQL-App-Key</code> as an HTTPS request header to <code>https://eqlwiki.com/api.php</code>. Keep secrets out of URLs, repositories, downloadable apps and browser code. Use a private service or let each user supply a personal key.
 # Check the <code>X-EQL-App-Key-Status</code> response header for <code>accepted</code>. During the grace period, calls with a missing or invalid key can still succeed. After the deadline, HTTP 403 with <code>eql-key-required</code> means to add or replace the key before retrying. Revoke lost keys on [[Special:ApiKeys]].
 
-A key identifies the app, issuing wiki account and key name for private usage reports. It grants no account permissions. Keep using normal login and CSRF tokens for contributions.
-
-For an HTTP 403 with <code>eql-key-required</code>, sign in, supply a valid key or correct the signature for public reads. Update older Eye of Zomm installations.
-
-'''Prefer the [https://github.com/Maergoth/EQL-EOZ/tree/dataset GitHub dataset] for bulk lookups.''' Cache the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/eqlwiki-eye-of-zomm-data.json.gz compressed JSON] locally. Check the [https://raw.githubusercontent.com/Maergoth/EQL-EOZ/dataset/manifest.json version and checksum] before downloading it again. The snapshot may be about a day behind the wiki. Most lookups can run locally without hitting the live site.
+A key identifies the issuing wiki account, app and key name in private usage reports. It grants no account permissions. Each account can have 10 active keys and create up to 20 in a rolling 24-hour period. Those are credential limits. They do not set a request quota for your app.
 
 == Discover the current API ==
 * [https://eqlwiki.com/api.php?action=help API help] and [https://eqlwiki.com/api.php?action=paraminfo&modules=edit%7Cupload%7Clogin%7Cclientlogin%7Ceqlmetadata%7Ceozobservations&format=json module parameters]. An unavailable optional module returns an API error; do not assume source deployment activated its storage.
-* Read <code>action=query&amp;meta=siteinfo&amp;siprop=general|extensions</code> for the actual installed version/modules.
-* All examples use <code>format=json&amp;formatversion=2</code>. Check JSON <code>error</code>/<code>errors</code> even when HTTP status is 200.
+* Use <code>action=query&amp;meta=siteinfo&amp;siprop=general|extensions</code> with identification for the installed version and extensions. Check <code>action=paraminfo</code> for accepted module parameters.
+* Use <code>format=json&amp;formatversion=2</code> for the [https://www.mediawiki.org/wiki/API:JSON_version_2 JSON response format] shown below. The signing handshake only reads response headers. Check JSON <code>error</code> or <code>errors</code> even when HTTP status is 200.
 * Follow [[Help:Contents]] and its '''current''' item, monster, zone and spell blueprints. Fetch revisions rather than embedding a stale blueprint forever. Resolve potential matches/redirects before creating another spelling. Monster spawn locations use the wiki/log order Y, X, Z; do not copy internal viewer world X,Y,Z values into that field.
 
 == Authentication ==
@@ -165,7 +183,7 @@ def api(post=False, **params):
 login_token = api(action="query", meta="tokens", type="login")["query"]["tokens"]["logintoken"]
 result = api(True, action="login", lgname=input("Bot-password username: "),
              lgpassword=getpass.getpass("Scoped bot password: "), lgtoken=login_token)
-if result.get("login", {}).get("result") != "Success":
+if not result.get("login", {}).get("result") == "Success":
     raise RuntimeError("Login not completed; use the normal interactive login/challenge flow")
 user = api(action="query", meta="userinfo", uiprop="rights|blockinfo")["query"]["userinfo"]
 if user.get("anon") or user.get("temp") or user.get("blockid"):
@@ -178,7 +196,7 @@ def reviewed_write(title, source_file, expected_revision):
     if page.get("invalid") or page.get("redirect"):
         raise RuntimeError("Resolve this title before review")
     revision = page.get("revisions", [{}])[0].get("revid", 0)
-    if revision != expected_revision:
+    if not revision == expected_revision:
         raise RuntimeError("Page changed since review")
     token = api(action="query", meta="tokens", type="csrf",
                 assertuser=user["name"], **{"assert": "user"})["query"]["tokens"]["csrftoken"]
@@ -201,20 +219,25 @@ Existing wiki icon filenames/IDs are canonical. Use the existing [[Help:Contents
 == EQL metadata and blueprints ==
 For [[Help:Contents#Item Page Blueprint|item contributions]], use tier 0 values. Preserve <code>|Neg=yes</code> on [[Template:Itempage]] when editing other fields. Add it only if you confirmed that motes make penalties stronger. An empty or omitted field means <code>Neg=no</code>. At +11, check the '''Amplification Exaltation''' slot before comparing stats. The word “Augmented” can refer to other slots.
 
-<code>action=eqlmetadata</code> is a read-only '''POST''' with <code>titles=Title One|Title Two</code>, capped at the configured limit (normally 500). It returns <code>eraRevision</code>, revision-aware <code>pages</code> and this documentation link. It does not create/edit pages or establish an item’s base statistics.
+These public reads use the same identification rules as search and page queries. Read each result under its action name.
+
+* '''Page metadata''' — POST <code>action=eqlmetadata&amp;titles=Title One|Title Two</code>. The wiki stops at 500 distinct valid titles. The response includes <code>eraRevision</code>, revision-aware <code>pages</code> and the documentation link. Base item stats still need verification.
+* '''Item effects''' — POST <code>action=eqlcharactereffects</code> with pipe-separated <code>titles</code> (up to 50 distinct names and 16,000 bytes). The <code>items</code> array contains title, revision ID and effects for readable main-namespace pages.
+* '''Amplification donors''' — GET <code>action=eqlamplificationdonors</code> for the current public weapon catalog in <code>items</code>. Clients rank donors locally. The catalog may be empty if the source pack is unavailable.
+* '''Published characters''' — GET <code>action=eqlplayers</code> for <code>players</code>. Use <code>limit</code> from 1 to 25 (default 10) and pass back <code>continue</code> while present. Fetch a character with <code>detail</code> set to its <code>id</code> and <code>snapshot</code> set to its <code>snapshotToken</code>. With a named session, use <code>myclasses=1</code> alone to get that account’s published class combinations.
 
 Read [[Help:Contents]] through revisions, parse and normal article source APIs. Item hover consumers must preserve Itempage/Itembox, onlyinclude and canonical title contracts. A tiered item screenshot is not verified tier 0 data. Character sheet exports use [[Template:Character sheet]] and [[Template:Character sheet item]] plus the supported skin module; preview and check those capabilities before sharing. New Character shares belong on the authenticated user’s own User page, preserving other content and characters.
 
 == Private kill/loot observations: schema 1 ==
-=== Production status and storage (2026-11-21) ===
-As of '''2026-11-21''', production '''eqlwiki.com''' has '''EQLClientData 1.5.0 observation storage and cumulative drop totals installed and enabled'''. The three authoritative observation tables are:
+=== Production status and storage (2026-12-23) ===
+As of '''December 23, 2026''', '''eqlwiki.com''' runs '''EQLClientData 1.6.0''' with observation storage enabled and cumulative drop totals ready. Observation uploads still use schema 1. The drop summary uses schema 2. The three authoritative observation tables are
 * <code>eql_eoz_observations</code>: accepted kill/loot events, attributed to the authenticated wiki actor, with normalized source provenance and separate observed/received times.
 * <code>eql_eoz_batches</code>: attributed batch receipts and retry/deduplication records.
 * <code>eql_eoz_state</code>: storage counters used to enforce bounded collection.
 
 Eye of Zomm keeps a persistent local outbox. Eye of Zomm 1.0.13 and later start a paced background drain after startup or wiki login when collection is enabled, newest observed timestamps first; interruptions preserve pending records and immutable batches. Login inside EoZ is required; browser login is a different session. '''The server persists accepted batches immediately in a transaction'''; it does not wait for a server job. This stores observations, not a raw log archive or an edited article drop list.
 
-Version 1.4 defaults to 120 new batches per account/hour with no lifetime entry or receipt quota. The 100-event request size is a batch boundary, not a backlog cap: send further batches until the queue is empty, resuming after backoff. Positive operator-configured emergency capacity bounds still return explicit errors and never evict data. Call the authenticated status operation below for current <code>enabled</code>, <code>available</code> and limits.
+The default allowance is 120 new observation batches per account per hour, with no lifetime entry or receipt quota. Each batch can carry up to 100 events. Send further batches until the queue is empty, resuming after backoff. Configured emergency capacity bounds return explicit errors and never evict data. Call the authenticated status operation below for current <code>enabled</code>, <code>available</code> and limits.
 
 === Availability and authentication ===
 The module remains '''disabled by default in other environments''' until its own schema and configuration are installed; a source deployment alone does not activate storage. It uses named, unblocked, confirmed-email accounts with <code>eoz-submit-observations</code>. A scoped bot password can request the separate <code>eozobservations</code> grant; this does not grant page editing or elevated permissions. Call authenticated CSRF-protected POST <code>action=eozobservations&amp;operation=status</code> first. Its inner response contains <code>schemaVersion:1</code>, <code>enabled</code>, <code>available</code>, <code>account:{id,name}</code> and limits. Unavailable storage is a reason to retain the local outbox, not discard it.
@@ -249,9 +272,11 @@ Coverage and denominators are unknown: logging can begin/end mid-session, source
 == Drop database and submission history ==
 [[Special:DropDatabase]] browses eligible explicit-corpse observations by zone, NPC and item from their first report, with normal/raid/unknown instances kept separate. Server and tier are combined. Capability sentences such as “an area where Bind Affinity is allowed” are not zones and are excluded without rewriting private history.
 
-Read-only GET <code>action=eqldrops&amp;format=json&amp;formatversion=2</code> returns read schema 2. Optional filters are <code>zone</code>, <code>npc</code>, <code>item</code>, <code>instance</code>, <code>q</code>, <code>offset</code> and <code>limit</code> (1–500). Each entry appears with its first eligible accepted event (<code>minimumReports:1</code>). <code>reportShare</code> is the share of all eligible reported loot in the same zone/NPC/instance, including single reports in its denominator; it is '''not a per-kill drop chance'''.
+GET <code>action=eqldrops&amp;format=json&amp;formatversion=2</code> returns schema 2. Optional filters are <code>zone</code>, <code>npc</code>, <code>item</code>, <code>instance</code> (normal, raid or unknown), <code>q</code>, <code>offset</code> and <code>limit</code> (1–500). Each item appears with its first eligible report. <code>reportShare</code> uses all eligible loot reports in the same zone, NPC and instance as its denominator. '''Report share is not a per-kill drop chance.'''
 
-The database and API show percentages from the first report. On NPC loot lists, item names also appear from their first report. An authored loot rate always stays as written and overrides the automatic percentage, regardless of observed sample count; ambiguous multi-percent legacy annotations are not reinterpreted. Where no authored rate exists, an observed percentage appears only after ten reports of that item in the same zone/NPC/instance. All eligible reports remain in the denominator, including items below this display floor. Ten reports do not establish statistical confidence, distinct kills or independent contributors. This NPC-only display rule does not change API fields, stored observations or submission history.
+'''NPC pages use a different denominator.''' To reproduce their pool, GET <code>action=eqldrops&amp;pool=npc&amp;npc=NPC_NAME&amp;format=json&amp;formatversion=2</code> with the exact NPC name. Only <code>offset</code> and <code>limit</code> may accompany the NPC as pool filters. This combines zones, instances, servers and tiers. The pooled response has no detail snapshot. Use the standard summary for individual submissions.
+
+The database and API show report shares from the first report. On NPC pages, an authored loot rate takes priority. Where no authored rate exists, the page displays an observed percentage only after ten reports of that item in the NPC pool. Reports below that threshold still contribute to the denominator. Ten reports do not establish statistical confidence, distinct kills or independent contributors.
 
 When cumulative projection tables have been separately installed and backfilled, <code>historyMode=cumulative</code>, <code>cumulativeStatus=ready</code>, <code>windowed=false</code> and <code>windowLimit=null</code> identify all-history totals without a lifetime entry cutoff. New accepted observations update these derived totals in their original ingestion transaction. Before installation or during incomplete backfill, <code>historyMode=recent-window</code> and <code>cumulativeStatus=not-installed|backfilling</code> identify the existing recent received-report view; its maximum 100000 loot-candidate boundary is disclosed by <code>windowed</code> and the browser warning. Source deployment alone does not install schema or run backfill. No private observations or receipt hashes are rewritten.
 
@@ -263,4 +288,4 @@ Cumulative reads use indexed aggregate and bounded LIMIT/OFFSET queries, not a p
 * [https://www.mediawiki.org/wiki/API:Main_page MediaWiki Action API], [https://www.mediawiki.org/wiki/API:Tokens tokens], [https://www.mediawiki.org/wiki/API:Assert assert], [https://www.mediawiki.org/wiki/API:Edit edits], [https://www.mediawiki.org/wiki/API:Upload uploads].
 * [[Help:Contents]] for EQLWiki contribution rules, blueprints and existing content conventions.
 * [https://github.com/Maergoth/EQLWiki#developer-workflow-and-client-integration Wiki Development README]
-* [https://github.com/Maergoth/EQL-EOZ?tab=contributing-ov-file Eye of Zomm README]
+* [https://github.com/Maergoth/EQL-EOZ#readme Eye of Zomm README]
