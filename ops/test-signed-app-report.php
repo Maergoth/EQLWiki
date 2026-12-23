@@ -61,7 +61,7 @@ namespace EQLClientData {
         public static function report() { self::$reads++; return self::$report; }
     }
 
-    require __DIR__ . '/../includes/Parser/Sanitizer.php';
+    require __DIR__ . '/../includes/parser/Sanitizer.php';
     require __DIR__ . '/../includes/Html/Html.php';
     require __DIR__ . '/../extensions/EQLClientData/includes/SignedAppReport.php';
     require __DIR__ . '/../extensions/EQLClientData/includes/SpecialApiKeys.php';
