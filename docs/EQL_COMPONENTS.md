@@ -318,6 +318,10 @@ version 1.4.0 source adds expandable observation history and optional public
 character attribution). Start with `extension.json`, `includes/Hooks.php`,
 `includes/ApiMetadata.php`, and `includes/ConfigRepository.php`.
 
+- [Wiki licensing](CLIENT_API.md#content-licensing-and-service-access) uses
+  [EQLWiki:Copyrights](../ops/copyrights.wiki), contributor notices and private
+  MediaWiki rights settings. The new default took effect when the notice was
+  published on December 24, 2026. Earlier contributions keep their original terms.
 - [API keys and signed lookups](CLIENT_API.md#app-keys-and-signed-lookups) use
   `Special:ApiKeys`, `AppKeyHook`, `AppKeyRegistry`, `AppKeyUsage` and `AppDevice`.
   The private registry requires separate installation. Named app credentials and
