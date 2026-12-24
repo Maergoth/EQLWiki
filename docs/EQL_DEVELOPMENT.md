@@ -183,6 +183,7 @@ layout and native keyboard behavior still need a browser check.
 | Shell syntax | `bash -n path/to/changed.sh` | Bash; syntax only |
 | Incremental deploy and rollback | `python3 ops/test-incremental-deploy.py` and `python3 ops/test-release-assets.py` | Synthetic Git/filesystem fixtures with Python, PHP and Linux Bash tools; actual-base leasing, changed files/modes/deletions, protected paths, failure rollback and staging preparation. No host/database writes |
 | Whitespace | `git diff --check` | Git |
+| EOZ dataset notices | `bash ops/test-eoz-dataset-notices.sh` | Linux, Git, PHP and gzip. Publishes synthetic data to a local bare repository and checks the four allowed files, exact contents and failed updates. |
 | Talk contribution policy | `php ops/test-talk-contributions.php` | Source-only synthetic title/user/configuration fixtures; policy and signup form hooks, not live editing or revision attribution |
 | Talk permissions integration | `php maintenance/run.php ./ops/test-talk-permissions.php --conf .local/talk-contributions/LocalSettings.php` | Configured isolated local wiki and ignored activation overlay; read-only core permission checks, no page/account/protection writes |
 | Unseen Talk counter | `node ops/test-talk-unread.cjs` | jsdom 27 via `NODE_PATH`; synthetic DOM/API/storage fixtures, no database writes or live-site verification |
