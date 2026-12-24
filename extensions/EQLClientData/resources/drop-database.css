@@ -28,6 +28,11 @@
 .eql-drop-observed-item {
     color: #aeb6c1 !important;
 }
+/* Special-page rules read the skin variables even when this module loads last. */
+.eql-drop-table a.eql-drop-item-link {
+    --eql-link: #a6b3c0;
+    --eql-gold: #bbc5ce;
+}
 .eql-mobpage .eql-drop-observed-item a,
 .eql-drop-table a.eql-drop-item-link {
     color: #a6b3c0 !important;
