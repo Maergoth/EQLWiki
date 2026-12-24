@@ -31,7 +31,7 @@ final class SpecialDropDatabase extends SpecialPage {
         $filters['offset'] = max( 0, $request->getInt( 'offset' ) );
         $filters['limit'] = 50;
         $out->addHTML( Html::openElement( 'div', [ 'class' => 'eql-drop-database' ] ) );
-        $out->addHTML( Html::element( 'p', [], 'Each base item includes reports from all its ranks. Expand an entry to see the individual submissions.' ) );
+        $out->addHTML( Html::element( 'p', [], 'Reports for the same item include every rank and capitalization. Expand an entry to see the individual submissions.' ) );
         $out->addHTML( Html::rawElement( 'details', [ 'class' => 'eql-drop-about' ],
             Html::element( 'summary', [], 'About these observations' ) .
             Html::element( 'p', [], 'The percentage shows the item’s share of reported loot for the same zone, NPC, instance and difficulty across servers and tiers. Solo and Group describe the difficulty when known. The instance can still be unknown.' ) .
@@ -129,8 +129,20 @@ final class SpecialDropDatabase extends SpecialPage {
             foreach ( [ 'zone', 'npc', 'item' ] as $field ) {
                 $label = $row[$field . 'Title'] ?: $row[$field];
                 $title = Title::newFromText( $label );
-                $link = $title && $title->getNamespace() === NS_MAIN
-                    ? $this->getLinkRenderer()->makeLink( $title, $label ) : Html::element( 'span', [], $label );
+                if ( !$title || $title->getNamespace() !== NS_MAIN || $title->isExternal() || $title->hasFragment()
+                    || ( $field === 'item' && !isset( $row['itemPageExists'] ) ) ) {
+                    $link = Html::element( 'span', [], $label );
+                } elseif ( $field === 'item' && !$row['itemPageExists'] && !$this->getUser()->isRegistered() ) {
+                    $link = Html::element( 'a', [
+                        'class' => 'eql-drop-item-link new', 'title' => 'Sign in to create ' . $label,
+                        'href' => self::getTitleFor( 'UserLogin' )->getLocalURL( [
+                            'returnto' => $label, 'returntoquery' => 'action=edit&redlink=1'
+                        ] )
+                    ], $label );
+                } else {
+                    $link = $this->getLinkRenderer()->makeLink( $title, $label,
+                        $field === 'item' ? [ 'class' => 'eql-drop-item-link' ] : [] );
+                }
                 $html .= Html::rawElement( 'td', [], $link );
             }
             $instance = ucfirst( $row['instance'] );

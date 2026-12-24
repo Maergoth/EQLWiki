@@ -19,7 +19,8 @@ final class DropDatabaseRepository {
 	public function __construct(
 		private readonly IConnectionProvider $dbProvider,
 		private readonly WANObjectCache $cache,
-		private readonly array $aliases = []
+		private readonly array $aliases = [],
+		private readonly ?DropItemPages $itemPages = null
 	) {
 	}
 
@@ -53,11 +54,13 @@ final class DropDatabaseRepository {
 			$page = self::recentNpcPool( $snapshot['rows'], $npc, $offset, $limit );
 		}
 
+		if ( $this->itemPages ) { $page['rows'] = $this->itemPages->annotate( $page['rows'] ); }
 		$reverse = [];
-		foreach ( $this->aliases as $source => $target ) { $reverse[$target][] = (string)$source; }
+		foreach ( $this->aliases as $source => $target ) { $reverse[mb_strtolower( $target, 'UTF-8' )][] = (string)$source; }
 		foreach ( $page['rows'] as &$row ) {
-			if ( isset( $reverse[$row['item']] ) ) {
-				$row['itemAliases'] = $reverse[$row['item']];
+			$key = mb_strtolower( $row['item'], 'UTF-8' );
+			if ( isset( $reverse[$key] ) ) {
+				$row['itemAliases'] = $reverse[$key];
 			}
 		}
 		unset( $row );
@@ -70,18 +73,24 @@ final class DropDatabaseRepository {
 		$totalReports = 0;
 		foreach ( $sourceRows as $row ) {
 			if ( $row['npc'] !== $npc ) { continue; }
-			$item = $row['item'];
+			$item = mb_strtolower( $row['item'], 'UTF-8' );
 			$items[$item] ??= [
-				'npc' => $npc, 'npcTitle' => null, 'item' => $item, 'itemTitle' => null, 'reports' => 0, 'quantity' => 0
+				'npc' => $npc, 'npcTitle' => null, 'item' => $row['item'], 'itemTitle' => null, 'reports' => 0, 'quantity' => 0
 			];
 			$items[$item]['npcTitle'] ??= $row['npcTitle'];
-			$items[$item]['itemTitle'] ??= $row['itemTitle'];
+			if ( $row['itemTitle'] !== null && ( $items[$item]['itemTitle'] === null ||
+				strcmp( $row['itemTitle'], $items[$item]['itemTitle'] ) < 0 ) ) {
+				$items[$item]['itemTitle'] = $row['itemTitle'];
+			}
+			if ( $items[$item]['itemTitle'] !== null || strcmp( $row['item'], $items[$item]['item'] ) < 0 ) {
+				$items[$item]['item'] = $items[$item]['itemTitle'] ?? $row['item'];
+			}
 			$items[$item]['reports'] += $row['reports'];
 			$items[$item]['quantity'] += $row['quantity'];
 			// Each eligible report is in exactly one source/item row, including singletons.
 			$totalReports += $row['reports'];
 		}
-		ksort( $items, SORT_STRING );
+		usort( $items, static fn ( $a, $b ) => strcmp( $a['item'], $b['item'] ) );
 		$rows = [];
 		foreach ( array_slice( $items, $offset, $limit ) as $item ) {
 			$rows[] = $item + [ 'totalReports' => $totalReports, 'reportShare' => 100.0 * $item['reports'] / $totalReports ];
@@ -100,6 +109,7 @@ final class DropDatabaseRepository {
 
 	private function summary( array $filters, array $contains = [] ): array {
 		$summary = $this->readSummary( $filters, $contains );
+		if ( $this->itemPages ) { $summary['rows'] = $this->itemPages->annotate( $summary['rows'] ); }
 		$summary['rows'] = array_map( [ DropIdentity::class, 'display' ], $summary['rows'] );
 		return $summary;
 	}
@@ -136,11 +146,16 @@ final class DropDatabaseRepository {
 		$ids = array_slice( $members, $offset, $limit );
 		$rows = [];
 		if ( $ids ) {
+			$groupItem = null;
+			foreach ( $snapshot['rows'] as $group ) {
+				if ( $group['entryId'] === $entryId ) { $groupItem = $group['item']; break; }
+			}
+			if ( $groupItem === null ) { throw new RuntimeException( 'eqldrops-detail-stale' ); }
 			$db = $this->dbProvider->getPrimaryDatabase();
 			$records = $db->select( 'eql_eoz_observations', [ 'eoo_id', 'eoo_actor', 'eoo_payload', 'eoo_received' ],
 				[ 'eoo_kind' => 'loot', 'eoo_id' => $ids ], __METHOD__, [ 'ORDER BY' => 'eoo_id DESC', 'LIMIT' => $limit ] );
 			foreach ( $records as $record ) {
-				$detail = DropObservationSummary::detail( (array)$record, $entryId, $this->aliases );
+				$detail = DropObservationSummary::detail( (array)$record, $entryId, $this->aliases, $groupItem );
 				if ( $detail === null ) { throw new RuntimeException( 'eqldrops-detail-stale' ); }
 				$rows[] = $detail;
 			}
@@ -156,7 +171,7 @@ final class DropDatabaseRepository {
 			return [ 'available' => false ];
 		}
 		// Admission policy belongs in the read cache, not the stored cumulative format.
-		$key = $this->cache->makeKey( 'eqldrops', 'summary3-identities', hash( 'sha256', json_encode( $this->aliases ) ), self::WINDOW_LIMIT, DropObservationSummary::MIN_REPORTS );
+		$key = $this->cache->makeKey( 'eqldrops', 'summary4-item-case', hash( 'sha256', json_encode( $this->aliases ) ), self::WINDOW_LIMIT, DropObservationSummary::MIN_REPORTS );
 		return $this->cache->getWithSetCallback( $key, self::CACHE_SECONDS,
 			function ( $oldValue, &$ttl, array &$setOpts ) use ( $db ): array {
 				// Keyset chunks bound raw payload memory and share one descending snapshot.
@@ -197,7 +212,7 @@ final class DropDatabaseRepository {
 					}
 				};
 				$projection = DropObservationSummary::project( $bounded(), $this->aliases );
-				$token = hash( 'sha256', json_encode( [ 'schema3-identities', DropObservationSummary::MIN_REPORTS, $projection ], JSON_THROW_ON_ERROR ) );
+				$token = hash( 'sha256', json_encode( [ 'schema4-item-case', DropObservationSummary::MIN_REPORTS, $projection ], JSON_THROW_ON_ERROR ) );
 				return [ 'available' => true, 'snapshot' => $token, 'windowed' => $windowed ] + $projection;
 			} );
 	}
@@ -231,6 +246,7 @@ final class DropDatabaseRepository {
 
 	private static function matches( array $row, array $filters, array $contains = [] ): bool {
 		foreach ( [ 'zone', 'npc', 'item', 'instance' ] as $name ) {
+			if ( $name === 'item' && mb_strtolower( $row[$name], 'UTF-8' ) === mb_strtolower( $filters[$name], 'UTF-8' ) ) { continue; }
 			if ( $name === 'zone' && $filters[$name] === 'Old Sebilis' && in_array( $row['zone'], DropIdentity::SEBILIS, true ) ) { continue; }
 			if ( $filters[$name] !== '' && $row[$name] !== $filters[$name] &&
 				( $row[$name . 'Title'] ?? null ) !== $filters[$name] ) { return false; }

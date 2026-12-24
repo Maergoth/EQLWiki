@@ -323,7 +323,13 @@ Instance stays exact, and results have 50 aggregate entries per page.
 The read-only GET API `action=eqldrops&format=json` exposes the same projection,
 with optional `zone`, `npc`, `item`, `instance`, `q`, `offset` and
 `limit` (1–500). Source filters use exact reported/canonical title identities.
-An exact item filter accepts either the base name or its ranked form.
+An exact item filter accepts either the base name or its ranked form,
+ignoring capitalization. Item case variants share one count and history.
+For the scoped rows and the NPC pool, `itemPageExists` is true for an
+existing main-space page, false for a valid missing page and null for an
+invalid or nonlocal target. Use `itemTitle` when available for the page
+spelling and fall back to `item`. The existence check also works for raw
+names with no submitted title, including main-space names containing a colon.
 Direct local item redirects are resolved when observations are classified.
 Mana Robe and Manna Robe retain the observed spelling even if a client
 supplied a different wiki title. NPC pool rows may include `itemAliases`

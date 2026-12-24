@@ -4,8 +4,11 @@ declare( strict_types = 1 );
 namespace MediaWiki\SpecialPage {
 	class SpecialPage {
 		public function getLinkRenderer(): self { return $this; }
-		public function makeLink( $title, $label ): string {
-			return \MediaWiki\Html\Html::element( 'a', [ 'href' => $title->getLocalURL() ], $label );
+		public function getUser(): self { return $this; }
+		public function isRegistered(): bool { return false; }
+		public static function getTitleFor( $name ) { return new \MediaWiki\Title\Title( 'Special:' . $name ); }
+		public function makeLink( $title, $label, $attributes = [] ): string {
+			return \MediaWiki\Html\Html::element( 'a', [ 'href' => $title->getLocalURL() ] + $attributes, $label );
 		}
 	}
 }
@@ -23,7 +26,11 @@ namespace MediaWiki\Title {
 		public function __construct( private string $text ) {}
 		public static function newFromText( $text ): self { return new self( $text ); }
 		public function getNamespace(): int { return NS_MAIN; }
-		public function getLocalURL(): string { return '/wiki/' . str_replace( ' ', '_', $this->text ); }
+		public function hasFragment(): bool { return str_contains( $this->text, '#' ); }
+		public function isExternal(): bool { return false; }
+		public function getLocalURL( $query = [] ): string {
+			return '/wiki/' . str_replace( ' ', '_', $this->text ) . ( $query ? '?' . http_build_query( $query ) : '' );
+		}
 	}
 }
 namespace {
@@ -62,9 +69,11 @@ namespace {
 	check( in_array( 'https://github.com/Maergoth/EQLWiki/blob/main/docs/CLIENT_API.md#observation-schema-1-and-backlog-delivery', $links, true ) &&
 		in_array( 'https://github.com/Maergoth/EQLWiki/blob/main/extensions/EQLClientData/sql/mysql/observations.sql', $links, true ), 'The event and storage references resolve to tracked canonical paths.' );
 	$baseRow = [ 'zone' => 'Example Zone', 'zoneTitle' => 'Example Zone', 'npc' => 'Example NPC', 'npcTitle' => null,
-		'item' => 'Test Ring', 'itemTitle' => null, 'instance' => 'unknown', 'reports' => 2, 'reportShare' => 25 ];
+		'item' => 'Test Ring', 'itemTitle' => null, 'itemPageExists' => true, 'instance' => 'unknown', 'reports' => 2, 'reportShare' => 25 ];
 	$table = $reflection->getMethod( 'table' )->invoke( $reflection->newInstanceWithoutConstructor(), [
-		[ 'difficulty' => 'Solo' ] + $baseRow, [ 'difficulty' => 'Group', 'instance' => 'normal' ] + $baseRow, $baseRow
+		[ 'difficulty' => 'Solo', 'itemTitle' => 'Test ring' ] + $baseRow,
+		[ 'difficulty' => 'Group', 'instance' => 'normal', 'itemPageExists' => false ] + $baseRow,
+		[ 'itemPageExists' => null ] + $baseRow
 	], 'fixture', false );
 	$dom = new DOMDocument();
 	check( $dom->loadHTML( $table, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING ), 'Table is parseable HTML.' );
@@ -73,6 +82,10 @@ namespace {
 		'The report table retains its column count.' );
 	check( $xpath->query( '//tbody/tr/td[1]/a[@href="/wiki/Example_Zone"]' )->length === 3,
 		'Difficulty never changes the zone link.' );
+	check( $xpath->query( '//tbody/tr[1]/td[3]/a[@href="/wiki/Test_ring" and @class="eql-drop-item-link"]' )->length === 1,
+		'Existing item links use the resolved page spelling.' );
+	check( $xpath->evaluate( 'string(//tbody/tr[2]/td[3]/a/@href)' ) === '/wiki/Special:UserLogin?returnto=Test+Ring&returntoquery=action%3Dedit%26redlink%3D1'
+		&& !$xpath->query( '//tbody/tr[3]/td[3]/a' )->length, 'A missing local article returns to creation after login. Invalid destinations stay inert.' );
 	foreach ( [ 1 => 'Unknown / Solo', 2 => 'Normal / Group', 3 => 'Unknown' ] as $index => $expected ) {
 		check( $xpath->evaluate( "string(//tbody/tr[$index]/td[4])" ) === $expected, 'Show the recorded instance and optional difficulty together.' );
 	}

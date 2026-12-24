@@ -69,7 +69,7 @@ final class DropObservationSummary {
 			if ( isset( $seen[$eventKey] ) ) { continue; }
 			$seen[$eventKey] = true;
 			$scope = json_encode( [ $zone, $npc, $event['instance'] ], JSON_THROW_ON_ERROR );
-			$key = self::entryId( $event );
+			$key = self::itemEntryId( $zone, $npc, mb_strtolower( $item, 'UTF-8' ), $event['instance'] );
 			$totals[$scope] = ( $totals[$scope] ?? 0 ) + 1;
 			if ( !isset( $groups[$key] ) ) {
 				$groups[$key] = [
@@ -80,20 +80,33 @@ final class DropObservationSummary {
 					'reports' => 0, 'quantity' => 0, '_actors' => [], '_scope' => $scope
 				];
 			}
+			if ( strcmp( $item, $groups[$key]['item'] ) < 0 ) { $groups[$key]['item'] = $item; }
 			$groups[$key]['reports']++;
 			$groups[$key]['quantity'] += $event['quantity'];
 			$groups[$key]['_actors'][(int)$actor] = true;
 			if ( isset( $record['eoo_id'] ) && (int)$record['eoo_id'] > 0 ) {
 				$members[$key][] = (int)$record['eoo_id'];
 			}
-			// Prefer a supplied canonical title when raw and canonical names coincide.
-			foreach ( [ 'zoneTitle', 'npcTitle', 'itemTitle' ] as $title ) {
+			// As in the SQL reader, prefer a supplied title over case variants of raw names.
+			if ( $event['itemTitle'] !== null && ( $groups[$key]['itemTitle'] === null ||
+				strcmp( $item, $groups[$key]['itemTitle'] ) < 0 ) ) {
+				$groups[$key]['itemTitle'] = $item;
+			}
+			foreach ( [ 'zoneTitle', 'npcTitle' ] as $title ) {
 				if ( $event[$title] !== null ) { $groups[$key][$title] = self::titleClaim( $event[$title] ); }
 			}
 		}
 		$rows = [];
 		foreach ( $groups as $group ) {
 			if ( $group['reports'] < self::MIN_REPORTS ) { unset( $members[$group['entryId']] ); continue; }
+			$group['item'] = $group['itemTitle'] ?? $group['item'];
+			// Keep the usual public ID for the chosen spelling, including unchanged singletons.
+			$id = self::itemEntryId( $group['zone'], $group['npc'], $group['item'], $group['instance'] );
+			if ( $id !== $group['entryId'] && isset( $members[$group['entryId']] ) ) {
+				$members[$id] = $members[$group['entryId']];
+				unset( $members[$group['entryId']] );
+			}
+			$group['entryId'] = $id;
 			$group['contributors'] = count( $group['_actors'] );
 			$group['totalReports'] = $totals[$group['_scope']];
 			// Every eligible report, server and tier in the scope stays in the denominator.
@@ -109,9 +122,16 @@ final class DropObservationSummary {
 	}
 
 	/** Public detail allowlist for a row already admitted through a published group. */
-	public static function detail( array $record, string $entryId, array $aliases = [] ): ?array {
+	public static function detail( array $record, string $entryId, array $aliases = [], ?string $groupItem = null ): ?array {
 		$event = self::publicEvent( $record, $aliases );
-		if ( $event === null || !hash_equals( self::entryId( $event ), $entryId ) ) { return null; }
+		if ( $event === null ) { return null; }
+		if ( $groupItem !== null ) {
+			if ( mb_strtolower( self::subject( $event, 'item' ), 'UTF-8' ) !== mb_strtolower( $groupItem, 'UTF-8' ) ) {
+				return null;
+			}
+			$event['itemTitle'] = $groupItem;
+		}
+		if ( !hash_equals( self::entryId( $event ), $entryId ) ) { return null; }
 		return self::detailFields( $record, $event );
 	}
 

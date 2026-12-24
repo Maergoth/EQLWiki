@@ -25,21 +25,37 @@
     overflow-wrap: anywhere;
 }
 .eql-drop-observed,
-.eql-drop-observed-item,
-.eql-drop-observed-item a,
-.eql-drop-observed-item a:visited {
+.eql-drop-observed-item {
     color: #aeb6c1 !important;
 }
-.eql-drop-observed-item a.eql-drop-set {
+.eql-mobpage .eql-drop-observed-item a,
+.eql-drop-table a.eql-drop-item-link {
+    color: #a6b3c0 !important;
     text-decoration: underline;
+    text-decoration-color: rgb(166 179 192 / 48%);
     text-underline-offset: 0.16em;
+}
+.eql-mobpage .eql-drop-observed-item a.new,
+.eql-mobpage .eql-drop-clean-item a.new,
+.eql-drop-table a.eql-drop-item-link.new {
+    --eql-link-new: #bfa9a9;
+    --eql-link-new-hover: #cbb8b8;
+    color: var(--eql-link-new) !important;
+    text-decoration: underline dashed;
+    text-decoration-color: rgb(191 169 169 / 65%);
+    text-underline-offset: 0.18em;
+}
+.eql-mobpage .eql-drop-observed-item a:hover,
+.eql-drop-table a.eql-drop-item-link:hover {
+    text-decoration: underline;
 }
 .eql-drop-observed {
     font-size: 0.88em;
     font-weight: normal;
     cursor: help;
 }
-.eql-drop-observed-item a.eql-drop-set:focus-visible,
+.eql-drop-observed-item a:focus-visible,
+.eql-drop-table a.eql-drop-item-link:focus-visible,
 .eql-drop-observed:focus-visible {
     outline: 2px solid #c8ad73;
     outline-offset: 3px;

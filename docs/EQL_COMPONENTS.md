@@ -342,8 +342,8 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
   consented character names, never private wiki account/event identifiers. Old
   observations remain unnamed. Percentages mean share of reported loot, not
   per-kill chance. Browser subject inputs use case-insensitive contains search
-  through `searchSummary()`; the HTTP API's `getSummary()` filters keep exact
-  identities. A collapsed integration guide documents the existing authenticated
+  through `searchSummary()`. The HTTP API's `getSummary()` filters require
+  whole names and ignore item capitalization. A collapsed integration guide documents the existing authenticated
   `eozobservations` upload with a synthetic example and current-wiki endpoint,
   without another importer or write API. On EQLImmersive main-namespace NPC pages,
   `Hooks::onBeforePageDisplay` loads the registered `ext.eqlDropDatabase` module.
@@ -376,9 +376,13 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
   corroborated repeat deliveries from the projection. The append-only raw
   event and receipt stores retain all accepted IDs. See the
   [review and correction procedure](CUMULATIVE_DROPS.md#reviewing-repeated-uploads-and-name-changes).
-  Both readers fold numeric ranks into the base before paging. Quantities and
-  reports sum across ranks, contributors count once and the history includes
-  each rank. Stored evidence and report denominators stay intact. Normal
+  Both readers and the offline export group numeric ranks and case variants
+  by base item before paging. Reports and quantities add up, contributors
+  count once and history includes all spellings. `DropItemPages` checks
+  current main-space titles in batches for both the NPC pool and the database
+  browser. Automatic links are gray with a blue tint. Missing pages use a red
+  tint and a dashed underline, with sign-in before creation when needed.
+  Stored evidence and report denominators stay intact. Normal
   source deployment activates the module, without another setting, schema or
   template publication. See
   [the metric and history contract](CLIENT_API.md#browsing-observed-loot-15-read-schema-2).
