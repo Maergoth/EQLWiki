@@ -12,11 +12,12 @@ class ViewerMarkup {
         $height = self::sanitizeHeight( $args['height'] ?? (string)$defaultHeight . 'px' );
         $base = rtrim( $wgExtensionAssetsPath, '/' ) . '/EQLZoneViewer/resources/dist';
         $payload = [
-            'moduleUrl' => $base . '/ZoneViewerApp.js?v=1.15.0',
-            'workerUrl' => $base . '/zone-parser.worker.js?v=1.15.0',
-            'navigationWorkerUrl' => $base . '/navigation.worker.js?v=1.15.0',
+            'moduleUrl' => $base . '/ZoneViewerApp.js?v=1.16.0',
+            'workerUrl' => $base . '/zone-parser.worker.js?v=1.16.0',
+            'routeWorkerUrl' => $base . '/recast-route.worker.js?v=1.16.0',
+            'navigationWorkerUrl' => $base . '/navigation.worker.js?v=1.16.0',
             'height' => $height,
-            'version' => '1.15.0'
+            'version' => '1.16.0'
         ];
         $json = htmlspecialchars(
             json_encode( $payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ),

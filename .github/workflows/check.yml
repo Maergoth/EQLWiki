@@ -33,6 +33,17 @@ jobs:
           mkdir "$RUNNER_TEMP/deployment-preflight"
           tar --extract --gzip --file "$RUNNER_TEMP/release.tar.gz" --directory "$RUNNER_TEMP/deployment-preflight" --no-same-owner --same-permissions
           php ops/deploy-files.php validate "$RUNNER_TEMP/deployment-preflight" "$(git rev-parse HEAD)"
+      - name: Rebuild the shared Zone Viewer and run worker tests
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || 'HEAD^' }}
+        run: |
+          if ! git diff --quiet "$BASE_SHA" HEAD -- extensions/EQLZoneViewer; then
+            cd extensions/EQLZoneViewer/build
+            npm ci --ignore-scripts --no-fund --no-audit
+            npm run build
+            npm test
+            git diff --exit-code --stat -- ../resources/dist
+          fi
       - name: Check Eye of Zomm source export contracts
         run: |
           php ops/test-eoz-exporter.php

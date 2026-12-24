@@ -6,12 +6,12 @@
 
 Firefox may call the permission action **Upload Folder**. The viewer only receives permission to read supported files locally. It does not upload the folder or game archives to EQL Wiki.
 
-Changing to a different zone clears the previous parsed-zone cache before the new zone is loaded. The selected zone may then be cached for a faster reload.
+Known zones and archives with matching local maps or layouts appear first. Select **Find other zones…** to search the remaining files. Loading another zone frees the old 3D scene. The World Map stays cached.
 
 
 ## Connected World Map
 
-After directory indexing, click **World Map** instead of choosing a dropdown entry. The first open reads recognized base and `_1` files from the local `maps` directory, builds zone previews and connections, and stores the result in the browser cache. Subsequent opens reuse the cached graph until a relevant zone archive or map file has different size or modification metadata.
+After directory indexing, click **World Map** instead of choosing a dropdown entry. The first open reads recognized base and `_1` files from the local `maps` directory, builds zone previews and connections, and stores the result in the browser cache. Subsequent opens reuse the cached graph until the available zones or relevant map file metadata changes.
 
 - Drag: pan.
 - Wheel: zoom around the pointer.
@@ -93,7 +93,9 @@ Map point labels that explicitly mention Brewall are suppressed entirely, includ
 
 ## Path to location
 
-The **Path to location** box autocompletes against every loaded map point label, not only named-mob links. Enter a full or partial label and press Enter or **Go to**. The viewer selects the nearest matching duplicate, captures the current position as the route origin, switches to First Person without teleporting the camera, paints a vertical gold beam at the exact destination, and attempts to paint a grounded golden route from that captured request position. You may keep moving while it calculates; movement does not restart or rebase the route. The route uses loaded collision geometry, honors the 10-unit jump limit, and rejects wall-blocked segments. Some doors, lifts, water routes, and scripted transitions may still require manual navigation.
+Choose a label in **Path to location** to preview a walk. A gold beam marks the nearest matching destination. The line shortens as you walk and updates when you leave it. **Go to** or **Enter** moves the camera directly to the destination.
+
+The viewer checks body clearance and a six-unit climb limit. If a path cannot be verified, the beam stays visible. Doors, lifts, water and scripted transitions may need manual navigation.
 
 ## Floors and height cutting
 
@@ -108,12 +110,8 @@ Floor inference does not use map-pack drawing bands. It analyzes upward-facing z
 Use **Cut above** for manual height clipping.
 
 
-## Responsive pathfinding
-
-Path calculations run in short cooperative time slices. The status bar shows progress and exposes a **Cancel path** button while a route is being built. Large or unusually complex zones are bounded by a fixed search-time and node budget; the destination beam remains available even when no route is found.
-
 ## Background path calculation and point-of-interest pillars
 
-Selecting an exact entry in **Path to location** starts route calculation immediately. The expensive map-graph search runs in `navigation.worker.js`, so First Person movement, camera control, and rendering remain available while the progress bar advances. The final short projection pass checks the worker route against loaded ground and wall collision, including the 10-unit jump limit. **Cancel path** stops the active request without removing the destination beam.
+You can keep moving while the route worker searches. **Cancel path** stops the request and keeps the marker. A new search can reuse the existing navigation mesh after checking the new starting point.
 
 Every searchable map point receives a slim golden pillar. Named NPC labels remain the only labels shown persistently, but hovering, clicking/tapping, or aiming at a pillar while pointer lock is active shows the complete point-of-interest label, including non-NPC annotations. Use **Display → Location beams** to hide all slim pillars and the selected destination beam; an already-built golden ground path remains visible.

@@ -1,7 +1,9 @@
+import { createViewerGeneratedAssetWriter } from '@eoz/viewer-worker-memory.js';
 // EQL Zone Viewer in-memory filesystem adapter.
 // This fork prevents sage-core from writing generated files into the user's EQ folder.
 let rootHandle = null;
 const memory = new Map();
+const writeAsset = createViewerGeneratedAssetWriter(memory, toArrayBuffer);
 let objectMetadata = {};
 
 function key(directory, name, subdir) {
@@ -32,16 +34,13 @@ export async function getFiles() { return []; }
 export async function* getFilesRecursively() {}
 
 export async function writeEQFile(directory, name, value, subdir = undefined) {
-  memory.set(key(directory, name, subdir), await toArrayBuffer(value));
-  return true;
+  return writeAsset(key(directory, name, subdir), value);
 }
 export async function writeFile(_dir, name, value) {
-  memory.set(key('files', name), await toArrayBuffer(value));
-  return true;
+  return writeAsset(key('files', name), value);
 }
 export async function writeRootEQFile(folderPath, name, value) {
-  memory.set(key('root', name, folderPath), await toArrayBuffer(value));
-  return true;
+  return writeAsset(key('root', name, folderPath), value);
 }
 export async function getRootEQFile(folderPath, name) {
   return memory.get(key('root', name, folderPath));

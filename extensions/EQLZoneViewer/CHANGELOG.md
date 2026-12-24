@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.16.0
+
+- List familiar zones immediately and discover additional local archives from the zone selector. Requests for the same pending zone share a single load.
+- Reduce peak memory by streaming actor exports, transferring owned buffers and releasing raw texture indexes. Keep the World Map cache and retire parsed-zone copies.
+- Preserve large EQG meshes, recognize matching loose layouts, skip unplaced prop exports and enforce archive and generated asset limits.
+- Share Eye of Zomm's collision checks and worker planner. Paths shorten as you walk. Leaving a path triggers a fresh check, with reuse of the current route mesh where possible.
+- Build the shared modules from a reviewed Eye of Zomm revision. Serve all four bundles locally.
+
 ## 1.15.0
 
 - Fixes a regression in the relaxed background route pass where smoothing ignored penalized wall cells and collapsed valid detours back into straight wall-crossing segments.
