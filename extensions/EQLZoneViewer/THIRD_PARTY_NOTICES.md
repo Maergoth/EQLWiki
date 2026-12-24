@@ -17,3 +17,17 @@ See `LICENSES/sage-core-MIT.txt`.
 - Use: WebGL rendering, glTF loading, DDS loading, orbit controls, and pointer-lock controls
 
 See `LICENSES/three-MIT.txt`.
+
+## Eye of Zomm
+
+The viewer builds shared loading, parser and navigation modules from
+[Maergoth/EQL-EOZ](https://github.com/Maergoth/EQL-EOZ) at the commit in
+`build/shared-source.json`. See `LICENSES/Eye-of-Zomm-MIT.txt`.
+
+## Recast and Detour
+
+The same-origin navigation worker bundles
+[recast-navigation-js 0.43.1](https://github.com/isaac-mason/recast-navigation-js)
+and [Recast Navigation](https://github.com/recastnavigation/recastnavigation)
+compiled to WebAssembly. See `LICENSES/recast-navigation-js-MIT.txt` and
+`LICENSES/RecastNavigation-Zlib.txt`.

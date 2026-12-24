@@ -1,28 +1,62 @@
-# Rebuilding the browser bundles
+# Building the Zone Viewer
 
-The production ZIP already contains built files; cPanel installation does not require this directory.
+Run these commands from the repository root with Node 22 or newer.
 
-Authored sources are `src/viewer.js`, `src/parser-worker.js`, and
-`src/navigation-worker.js`. Edit these sources, not generated/minified bundles.
-To rebuild on a development computer with Node and Bash available, start in the
-repository root and run:
-
-```bash
+```sh
 cd extensions/EQLZoneViewer/build
 npm ci
-./rebuild.sh
+npm run build
+npm test
 ```
 
-`rebuild.sh` applies the included
-`sage-core` overrides and writes three bundles to `../resources/dist/`:
-`ZoneViewerApp.js`, `zone-parser.worker.js`, and `navigation.worker.js`.
-It installs dependencies itself only if `node_modules` is absent; `npm ci` uses
-the committed lockfile. Review both source and generated output in the PR.
+The Bash wrapper `./rebuild.sh` also runs the build. Application servers serve
+the checked-in bundles and have no build step.
 
-When releasing a version change, keep the extension manifest/VERSION and
-[`../src/ViewerMarkup.php`](../src/ViewerMarkup.php) versioned viewer/worker URLs
-consistent so browser caches do not mix incompatible bundles. See the
-[root development guide](../../../docs/EQL_DEVELOPMENT.md)
-for environment and verification expectations.
+## Shared source
 
-The overrides are necessary because upstream `sage-core` normally writes generated files through the File System Access API and includes optional Draco export behavior. EQL Zone Viewer instead uses an in-memory filesystem and returns the generated GLB buffers to the application.
+[Eye of Zomm](https://github.com/Maergoth/EQL-EOZ/tree/main/app) owns the
+browser-compatible archive, geometry, memory, loading and routing modules.
+Make changes to shared behavior there first. The desktop application uses
+those files directly or includes them when generating its workers. The wiki
+imports those exact files through the `@eoz` alias. The adapter in
+`src/viewer-optimizations.js` connects them to the wiki controls and browser
+permissions. Keep browser-specific code here.
+
+`shared-source.json` pins a full upstream commit and a SHA-256 digest of the
+ordered inputs. `shared-source.mjs` reads only the named modules and license.
+A clean build downloads those files from the pinned commit. To build from a
+local git repository, set `EQL_EOZ_SOURCE` to the EQL-EOZ checkout. This reads
+committed git objects, so uncommitted changes cannot affect a release. Normal
+rebuilds also work from the verified cache under `node_modules`. Game folders
+and visitors' browsers never contact GitHub for the viewer.
+
+After reviewing a change in EOZ, run the following from this directory.
+
+```sh
+npm run update:shared -- <full-40-character-commit>
+npm test
+```
+
+Review the lock change, dependencies, notices and generated files. Use
+`npm run build` to regenerate outputs without changing the pin. Keep
+`recast-navigation` aligned with the upstream engine. Bump the extension
+version and asset URLs for each release. A new EOZ commit cannot change the
+production wiki until the rebuilt bundles ship.
+
+## Outputs
+
+`build.mjs` applies checked sage-core 0.0.38 overrides in memory. Generated
+assets live in a bounded virtual file system. A changed integration point
+requires reviewing the decoder before release.
+
+| Output in `../resources/dist` | Source |
+| --- | --- |
+| `ZoneViewerApp.js` | `src/viewer.js` and `src/viewer-optimizations.js` |
+| `zone-parser.worker.js` | `src/parser-worker.js`, sage-core and shared decoder helpers |
+| `navigation.worker.js` | `src/navigation-worker.js` for local map lines |
+| `recast-route.worker.js` | EOZ's worker entry point, Recast and embedded WebAssembly |
+
+Edit the authored files. Review generated output with its source. Keep
+`VERSION`, `extension.json`, both npm manifests and
+[`ViewerMarkup.php`](../src/ViewerMarkup.php) aligned. Run the
+[viewer checks](../docs/VALIDATION_1.16.0.md) before promoting a release.

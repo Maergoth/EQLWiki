@@ -1,16 +1,19 @@
 {
   "name": "eql-zone-viewer-build",
   "private": true,
-  "version": "1.15.0",
+  "version": "1.16.0",
   "scripts": {
-    "build": "bash rebuild.sh"
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "update:shared": "node build.mjs --update"
   },
   "dependencies": {
     "sage-core": "0.0.38",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "recast-navigation": "0.43.1"
   },
   "devDependencies": {
-    "esbuild": "0.25.0"
+    "esbuild": "0.28.2"
   },
   "type": "module"
 }

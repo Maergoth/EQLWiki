@@ -1,3 +1,4 @@
+import { exportViewerActorsSerial, flushViewerWritesSerial } from '@eoz/viewer-worker-memory.js';
 import { Buffer } from 'buffer';
 import { mat4 } from 'gl-matrix';
 import { Accessor, WebIO } from '@gltf-transform/core';
@@ -92,6 +93,7 @@ export class S3DDecoder {
     this.pfsArchive.openFromFile(arrayBuffer);
     this.files = {};
     const images = [];
+    this.images = images;
     // Preprocess images
     this.shaderMap = {};
     for (const [fileName, _data] of this.pfsArchive.files.entries()) {
@@ -126,7 +128,7 @@ export class S3DDecoder {
 
         if (this.options.rawImageWrite) {
           const name = file.name.split('.')[0];
-          writeEQFile(
+          await writeEQFile(
             'textures',
             fileName.replace('.bmp', '.dds').toLowerCase(),
             this.files[fileName].buffer,
@@ -144,7 +146,6 @@ export class S3DDecoder {
     if (this.options.rawImageWrite) {
       console.log('Using raw image write');
     } else if (false && this.options.embedWebP) {
-      this.images.push(...images);
       console.log('Writing images');
       for (const image of images) {
         const name = image.name.replace('.bmp', '.dds');
@@ -282,6 +283,7 @@ export class S3DDecoder {
         const gltfMat = materials[matName];
         if (!gltfMat) {
           console.warn(`S3D model had no material link ${matName}`);
+          polygonIndex += mat.polygonCount;
           continue;
         }
 
@@ -406,7 +408,7 @@ export class S3DDecoder {
         const bytes = await io.writeBinary(document);
         const diskName = `${baseName}.glb`;
         this.data[diskName] = bytes.buffer;
-        writeEQFile(path, diskName, new Uint8Array(this.data[diskName]));
+        await writeEQFile(path, diskName, new Uint8Array(this.data[diskName]));
       });
     }
   }
@@ -1036,7 +1038,7 @@ export class S3DDecoder {
       const bytes = await io.writeBinary(document);
       const diskName = `${modelName}.glb`;
       this.data[diskName] = bytes.buffer;
-      writeEQFile(path, diskName, new Uint8Array(this.data[diskName]));
+      await writeEQFile(path, diskName, new Uint8Array(this.data[diskName]));
     });
   }
 
@@ -1080,6 +1082,7 @@ export class S3DDecoder {
       const gltfMat = materials[name];
       if (!gltfMat) {
         console.warn(`S3D model had no material link ${name}`);
+        polygonIndex += mat.polygonCount;
         continue;
       }
       // Check if any polygon in this group is not solid.
@@ -1319,7 +1322,7 @@ export class S3DDecoder {
       }
     };
 
-    await Promise.all(wld.objects.map((obj) => processObject(obj)));
+    await exportViewerActorsSerial(wld.objects, processObject, this.writePromises);
   }
   async exportZone(wld) {
     // Create document, buffer, and scene.
@@ -1423,6 +1426,7 @@ export class S3DDecoder {
       // Process each material group within the mesh.
       for (const mat of mesh.materialGroups) {
         if (!mesh.materialList.materialList[mat.materialIndex]) {
+          polygonIndex += mat.polygonCount;
           continue;
         }
         // Get the material name and corresponding glTF material.
@@ -1430,6 +1434,7 @@ export class S3DDecoder {
         const gltfMat = materials[matName];
         if (!gltfMat) {
           console.warn(`S3D model had no material link ${matName}`);
+          polygonIndex += mat.polygonCount;
           continue;
         }
         // Check if any polygon in this group is non‑solid.
@@ -1586,9 +1591,8 @@ export class S3DDecoder {
       }
       let [name] = eqMaterial.name.toLowerCase().split(/_mdf/i);
 
-      if (/m\d+/.test(name) && eqMaterial.bitmapInfo?.reference) {
-        name = eqMaterial.bitmapInfo.reference.bitmapNames[0].name;
-      }
+      const bitmap = eqMaterial.bitmapInfo?.reference?.bitmapNames?.[0]?.fileName;
+      if (bitmap) name = bitmap.toLowerCase().replace(/\.(?:bmp|dds)$/i, '');
       const gltfMaterial = document
         .createMaterial()
         .setDoubleSided(false)
@@ -1612,14 +1616,13 @@ export class S3DDecoder {
         eqShader: eqMaterial.shaderType,
         file    : `${eqMaterial.wld.name.split('.')[0]}`,
       };
-      if (eqMaterial.bitmapInfo?.reference?.flags?.isAnimated) {
-        name = eqMaterial.bitmapInfo.reference.bitmapNames[0].name;
+      if (bitmap && eqMaterial.bitmapInfo?.reference?.flags?.isAnimated) {
         gltfMaterial.setName(name);
         extras = {
           ...extras,
           animationDelay: eqMaterial.bitmapInfo.reference.animationDelayMs,
           frames        : eqMaterial.bitmapInfo.reference.bitmapNames.map((m) =>
-            m.name.toLowerCase()
+            (m.fileName || m.name).toLowerCase()
           ),
         };
       }
@@ -1634,7 +1637,7 @@ export class S3DDecoder {
       if (this.options.embedWebP) {
         try {
           const imgData = this.images.find(
-            (i) => i.name?.replace('.dds', '')?.replace('.bmp', '')?.toLowerCase() === name.toLowerCase()
+            (i) => i.name?.toLowerCase().replace(/\.(?:dds|bmp)$/i, '') === name.toLowerCase().replace(/\.(?:dds|bmp)$/i, '')
           );
           if (!imgData) {
             console.log(`[${this.#fileHandle.name}] No image data found for ${name}`);
@@ -1738,7 +1741,7 @@ export class S3DDecoder {
       }
     }
 
-    await Promise.all(this.writePromises.map(async (p) => await p()));
+    await flushViewerWritesSerial(this.writePromises);
 
     console.log(
       `%cPERFORMANCE - Export ${this.wldFiles
