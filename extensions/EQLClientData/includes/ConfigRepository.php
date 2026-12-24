@@ -8,6 +8,7 @@ use MediaWiki\Config\Config;
 use MediaWiki\Linker\LinkTarget;
 use MediaWiki\Page\PageReference;
 use MediaWiki\Revision\RevisionLookup;
+use MediaWiki\Revision\RevisionRecord;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Title\Title;
 use MediaWiki\Title\TitleFactory;
@@ -31,6 +32,10 @@ final class ConfigRepository {
 	private const CONFIG_VERIFIED = 'verified-pages';
 	private const CONFIG_PAGE_ERA = 'page-era';
 	private const CONFIG_SPELL_OVERRIDES = 'spell-overrides';
+
+	// Last source revision in Maergoth's April 2026 P99 import (Template:Factionpage).
+	// Imported timestamps describe edits on the source wiki, even for later imports.
+	private const LAST_P99_IMPORT_REVISION = 123941;
 
 	private const FALLBACK_OUT_ERA_KEYS = [
 		'kunark',
@@ -254,6 +259,37 @@ final class ConfigRepository {
 		$key = $this->normalizePageName( $title->getPrefixedDBkey() );
 
 		return isset( $verified['pages'][$key] );
+	}
+
+	/**
+	 * Both import paths preserved a source prefix on the oldest revision.
+	 * The dump import used "imported>" and left no per-page import log.
+	 */
+	public function isOriginalP99Import( Title $title ): bool {
+		$pageId = $title->getId();
+		if ( !$pageId ) {
+			return false;
+		}
+
+		$key = $this->wanCache->makeKey(
+			'eql-client-data', 'p99-origin-v1', (string)$pageId, (string)$title->getTouched()
+		);
+
+		// Cache only the decision. WANObjectCache reserves false for misses.
+		return (bool)$this->wanCache->getWithSetCallback(
+			$key,
+			WANObjectCache::TTL_DAY,
+			function () use ( $title ): int {
+				$first = $this->revisionLookup->getFirstRevision( $title );
+				$id = $first?->getId();
+				if ( !$id || $id > self::LAST_P99_IMPORT_REVISION ) {
+					return 0;
+				}
+
+				$name = $first->getUser( RevisionRecord::FOR_PUBLIC )?->getName() ?? '';
+				return (int)( str_starts_with( $name, 'P99Wiki>' ) || str_starts_with( $name, 'imported>' ) );
+			}
+		);
 	}
 
 	/**

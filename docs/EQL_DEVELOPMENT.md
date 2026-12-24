@@ -190,6 +190,7 @@ layout and native keyboard behavior still need a browser check.
 | Icon metadata | `node ops/test-icon-finder.cjs` | No third-party package; IDs, parameters, aliases |
 | Icon result UI | `node ops/test-icon-finder-ui.cjs` | jsdom; 12-result batches, 100 reachable candidates, selected-alias copying, flyout formats/dismissal |
 | Era controls | `node ops/test-era-controls.cjs` | No third-party package; excludes editor and page navigation controls |
+| [P99 verification banner](EQL_COMPONENTS.md#metadata-era-filtering-and-verification) | `php ops/test-verification-banner.php` | Synthetic histories and an in-memory cache exercise both import paths, local and later pages, hidden authors, moves, re-creations and explicit verification. On a snapshot with the original revision IDs, check that only unverified P99 imports load `skins.EQLImmersive.verification`. No `VerifiedPages` edit is needed. |
 | Spell rank caps | `node ops/test-spell-level-slider.cjs` | jsdom; categories, cap shorthand, split markup, base restoration, pets, and dynamic cards |
 | Shared item scaling kernel | `node ops/test-item-scaling-core.cjs` | No dependencies; numeric boundaries, contextual fields, unknown values, JSON validation/versioning, immutable engines and identical browser/CommonJS execution |
 | Equipment By Class sorting | `node ops/test-equipment-ratio-sort.cjs` | PHP CLI on PATH, jsdom and bundled jQuery tablesorter. Checks synthetic ClassSlotEquip rows with mixed decimal lengths, identical rounded ratios, empty cells and item rank changes. |
