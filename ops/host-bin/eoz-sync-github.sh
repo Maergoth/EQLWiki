@@ -2,6 +2,8 @@
 set -Eeuo pipefail
 
 SOURCE_DIR="${1:-$HOME/private-cache/mediawiki/eoz-dataset}"
+ROOT="${EQL_WIKI_ROOT:-$HOME/public_html}"
+PHPBIN="${EQL_PHP_BIN:-/usr/local/bin/php}"
 REMOTE="${EQL_EOZ_GITHUB_REMOTE:-git@github.com:Maergoth/EQL-EOZ.git}"
 BRANCH="${EQL_EOZ_DATA_BRANCH:-dataset}"
 KEY="${EQL_EOZ_DEPLOY_KEY:-$HOME/.ssh/eql_eoz_dataset}"
@@ -24,10 +26,24 @@ trap 'rm -rf "$WORK"' EXIT INT TERM
 cp -p "$SOURCE_DIR/manifest.json" "$WORK/manifest.json"
 cp -p "$SOURCE_DIR/$PACK" "$WORK/$PACK"
 
+# Use the same public files as eqlwiki.com, without fetching the site or
+# changing the signed manifest and pack. Never copy a private agent config.
+[[ -f "$ROOT/CLAUDE.md" && ! -L "$ROOT/CLAUDE.md" ]] || {
+  echo "Missing regular public CLAUDE.md" >&2; exit 2
+}
+cp "$ROOT/CLAUDE.md" "$WORK/CLAUDE.md"
+HTTP_HOST=eqlwiki.com "$PHPBIN" -d display_errors=stderr "$ROOT/robots.php" > "$WORK/robots.txt"
+if ! grep -Fqi 'paywall' "$WORK/CLAUDE.md" ||
+   ! grep -Eqi '^# .*paywall' "$WORK/robots.txt" ||
+   ! grep -Fxq 'Sitemap: https://eqlwiki.com/rest.php/site/v1/sitemap/0' "$WORK/robots.txt"; then
+  echo "Incomplete EQLWiki agent notices. Keeping the previous dataset." >&2
+  exit 2
+fi
+
 cd "$WORK"
 git init -q
 git checkout -q --orphan "$BRANCH"
-git add manifest.json "$PACK"
+git add -- manifest.json "$PACK" robots.txt CLAUDE.md
 git -c user.name='EQLWiki Eye of Zomm Data Sync' \
     -c user.email='eqlwiki-eye-of-zomm@users.noreply.github.com' \
     commit -q -m "Update EQLWiki dataset $(date -u +%Y-%m-%d)"

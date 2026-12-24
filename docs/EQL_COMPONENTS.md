@@ -119,6 +119,8 @@ Major custom skin behavior:
 - [`SeoConfig.php`](../skins/EQLImmersive/includes/SeoConfig.php) enables native
   canonical links and a production-only article sitemap after private settings
   load. Root routing and `robots.php` preserve separate production/staging hosts.
+  Production robots comments and [CLAUDE.md](../CLAUDE.md) ask agents to stop
+  before collecting wiki information for a paywall. Both are public.
   [`ItemSeo.php`](../skins/EQLImmersive/includes/ItemSeo.php) fills a missing
   meta description from the item's own card and leaves the article HTML intact.
   The skin emits one native responsive viewport. See the
@@ -742,6 +744,8 @@ requires an output JSON file path, for example `--output=.local/eoz/eye-of-zomm-
 The private `eoz-pack-refresh.sh --if-stale` checks hourly and validates/publishes
 a dataset after at least 24 hours since its last successful GitHub publication;
 `eoz-sync-github.sh` manages the separate **Maergoth/EQL-EOZ dataset branch**.
+It adds the production `robots.txt` and public `CLAUDE.md` beside the manifest
+and gzip file at publication. The desktop still consumes the same pair.
 Its force-pushed data branch is independent of this repository's protected
 application branches. The private `eoz-pack-last-success` epoch advances atomically
 only after synchronization succeeds; malformed/future markers trigger a rebuild.

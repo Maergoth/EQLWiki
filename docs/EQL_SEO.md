@@ -37,6 +37,13 @@ Google Search Console evidence.
   unknown hosts return `Disallow: /` without a sitemap. Staging's existing access
   gate still applies to this route. Production `/sitemap.xml` redirects to the
   native sitemap index; sitemap generation needs no host cron or write command.
+- Production robots comments direct agents to [CLAUDE.md](../CLAUDE.md).
+  Both `/claude.md` and `/CLAUDE.md` serve this public file. Keep the no-paywall
+  instruction in sync with `SeoConfig::robotsText()`. It is an advisory request
+  under [RFC 9309](https://www.rfc-editor.org/rfc/rfc9309.html#section-3).
+  [Existing licenses and service access](https://eqlwiki.com/EQLWiki:Copyrights)
+  remain separate. The [EOZ publication step](../PROJECT.md#unified-data-refresh-policy)
+  also distributes both notices. Keep private instructions out of this file.
 - EQLImmersive `ItemSeo.php` fills a missing `<meta name="description">` from the
   rendered item card and documented drop zone. The generated summary stays in the
   document head. The article HTML, including authored introductions, notices and
