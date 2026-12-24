@@ -834,6 +834,21 @@
 			saveFilters();
 			loadResults();
 		} );
+		// The guided example runs a read-only search, never a saved filter change.
+		root.addEventListener( 'eql-tutorial-search', function ( event ) {
+			if ( results.childElementCount || searchButton.disabled || !event.detail || !event.detail.signal ) { return; }
+			var message = status.textContent;
+			loadResults();
+			event.detail.signal.addEventListener( 'abort', function () {
+				cancelActiveSearch();
+				resetListLevelControl();
+				levelControl.classList.remove( 'eql-equipment-list-level-control-ready' );
+				results.replaceChildren();
+				results.classList.remove( 'eql-equipment-builder-results-ready' );
+				delete results.dataset.eqlLoading;
+				setStatus( message, false );
+			}, { once: true } );
+		} );
 		setStatus( 'Choose your filters, then select Search.', false );
 
 		// The optional slider can load before or after this module. Its hook
