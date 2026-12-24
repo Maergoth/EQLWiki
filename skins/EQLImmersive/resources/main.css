@@ -602,7 +602,7 @@ body.skin-eqlimmersive textarea::placeholder {
 
 body.skin-eqlimmersive input[type="submit"],
 body.skin-eqlimmersive input[type="button"],
-body.skin-eqlimmersive button:not( .cdx-button ),
+body.skin-eqlimmersive button:not( .cdx-button, .eql-tour-action ),
 body.skin-eqlimmersive .mw-ui-button {
 	background: var( --eql-btn-bg );
 	color: var( --eql-btn-text );
@@ -614,7 +614,7 @@ body.skin-eqlimmersive .mw-ui-button {
 
 body.skin-eqlimmersive input[type="submit"]:hover,
 body.skin-eqlimmersive input[type="button"]:hover,
-body.skin-eqlimmersive button:not( .cdx-button ):hover,
+body.skin-eqlimmersive button:not( .cdx-button, .eql-tour-action ):hover,
 body.skin-eqlimmersive .mw-ui-button:hover {
 	background: var( --eql-btn-bg-hover );
 	border-color: var( --eql-border-strong );

@@ -225,6 +225,13 @@ async function main() {
 		assert.equal( Boolean( range ), test.scalable, `${test.title}: range eligibility` );
 		assert.equal( wrapper.querySelectorAll( '.ils-slider' ).length, 1 );
 		const instrumentedHtml = item.innerHTML;
+		const originalPosition = slider.value;
+		slider.dispatchEvent( new window.CustomEvent( 'eql-tutorial-preview', { detail: { full: 4, fraction: 8 } } ) );
+		assert.equal( slider.getAttribute( 'aria-valuetext' ), '4 + 8/16' );
+		slider.value = originalPosition;
+		slider.dispatchEvent( new window.CustomEvent( 'eql-tutorial-preview' ) );
+		assert.equal( item.innerHTML, instrumentedHtml );
+		assert.equal( window.localStorage.getItem( 'ils-default-level-v2' ), null );
 
 		function check( full, label, expectedDamage ) {
 			assert.equal( wrapper.querySelector( '.ils-level-display' ).textContent, label, test.title );

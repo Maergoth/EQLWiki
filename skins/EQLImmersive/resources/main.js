@@ -952,6 +952,9 @@
 		}, true );
 
 		host.addEventListener( 'click', function ( event ) {
+			if ( event.target.closest( '#eql-tutorial-link' ) ) {
+				closeUserMenu();
+			}
 			event.stopPropagation();
 		} );
 

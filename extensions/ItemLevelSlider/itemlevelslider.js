@@ -1391,6 +1391,11 @@
 		$slider.on( 'input', function () {
 			setSliderIndex( sliderPositionToStateIndex( this.value ), true );
 		} );
+		// A temporary tutorial preview must not replace the reader's saved rank.
+		$slider.on( 'eql-tutorial-preview', function ( event ) {
+			var rank = event.originalEvent.detail;
+			setSliderIndex( rank ? findStateIndex( rank.full, rank.fraction ) : sliderPositionToStateIndex( this.value ), false );
+		} );
 
 		$sliderWrap.find( '.ils-step-down' ).on( 'click', function () {
 			setSliderIndex( getCurrentIndex() - 1, true );
