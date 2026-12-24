@@ -726,7 +726,7 @@ is another database-owned feature without a complete tracked canonical copy.
 
 ## Zone Viewer and derived datasets
 
-[`EQLZoneViewer`](../extensions/EQLZoneViewer/) is enabled (1.15.0). PHP under
+[`EQLZoneViewer`](../extensions/EQLZoneViewer/) is enabled (1.16.0). PHP under
 `src/` exposes `Special:ZoneViewer` and `<zoneviewer height="720px">` markup;
 the lightweight bootstrap loads the larger viewer only when needed.
 
@@ -738,11 +738,15 @@ The detailed [README](../extensions/EQLZoneViewer/README.md),
 [world-map guide](../extensions/EQLZoneViewer/docs/WORLD_MAP.md) cover geometry,
 collision, navigation, map aliases, and browser limitations.
 
-Authored sources are `build/src/viewer.js`, `parser-worker.js`, and
-`navigation-worker.js`. The [build](../extensions/EQLZoneViewer/build/README.md)
-applies pinned sage-core overrides and produces **three** bundles in
-`resources/dist/`. Do not hand-edit generated bundles. Keep VERSION/manifest,
-viewer markup asset versions, and worker URLs consistent when releasing changes.
+The [viewer build](../extensions/EQLZoneViewer/build/README.md) reads the
+browser adapter in `build/src/`, the sage-core overrides and the pinned
+[Eye of Zomm modules](../extensions/EQLZoneViewer/build/shared-source.json).
+The four same-origin bundles cover the app, parser, map-line worker and
+on-demand Recast worker. The shared modules govern archive and output budgets,
+terrain indices, texture lifetime, zone loading and collision-checked paths.
+Known zones appear from the file index. Additional archive discovery is available
+in the picker. Only the World Map graph persists in IndexedDB. Keep the four
+asset URLs, manifests and VERSION aligned when shipping generated output.
 
 [`maintenance/BuildEyeOfZommPack.php`](../maintenance/BuildEyeOfZommPack.php) and
 [`zone-catalog.json`](../maintenance/zone-catalog.json) are separate

@@ -249,10 +249,14 @@ revision, old revisions/diffs/editors,
 anonymous/account separation, redirects, missing/unreadable pages, narrow layouts,
 and reduced motion. The synthetic fixture does not verify live permissions or
 ResourceLoader delivery. See the [skin guide](../skins/EQLImmersive/README.md#unseen-talk-changes)
-for storage and refresh behavior. Zone Viewer changes need supported browsers and
-local game files; use its
-[build guide](../extensions/EQLZoneViewer/build/README.md) and
-[validation notes](../extensions/EQLZoneViewer/docs/VALIDATION_1.15.0.txt).
+for storage and refresh behavior. Zone Viewer development uses the
+[locked EOZ source build](../extensions/EQLZoneViewer/build/README.md).
+Run `npm ci`, `npm run build` and `npm test` in `extensions/EQLZoneViewer/build`.
+For a shared change, update the canonical EOZ module first, then rebuild the
+wiki with `npm run update:shared -- <reviewed-commit>` and retest. Use the
+[browser checklist](../extensions/EQLZoneViewer/docs/VALIDATION_1.16.0.md)
+with private local files. Commit the four deployable bundles with their
+authored sources and lock, keeping test inputs out of git.
 
 For uploads, use a synthetic JPEG with a preset PNG destination such as
 `npc_upload_fixture.png`. Check the submitted file's PNG signature and decoded

@@ -96,11 +96,11 @@ The world cache fingerprint includes, for every participating zone:
 
 - canonical and actual archive IDs;
 - archive format;
-- archive size and modification timestamp;
+- archive size and modification time when supplied by the browser folder input,
 - base and `_1` map filenames;
 - map sizes and modification timestamps.
 
-Changing relevant metadata produces a different cache key and triggers regeneration. Selecting or changing zones clears parsed-zone entries without discarding a valid world atlas. **Display → Clear Cache** removes both caches.
+Changing the recognized zone list or map metadata triggers regeneration. The directory picker keeps archive handles until a zone is loaded, so its atlas cache does not depend on opening 3D archives. **Display → Clear Cache** removes the saved graph. Changing zones keeps the atlas.
 
 Canvas preview objects are never written to IndexedDB. Only serializable map segments, graph edges, node positions, and metadata are cached; preview canvases are reconstructed after loading the cache.
 

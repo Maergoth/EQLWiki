@@ -1,4 +1,7 @@
-import { inflate } from 'pako';
+import { Inflate } from 'pako';
+import { viewerArchiveNames, viewerLooseZoneHeader } from '@eoz/viewer-archive-header.js';
+import { viewerInflatePfsBlock } from '@eoz/viewer-archive-budget.js';
+import { viewerOwnedTransferBuffer } from '@eoz/viewer-worker-memory.js';
 import { EQFileHandle } from 'sage-core/model/file-handle.js';
 import { setGlobals } from 'sage-core/globals.js';
 import {
@@ -12,19 +15,13 @@ globalThis.window = globalThis;
 globalThis.imageProcessor = { parseImages: async () => {} };
 
 function send(type, data = {}, transfer = []) {
-  globalThis.postMessage({ type, ...data }, transfer);
+  globalThis.postMessage({ type, ...data }, [...new Set(transfer)]);
 }
 
 function normalizeName(name) {
   return String(name || '').toLowerCase().replace(/\\/g, '/').split('/').pop();
 }
 function fileStem(name) { return normalizeName(name).replace(/\.[^.]+$/, ''); }
-function readUInt32LE(buffer, offset) {
-  return ((buffer[offset]) |
-    (buffer[offset + 1] << 8) |
-    (buffer[offset + 2] << 16) |
-    (buffer[offset + 3] << 24)) >>> 0;
-}
 
 class MemoryFileFacade {
   constructor(file) {
@@ -101,9 +98,6 @@ function chooseZoneFile(zone) {
   return exact || candidates[0] || null;
 }
 
-function cloneBuffer(buffer) {
-  return buffer ? buffer.slice(0) : null;
-}
 
 function glbJson(buffer) {
   if (!buffer || buffer.byteLength < 20) return null;
@@ -287,69 +281,7 @@ function selectTexturePaths(paths, references) {
 }
 
 
-async function readFileRange(file, start, end) {
-  if (start < 0 || end < start || end > file.size) throw new Error('Requested PFS range is outside the archive.');
-  return new Uint8Array(await file.slice(start, end).arrayBuffer());
-}
-
-async function inflatePfsEntryFromFile(file, offset, size) {
-  const output = new Uint8Array(size);
-  let sourcePosition = offset;
-  let outputPosition = 0;
-  while (outputPosition < size) {
-    const header = await readFileRange(file, sourcePosition, sourcePosition + 8);
-    const deflatedLength = readUInt32LE(header, 0);
-    const inflatedLength = readUInt32LE(header, 4);
-    if (!deflatedLength || !inflatedLength || outputPosition + inflatedLength > size) {
-      throw new Error('Invalid PFS filename block length.');
-    }
-    const compressed = await readFileRange(file, sourcePosition + 8, sourcePosition + 8 + deflatedLength);
-    const inflated = inflate(compressed);
-    if (inflated.length !== inflatedLength) throw new Error('PFS filename block decompressed to an unexpected size.');
-    output.set(inflated, outputPosition);
-    outputPosition += inflatedLength;
-    sourcePosition += 8 + deflatedLength;
-  }
-  return output;
-}
-
-async function listPfsFilenames(file) {
-  if (file.size < 12) throw new Error('Archive is too small to be PFS/S3D/EQG.');
-  const header = await readFileRange(file, 0, 12);
-  const magic = String.fromCharCode(header[4], header[5], header[6], header[7]);
-  if (magic !== 'PFS ') throw new Error('Archive does not have a PFS header.');
-  const directoryOffset = readUInt32LE(header, 0);
-  const countBytes = await readFileRange(file, directoryOffset, directoryOffset + 4);
-  const directoryCount = readUInt32LE(countBytes, 0);
-  const directory = await readFileRange(file, directoryOffset + 4, directoryOffset + 4 + directoryCount * 12);
-  let filenameEntry = null;
-  for (let i = 0; i < directoryCount; i++) {
-    const entryOffset = i * 12;
-    const crc = readUInt32LE(directory, entryOffset);
-    if (crc === 0x61580ac9) {
-      filenameEntry = {
-        offset: readUInt32LE(directory, entryOffset + 4),
-        size: readUInt32LE(directory, entryOffset + 8)
-      };
-      break;
-    }
-  }
-  if (!filenameEntry) throw new Error('PFS filename directory is missing.');
-  const data = await inflatePfsEntryFromFile(file, filenameEntry.offset, filenameEntry.size);
-  let position = 0;
-  if (data.length < 4) throw new Error('PFS filename directory is empty.');
-  const count = readUInt32LE(data, position); position += 4;
-  const names = [];
-  for (let i = 0; i < count; i++) {
-    if (position + 4 > data.length) throw new Error('PFS filename list is truncated.');
-    const length = readUInt32LE(data, position); position += 4;
-    if (!length || position + length > data.length) throw new Error('PFS filename entry has an invalid length.');
-    const bytes = data.subarray(position, position + length - 1);
-    position += length;
-    names.push(new TextDecoder('windows-1252').decode(bytes).toLowerCase());
-  }
-  return names;
-}
+const inflateDirectory = (bytes, size) => viewerInflatePfsBlock(bytes, size, { Inflate });
 
 function archiveContainsZone(id, format, names) {
   const stem = id.toLowerCase();
@@ -370,8 +302,9 @@ async function scanArchives(id, candidates) {
     const candidate = candidates[index];
     const format = String(candidate.format || '').toUpperCase();
     try {
-      const names = await listPfsFilenames(candidate.file);
-      if (archiveContainsZone(candidate.id, format, names)) {
+      const names = await viewerArchiveNames(candidate.file, { inflate: inflateDirectory });
+      if (archiveContainsZone(candidate.id, format, names) ||
+          (format === 'EQG' && candidate.zoneFile && await viewerLooseZoneHeader(candidate.zoneFile, candidate.id, names))) {
         zones.push({ id: candidate.id.toLowerCase(), format });
       }
     } catch (error) {
@@ -430,7 +363,7 @@ async function parseZone(id, zone, requestedFormat, sourceFiles, options) {
     throw new Error(`The parser did not produce a zone GLB. ${detail}`);
   }
 
-  const zoneBuffer = cloneBuffer(readVirtualFile(zonePath));
+  const zoneBuffer = viewerOwnedTransferBuffer(readVirtualFile(zonePath));
   const metadataPath = zonePath.replace(/\.glb$/i, '.json');
   const metadata = decodeJson(readVirtualFile(metadataPath)) || {
     objects: {}, regions: [], lights: [], sounds: []
@@ -446,7 +379,7 @@ async function parseZone(id, zone, requestedFormat, sourceFiles, options) {
   const objectPaths = objectSelection.paths;
   const textureReferences = textureReferenceKeys(zoneBuffer);
   for (const path of objectPaths) {
-    const data = cloneBuffer(readVirtualFile(path));
+    const data = viewerOwnedTransferBuffer(readVirtualFile(path));
     if (!data) continue;
     textureReferenceKeys(data, textureReferences);
     const name = path.split('/').pop();
@@ -458,7 +391,7 @@ async function parseZone(id, zone, requestedFormat, sourceFiles, options) {
   const allTexturePaths = listVirtualFiles('textures/');
   const texturePaths = selectTexturePaths(allTexturePaths, textureReferences);
   for (const path of texturePaths) {
-    const data = cloneBuffer(readVirtualFile(path));
+    const data = viewerOwnedTransferBuffer(readVirtualFile(path));
     if (!data) continue;
     textures[path] = data;
     transfer.push(data);

@@ -2,7 +2,7 @@
 
 ## 1. Upload and extract
 
-Upload `EQLZoneViewer-1.15.0.zip` to:
+Upload `EQLZoneViewer-1.16.0.zip` to:
 
     /public_html/extensions/
 
@@ -62,7 +62,7 @@ Firefox may display **Upload Folder**. In this extension that is only permission
 
 The extension indexes `.s3d`, `.eqg`, `.txt`, `.eff`, `.xmi`, `.emt`, and `.zon` files. It does not intentionally read executables, account files, logs, or screenshots.
 
-After indexing completes, **World Map** should be enabled. The first open may take several seconds while the browser reads local base and `_1` map files, generates zone snapshots, and connects `to ...` labels. The finished atlas is cached locally and automatically receives a new cache key when relevant map/archive size or modification metadata changes.
+After indexing completes, **World Map** should be enabled. The first open may take several seconds while the browser reads local base and `_1` map files, generates zone snapshots, and connects `to ...` labels. The finished atlas is cached locally and automatically receives a new cache key when available zones or relevant map metadata changes.
 
 ## Updating from an earlier release
 
@@ -73,7 +73,7 @@ After indexing completes, **World Map** should be enabled. The first open may ta
 5. Hard-refresh `/Zone_Viewer`.
 6. Open **Display → Clear Cache** once to remove older parsed scenes.
 
-The JavaScript and worker URLs contain a `v=1.15.0` cache-busting query string. No database update is required.
+The JavaScript and worker URLs contain a `v=1.16.0` cache-busting query string. No database update is required.
 
 ## Uninstalling
 

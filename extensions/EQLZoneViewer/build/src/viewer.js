@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { configureViewerMovement, canTraverseElevation, canUseDropSurface, MAX_NAVIGATION_CLIMB_Z } from '@eoz/navigation-policy.js';
+import { installViewerOptimizations, remainingRoute } from './viewer-optimizations.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -9,9 +11,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const PLACEHOLDER_TEXTURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const ACCEPTED_EXTENSIONS = new Set(['s3d', 'eqg', 'txt', 'eff', 'xmi', 'emt', 'zon']);
 const OBVIOUS_NON_ZONE_PREFIXES = /^(?:(?:global|gequip|equip|spells|load(?:ing)?|chequip|dragitem|music)(?:_|$)|it\d)/i;
+const EQUIPMENT_ARCHIVES = /^(?:global\d+_amr|load\d+|(?:gates|kunark|ldon|loy|ob|lg|g|v)equip\d*(?:_amr\d*|_lexit)?)$/i;
 const OBVIOUS_NON_ZONE_SUFFIXES = /_(obj\d*|chr\d*|lit\d*|sounds?|sndbnk|assets?|items?|mirrors?|banners?|shield|weapons?|armor|models?|textures?)$/i;
-const CACHE_FORMAT_VERSION = 'v13';
-const MAX_CACHE_BYTES = 128 * 1024 * 1024;
+// Map text stays in the World Map cache. Parsed 3D buffers belong to one scene.
+const materialize = file => file?.kind === 'file' ? file.getFile() : file;
 const TARGET_FPS = 60;
 const TARGET_FRAME_MS = 1000 / TARGET_FPS;
 const MAX_FLOOR_BANDS = 8;
@@ -96,13 +99,7 @@ const WORLD_ROUTE_PORT_SPREAD = 0.68;
 const WORLD_ROUTE_STRICT_GAP = 0;
 const NAVIGATION_BEAM_MIN_HEIGHT = 72;
 const NAVIGATION_BEAM_MAX_HEIGHT = 190;
-const NAVIGATION_PATH_MIN_CELL = 10;
-const NAVIGATION_PATH_MAX_CELL = 32;
-const NAVIGATION_PATH_MAX_STATES = 24000;
-const NAVIGATION_PATH_MAX_GRID_CELLS = 70000;
-const NAVIGATION_PATH_TIME_SLICE_MS = 3;
-const NAVIGATION_PATH_MAX_TOTAL_MS = 45000;
-const NAVIGATION_PATH_SURFACES_PER_CELL = 4;
+const NAVIGATION_PATH_MAX_TOTAL_MS = 1200;
 const NAVIGATION_SPATIAL_CELL = 256;
 
 // The world atlas is a hand-authored schematic, not a force-directed graph.
@@ -1810,6 +1807,12 @@ class LocalGameSource {
   async indexHandle(root) {
     this.resetIndex();
     let seen = 0;
+    const metadata = [];
+    const flush = async () => {
+      const batch = metadata.splice(0);
+      const files = await Promise.all(batch.map(({ entry }) => entry.getFile()));
+      files.forEach((file, index) => this.addIndexedFile(file, batch[index].path));
+    };
     const walk = async (dir, path = '', depth = 0, insideMaps = false) => {
       for await (const [, entry] of dir.entries()) {
         if (++seen > 50000) throw new Error('The selected directory contains more than 50,000 entries. Select the EverQuest installation root rather than a parent drive.');
@@ -1817,8 +1820,12 @@ class LocalGameSource {
         if (entry.kind === 'file') {
           const ext = entry.name.split('.').pop().toLowerCase();
           if (ACCEPTED_EXTENSIONS.has(ext)) {
-            const file = await entry.getFile();
-            this.addIndexedFile(file, childPath);
+            // Keep permission-backed handles for large archives until selection.
+            if (ext === 's3d' || ext === 'eqg' || ext === 'zon') this.addIndexedFile(entry, childPath);
+            else {
+              metadata.push({ entry, path: childPath });
+              if (metadata.length === 32) await flush();
+            }
           }
           continue;
         }
@@ -1831,6 +1838,7 @@ class LocalGameSource {
       }
     };
     await walk(root);
+    await flush();
   }
   archiveCandidates() {
     const candidates = [];
@@ -1839,7 +1847,7 @@ class LocalGameSource {
       const match = name.match(/^(.+)\.(s3d|eqg)$/i);
       if (!match) continue;
       const stem = match[1];
-      if (OBVIOUS_NON_ZONE_PREFIXES.test(stem) || OBVIOUS_NON_ZONE_SUFFIXES.test(stem)) continue;
+      if (OBVIOUS_NON_ZONE_PREFIXES.test(stem) || OBVIOUS_NON_ZONE_SUFFIXES.test(stem) || EQUIPMENT_ARCHIVES.test(stem)) continue;
       candidates.push({ id: stem, format: match[2].toUpperCase(), file });
     }
     return candidates.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }) || a.format.localeCompare(b.format));
@@ -1852,11 +1860,12 @@ class LocalGameSource {
     const main = this.files.get(`${zone}.${format}`);
     if (!main) throw new Error(`The selected ${zone}.${format} archive is no longer available. Select the game directory again.`);
     add(main);
+    if (format === 'eqg') add(this.files.get(`${zone}.zon`));
 
     if (format === 's3d') {
       for (const file of this.files.values()) {
         const name = normalizeName(file.name);
-        if (name === `${zone}.s3d` || new RegExp(`^${escapeRegExp(zone)}_obj\d*\.s3d$`, 'i').test(name)) add(file);
+        if (name === `${zone}.s3d` || new RegExp(`^${escapeRegExp(zone)}_obj\\d*\\.s3d$`, 'i').test(name)) add(file);
       }
       // Character and lighting archives are not needed for static zone viewing.
       // Omitting them avoids exporting hundreds of unused animated models.
@@ -1878,7 +1887,7 @@ class LocalGameSource {
     }
 
     add(this.files.get('mp3index.txt'));
-    return [...selected.values()];
+    return Promise.all([...selected.values()].map(materialize));
   }
   mapFamilyForZone(zone) {
     const zoneStem = String(zone || '').toLowerCase();
@@ -1887,40 +1896,31 @@ class LocalGameSource {
       ...(Array.isArray(preferred) ? preferred : [preferred]),
       zoneStem
     ].filter(Boolean))];
-    const patterns = mapStems.map(stem => ({
-      stem,
-      pattern: new RegExp(`^${escapeRegExp(stem)}(?:_([123]))?\\.txt$`, 'i')
-    }));
+    // Look up each possible layer in the existing file index. The World
+    // Map asks for every zone, so scanning all files per zone is quadratic.
     const families = new Map();
-    for (const entry of this.fileEntries) {
-      let matched = null;
-      let priority = -1;
-      for (let index = 0; index < patterns.length; index++) {
-        const match = entry.basename.match(patterns[index].pattern);
-        if (!match) continue;
-        matched = match;
-        priority = index;
-        break;
+    for (const [priority, stem] of mapStems.entries()) {
+      for (const layer of [0, 1, 2, 3]) {
+        const name = stem.toLowerCase() + (layer ? '_' + layer : '') + '.txt';
+        for (const entry of this.filesByName.get(name) || []) {
+          if (!('/' + entry.path.toLowerCase()).includes('/maps/')) continue;
+          const directory = entry.path.slice(0, entry.path.lastIndexOf('/'));
+          const familyKey = directory + '|' + stem;
+          if (!families.has(familyKey)) {
+            families.set(familyKey, { directory, stem, priority, layers: new Map(), bytes: 0 });
+          }
+          const family = families.get(familyKey);
+          family.layers.set(layer, entry.file);
+          family.bytes += entry.file.size || 0;
+        }
       }
-      if (!matched) continue;
-      const lowerPath = `/${entry.path.toLowerCase()}`;
-      if (!lowerPath.includes('/maps/') && !lowerPath.startsWith('/maps/')) continue;
-      const directory = entry.path.includes('/') ? entry.path.slice(0, entry.path.lastIndexOf('/')) : '';
-      const stem = patterns[priority].stem;
-      const familyKey = `${directory}|${stem}`;
-      if (!families.has(familyKey)) {
-        families.set(familyKey, { directory, stem, priority, layers: new Map(), bytes: 0 });
-      }
-      const family = families.get(familyKey);
-      const layer = matched[1] ? Number(matched[1]) : 0;
-      family.layers.set(layer, entry.file);
-      family.bytes += entry.file.size || 0;
     }
     if (!families.size) return null;
+    const defaultMaps = family => /(?:^|\/)maps$/i.test(family.directory) ? 1 : 0;
     const ranked = [...families.values()].sort((a, b) => {
       const aBase = a.layers.has(0) ? 1 : 0;
       const bBase = b.layers.has(0) ? 1 : 0;
-      return bBase - aBase || a.priority - b.priority || b.bytes - a.bytes ||
+      return bBase - aBase || a.priority - b.priority || defaultMaps(b) - defaultMaps(a) || b.bytes - a.bytes ||
         a.directory.localeCompare(b.directory);
     });
     return ranked[0];
@@ -1942,10 +1942,6 @@ class LocalGameSource {
     }
     return `${WORLD_MAP_CACHE_VERSION}:${hashString(parts.sort().join('|'))}`;
   }
-  signature(zoneRecord, files) {
-    const parts = files.map(f => `${normalizeName(f.name)}:${f.size}:${f.lastModified}`).sort();
-    return `${CACHE_FORMAT_VERSION}:${zoneRecord.format}:${zoneRecord.id}:${parts.join('|')}`;
-  }
 }
 
 class FirstPersonController {
@@ -1959,13 +1955,9 @@ class FirstPersonController {
     this.fly = false;
     this.speed = 45;
     this.sprintMultiplier = 2;
-    this.eyeHeight = 6;
-    this.maxStepUp = 8;
     this.maxDrop = 60;
     this.gravity = 55;
-    this.jumpHeight = 10;
-    this.jumpVelocity = Math.sqrt(2 * this.gravity * this.jumpHeight);
-    this.playerRadius = 2.25;
+    configureViewerMovement(this);
     this.collisionSkin = 0.18;
     this.verticalVelocity = 0;
     this.grounded = false;
@@ -2364,7 +2356,7 @@ export class ZoneViewer {
     this.config = config;
     this.cache = new ZoneCache();
     this.source = null;
-    this.worker = null;
+    this.loadRevision = 0;
     this.requestId = 0;
     this.mode = 'top';
     this.modeBeforeMap = 'top';
@@ -2477,10 +2469,10 @@ export class ZoneViewer {
     this.diagnosticReason = 'Load a zone to begin profiling.';
     this.pointerStart = null;
     this.pickTargets = [];
-    this.cacheEpoch = 0;
     this.sceneStats = { triangles: 0, drawCalls: 0, sourceMeshes: 0, meshes: 0, instances: 0, placedProps: 0, zoneDrawCalls: 0, propDrawCalls: 0, zoneMeshes: 0, propMeshes: 0 };
     this.buildUI();
     this.initThree();
+    this.routes = installViewerOptimizations(this);
     this.animate();
   }
 
@@ -2705,7 +2697,13 @@ export class ZoneViewer {
     picker.addEventListener('click', () => this.selectDirectory());
     load.addEventListener('click', () => this.loadSelectedZone());
     worldMap.addEventListener('click', () => this.toggleWorldMap());
-    zoneSelect.addEventListener('change', () => { load.disabled = !zoneSelect.value; });
+    zoneSelect.addEventListener('change', () => {
+      if (zoneSelect.value === 'discover') {
+        zoneSelect.value = '';
+        this.discoverOtherZones();
+      }
+      load.disabled = !zoneSelect.value;
+    });
     top.addEventListener('click', () => this.setMode('top'));
     first.addEventListener('click', () => this.setMode('first'));
     fly.addEventListener('click', () => this.toggleFly());
@@ -2749,7 +2747,7 @@ export class ZoneViewer {
         this.gotoPreviewTimer = 0;
         if (this.els.gotoNpc.value.trim() !== this.gotoPreviewQuery) return;
         void this.gotoNpcLabel(this.gotoPreviewQuery, { exactOnly: true, teleport: false });
-      }, 280);
+      }, 100);
     };
     const performGoto = () => {
       if (this.gotoPreviewTimer) clearTimeout(this.gotoPreviewTimer);
@@ -2779,7 +2777,6 @@ export class ZoneViewer {
       this.resize();
     });
     clearCache.addEventListener('click', async () => {
-      this.cacheEpoch++;
       await this.cache.clear();
       this.currentZoneKey = null;
       this.worldMapData = null;
@@ -2878,7 +2875,7 @@ export class ZoneViewer {
           <p>Click the scene to capture the mouse. <b>WASD</b> walks, <b>Shift</b> sprints, <b>Space</b> jumps roughly 10 EQ feet, and <kbd>G</kbd> toggles Grounded/Fly. Grounded mode follows the terrain. In Fly mode, forward movement follows mouse pitch; <b>Space/E</b> rises and <b>Q/C</b> descends. <b>Esc</b> releases the mouse.</p>
         </section>
       </div>
-      <p class="eqlzv-help-global">The <b>World Map</b> button is an alternative to the zone dropdown and is cached locally until a relevant archive or map file changes. <kbd>M</kbd> cycles the current zone’s full local map, a bottom-right minimap, and the closed state. The full map preserves the current Top Down framing rather than resetting its zoom. <kbd>R</kbd> resets the active view. <kbd>H</kbd> toggles this panel. ${mapStatus} The glowing red arrow marks the most recent First Person location and facing direction. The <b>Path to location</b> list previews a collision-aware golden walking path as soon as a destination is selected. Every searchable location has a slim gold pillar; hovering or clicking a pillar reveals its complete point-of-interest label, while the selected destination receives the brighter beam and ground ring. All pillars and the selected beam can be hidden with <b>Location beams</b> under <b>Display</b>. <b>Go to</b> teleports the First Person camera to that exact destination while preserving the route. Pathfinding uses the same 10-unit jump limit as Grounded mode. Its map-graph search runs in a dedicated background worker, so you can keep walking and looking around while it calculates. The route remains anchored to the position where you requested it; movement never restarts or rebases the calculation. Only the short final ground-projection pass runs cooperatively on the viewer thread. It can be cancelled from the status bar. Named-mob links open in a new tab and can be disabled under <b>Display</b>. <b>Ctrl is not used by the viewer.</b></p>`;
+      <p class="eqlzv-help-global">The <b>World Map</b> button is an alternative to the zone dropdown and is cached locally until a relevant archive or map file changes. <kbd>M</kbd> cycles the current zone’s full local map, a bottom-right minimap, and the closed state. The full map preserves the current Top Down framing rather than resetting its zoom. <kbd>R</kbd> resets the active view. <kbd>H</kbd> toggles this panel. ${mapStatus} The glowing red arrow marks the most recent First Person location and facing direction. The <b>Path to location</b> list previews a collision-aware golden walking path as soon as a destination is selected. Hover over a pillar for its label, or use <b>Display → Location beams</b> to hide the markers. The path shortens as you walk and updates if you leave it. Grounded movement and paths share a six-unit climb limit. Use <b>Cancel path</b> to stop a search or <b>Go to</b> to move the camera to the destination. Named-mob links open in a new tab and can be disabled under <b>Display</b>. <b>Ctrl is not used by the viewer.</b></p>`;
   }
 
   hotkey(key, label, disabled = false) {
@@ -3066,76 +3063,108 @@ export class ZoneViewer {
   }
 
   async selectDirectory() {
-    this.source = new LocalGameSource(this.els.input);
-    this.setStatus('Waiting for directory permission…');
+    if (this.selectingFolder) return;
+    this.selectingFolder = true;
+    const source = new LocalGameSource(this.els.input);
+    this.setStatus('Indexing local zone files…');
     try {
-      const selected = await this.source.select();
-      if (!selected) { this.setStatus('Directory selection cancelled.'); return; }
-      this.cacheEpoch++;
-      await this.cache.clearPrefix('zone:');
+      if (!await source.select()) { this.setStatus('Directory selection cancelled.'); return; }
+      const candidates = source.archiveCandidates();
+      if (this.worldMapBuildPromise) await this.worldMapBuildPromise.catch(() => {});
+      if (!candidates.length) throw new Error('No .s3d or .eqg archives were found in that directory.');
+      this.stopScan?.();
+      this.abortParser?.();
+      this.source = source;
+      this.loadRevision++;
+      this.resetLoadedZone();
+      this.currentZoneRecord = null;
       this.currentZoneKey = null;
       this.worldMapData = null;
       this.worldMapSignature = null;
       this.worldMapBuildPromise = null;
       this.worldMapView = { scale: 1, offsetX: 0, offsetY: 0, initialized: false };
       this.setWorldMapVisible(false, { silent: true });
-      const candidates = this.source.archiveCandidates();
-      if (!candidates.length) throw new Error('No .s3d or .eqg archives were found in that directory.');
-      this.els.sourceLabel.textContent = `${this.source.label} · ${this.source.fileEntries.length.toLocaleString()} relevant files`;
-      this.els.zoneSelect.disabled = true;
-      this.els.load.disabled = true;
-      this.els.worldMap.disabled = true;
+      // Only the small filename index is needed to list catalogued zones.
+      // Clear obsolete 3D entries by key without reading their payloads.
+      void this.cache.clearPrefix('zone:');
+      this.zones = [];
+      this.otherArchives = [];
+      for (const entry of candidates) {
+        const known = Object.prototype.hasOwnProperty.call(ZONE_DISPLAY_NAMES, entry.id) ||
+          source.mapFamilyForZone(entry.id) || (entry.format === 'EQG' && source.files.has(entry.id + '.zon'));
+        (known ? this.zones : this.otherArchives).push(entry);
+      }
+      this.els.zoneSelect.value = '';
+      this.els.zoneBadge.textContent = 'No zone loaded';
+      this.updateZoneOptions();
+      if (!this.zones.length) await this.discoverOtherZones();
+      if (!this.zones.length) throw new Error('No playable zone archives were identified. Select the EverQuest installation root.');
+      this.setStatus('Directory indexed. Choose a zone or open the World Map.', 0);
       this.els.overlay.hidden = false;
-      this.els.overlay.innerHTML = '<div class="eqlzv-spinner"></div><div>Identifying actual zone archives…</div>';
-      const scannedZones = await this.scanZoneArchives(candidates);
-      const scannedKeys = new Set(scannedZones.map(zone => `${zone.format}:${zone.id}`));
-      const knownArchiveFallbacks = candidates
-        .filter(candidate => Object.prototype.hasOwnProperty.call(ZONE_DISPLAY_NAMES, candidate.id))
-        .filter(candidate => this.source.mapFamilyForZone(candidate.id))
-        .filter(candidate => !scannedKeys.has(`${candidate.format}:${candidate.id}`))
-        .map(candidate => ({ ...candidate, scanFallback: true }));
-      this.zones = [...scannedZones, ...knownArchiveFallbacks].sort((a, b) =>
-        a.id.localeCompare(b.id, undefined, { numeric: true }) || (a.format === 'S3D' ? -1 : 1));
-      if (!this.zones.length) throw new Error('No playable zone archives were identified. Make sure the selected folder is the EverQuest installation root.');
-      this.els.sourceLabel.textContent = `${this.source.label} · ${this.source.fileEntries.length.toLocaleString()} relevant files · ${this.zones.length.toLocaleString()} zones`;
-      this.els.zoneSelect.disabled = false;
-      this.populateZones();
-      this.els.worldMap.disabled = !this.worldZoneRecords().length;
-      this.setStatus('Directory indexed. Choose a zone or open the World Map. Firefox’s “Upload Folder” wording is only local read permission.', 0);
-      this.els.overlay.innerHTML = '<div class="eqlzv-welcome"><strong>Directory connected</strong><span>Only archives containing zone geometry are listed. Choose a zone above or open the connected World Map.</span><small>Files remain local to this browser and are not uploaded to EQL Wiki.</small></div>';
+      this.els.overlay.innerHTML = '<div class="eqlzv-welcome"><strong>Directory connected</strong><span>Choose a zone above or open the World Map.</span><small>Files stay in this browser.</small></div>';
     } catch (error) {
       this.showError(error);
+    } finally {
+      this.selectingFolder = false;
     }
   }
 
-  scanZoneArchives(candidates) {
-    if (this.worker) this.worker.terminate();
-    this.worker = new Worker(this.config.workerUrl);
-    const id = ++this.requestId;
-    return new Promise((resolve, reject) => {
-      this.worker.onmessage = (event) => {
-        const msg = event.data || {};
-        if (msg.id && msg.id !== id) return;
-        if (msg.type === 'progress') this.setStatus(msg.message || 'Scanning archives…', msg.value ?? null);
-        else if (msg.type === 'scan-complete') {
-          this.worker.terminate(); this.worker = null;
-          const byKey = new Map(candidates.map(candidate => [`${candidate.format}:${candidate.id}`, candidate]));
-          const zones = (msg.zones || []).map(item => {
-            const original = byKey.get(`${item.format}:${item.id}`);
-            return original ? { ...item, file: original.file } : null;
-          }).filter(Boolean);
-          resolve(zones);
-        } else if (msg.type === 'error') {
-          this.worker.terminate(); this.worker = null;
-          reject(new Error(msg.message || 'Archive scan failed.'));
-        }
-      };
-      this.worker.onerror = (event) => {
-        this.worker?.terminate(); this.worker = null;
-        reject(new Error(event.message || 'The archive scanner crashed.'));
-      };
-      this.worker.postMessage({ id, action: 'scan', candidates: candidates.map(c => ({ id: c.id, format: c.format, file: c.file })) });
-    });
+  updateZoneOptions() {
+    this.els.sourceLabel.textContent = `${this.source.label} · ${this.source.fileEntries.length.toLocaleString()} relevant files · ${this.zones.length.toLocaleString()} zones`;
+    this.els.zoneSelect.disabled = false;
+    this.populateZones();
+    this.els.worldMap.disabled = !this.worldZoneRecords().length;
+  }
+
+  async discoverOtherZones() {
+    const source = this.source;
+    if (!this.otherArchives?.length || this.stopScan) return;
+    this.els.zoneSelect.disabled = true;
+    try {
+      const found = await this.scanZoneArchives(this.otherArchives);
+      if (source !== this.source) return;
+      this.zones.push(...found);
+      this.otherArchives = [];
+      this.setStatus(`Found ${found.length} additional zones.`, 0);
+    } catch (error) {
+      if (source === this.source) this.setStatus(error.message, 0);
+    } finally {
+      if (source === this.source) this.updateZoneOptions();
+    }
+  }
+
+  async scanZoneArchives(candidates) {
+    // Scanning custom archives must never terminate a zone parser or its promise.
+    const worker = new Worker(this.config.workerUrl);
+    const source = this.source;
+    const zones = [];
+    let cancel;
+    this.stopScan = () => cancel?.(new Error('Folder changed.'));
+    try {
+      for (let offset = 0; offset < candidates.length; offset += 32) {
+        const group = candidates.slice(offset, offset + 32);
+        const files = await Promise.all(group.map(async ({ id, format, file }) => ({
+          id, format, file: await materialize(file),
+          zoneFile: format === 'EQG' ? await materialize(source.files.get(id + '.zon')) : undefined
+        })));
+        if (source !== this.source) break;
+        const batch = await new Promise((resolve, reject) => {
+          cancel = reject;
+          worker.onmessage = ({ data }) => {
+            if (data.type === 'scan-complete') resolve(data.zones);
+            if (data.type === 'error') reject(new Error(data.message));
+          };
+          worker.onerror = worker.onmessageerror = () => reject(new Error('Archive scan failed.'));
+          worker.postMessage({ id: offset + 1, action: 'scan', candidates: files });
+        });
+        zones.push(...batch);
+        this.setStatus('Checking additional zone archives…', (offset + group.length) / candidates.length);
+      }
+      return zones;
+    } finally {
+      worker.terminate();
+      this.stopScan = null;
+    }
   }
 
   populateZones() {
@@ -3158,6 +3187,7 @@ export class ZoneViewer {
     let html = '<option value="">Choose zone…</option>';
     if (known.length) html += `<optgroup label="Known EverQuest zones">${options(known)}</optgroup>`;
     if (other.length) html += `<optgroup label="Other playable zone archives">${options(other)}</optgroup>`;
+    if (this.otherArchives?.length) html += '<option value="discover">Find other zones…</option>';
     select.innerHTML = html;
     if (zones.some(zone => `${zone.format}:${zone.id}` === previous)) select.value = previous;
     this.els.load.disabled = !select.value;
@@ -4195,60 +4225,41 @@ export class ZoneViewer {
     this.setWorldMapVisible(false, { silent: true });
     const loadKey = `${zoneRecord.format}:${zoneRecord.id}`;
     const displayName = zoneDisplayName(zoneRecord.id);
+    const revision = this.loadRevision;
+    const stale = () => revision !== this.loadRevision;
     this.els.load.disabled = true;
+    this.currentZoneKey = null;
     try {
-      if (this.currentZoneKey && this.currentZoneKey !== loadKey) {
-        this.cacheEpoch++;
-        await this.cache.clearPrefix('zone:');
-      }
       this.resetLoadedZone();
-      this.mapData = await this.loadLocalMapData(zoneRecord.id);
+      const mapData = await this.loadLocalMapData(zoneRecord.id);
+      if (stale()) return;
+      this.mapData = mapData;
       const files = await this.source.filesForZone(zoneRecord);
+      if (stale()) return;
       if (!files.length) throw new Error(`No files could be resolved for ${zoneRecord.id}.`);
-      const signature = this.source.signature(zoneRecord, files);
-      this.setStatus(`Checking local cache for ${displayName}…`, 0.02);
-      const cached = await this.cache.get(`zone:${signature}`);
-      if (cached?.zoneBuffer && cached.cacheVersion === CACHE_FORMAT_VERSION) {
-        this.setStatus(`Loading cached ${displayName} geometry…`, 0.78);
-        await this.displayParsedZone(cached);
-        this.currentZoneKey = loadKey;
-        this.currentZoneRecord = zoneRecord;
-        this.els.zoneBadge.textContent = `${displayName} · ${zoneRecord.id}`;
-        this.setStatus(`${displayName} (${zoneRecord.format}) loaded from local cache.`, 0);
-        return;
-      }
-      this.setStatus(`Sending ${files.length} ${files.length === 1 ? 'file' : 'files'} to the local parser…`, 0.05);
-      const parsed = await this.parse(zoneRecord, files);
-      parsed.cacheVersion = CACHE_FORMAT_VERSION;
-      const parsedBytes = this.estimateParsedBytes(parsed);
+      const parsed = await this.parse(zoneRecord, files, revision);
+      if (stale()) return;
       await this.displayParsedZone(parsed);
+      if (stale()) return;
       this.currentZoneKey = loadKey;
       this.currentZoneRecord = zoneRecord;
       const placementSummary = parsed.displayStats ? ` ${parsed.displayStats.placedProps} props placed; ${parsed.displayStats.missingPropModels} model references unresolved.` : '';
-      const cacheSummary = parsedBytes > MAX_CACHE_BYTES ? ' Large-zone cache skipped to avoid duplicating its memory footprint.' : '';
       this.els.zoneBadge.textContent = `${displayName} · ${zoneRecord.id}`;
-      this.setStatus(`${displayName} (${zoneRecord.format}) loaded.${placementSummary}${cacheSummary}`, 0);
-
-      // Cache only moderate payloads, after the scene is already usable. Large
-      // IndexedDB writes duplicate ArrayBuffers and can make a successful load
-      // appear frozen for several seconds.
-      if (parsedBytes <= MAX_CACHE_BYTES) {
-        const epoch = this.cacheEpoch;
-        setTimeout(() => {
-          if (epoch === this.cacheEpoch && this.currentZoneKey === loadKey) {
-            this.cache.set(`zone:${signature}`, parsed).catch(error => console.warn('[EQLZoneViewer] Cache write failed', error));
-          }
-        }, 0);
-      }
+      this.setStatus(`${displayName} (${zoneRecord.format}) loaded.${placementSummary}`, 0);
     } catch (error) {
-      this.showError(error);
+      if (!stale()) this.showError(error);
     } finally {
       this.els.load.disabled = !this.els.zoneSelect.value;
     }
   }
 
   resetLoadedZone() {
+    this.routes?.reset();
     this.fp?.deactivate();
+    this.fp?.setScene(null);
+    this.displayStats = {};
+    this.parserStats = {};
+    clearTimeout(this.gotoPreviewTimer);
     this.terminateNavigationWorker();
     this.clearNavigationGuide();
     this.clearLocationPillars();
@@ -4356,28 +4367,30 @@ export class ZoneViewer {
     return result;
   }
 
-  parse(zoneRecord, files) {
-    if (this.worker) this.worker.terminate();
-    this.worker = new Worker(this.config.workerUrl);
+  async parse(zoneRecord, files, revision = this.loadRevision) {
+    if (revision !== this.loadRevision) return null;
+    const worker = new Worker(this.config.workerUrl);
     const id = ++this.requestId;
-    return new Promise((resolve, reject) => {
-      this.worker.onmessage = (event) => {
-        const msg = event.data || {};
-        if (msg.id && msg.id !== id) return;
-        if (msg.type === 'progress') this.setStatus(msg.message || 'Parsing…', msg.value ?? null);
-        else if (msg.type === 'complete') { this.worker.terminate(); this.worker = null; resolve(msg); }
-        else if (msg.type === 'error') { this.worker.terminate(); this.worker = null; reject(new Error(msg.message || 'Zone parser failed.')); }
-      };
-      this.worker.onerror = (event) => { this.worker?.terminate(); this.worker = null; reject(new Error(event.message || 'The local parser worker crashed.')); };
-      this.worker.postMessage({
-        id,
-        action: 'parse',
-        zone: zoneRecord.id,
-        format: zoneRecord.format,
-        files,
-        options: { maxObjectModels: 1000 }
+    let timer;
+    try {
+      return await new Promise((resolve, reject) => {
+        this.abortParser = () => reject(new Error('Zone selection changed.'));
+        timer = setTimeout(() => reject(new Error('Zone parsing timed out. Try another zone.')), 90000);
+        worker.onmessage = ({ data: msg }) => {
+          if (msg.id && msg.id !== id) return;
+          if (msg.type === 'progress') this.setStatus(msg.message || 'Parsing…', msg.value ?? null);
+          else if (msg.type === 'complete') resolve(msg);
+          else if (msg.type === 'error') reject(new Error(msg.message || 'Zone parser failed.'));
+        };
+        worker.onerror = worker.onmessageerror = event => reject(new Error(event.message || 'The local parser worker crashed.'));
+        worker.postMessage({ id, action: 'parse', zone: zoneRecord.id, format: zoneRecord.format, files,
+          options: { maxObjectModels: 1000 } });
       });
-    });
+    } finally {
+      clearTimeout(timer);
+      worker.terminate();
+      this.abortParser = null;
+    }
   }
 
   parseGltf(buffer) {
@@ -4542,7 +4555,7 @@ export class ZoneViewer {
         clone.name = mesh.name;
         clone.matrixAutoUpdate = false;
         clone.matrix.copy(mesh.matrixWorld);
-        clone.userData = { ...mesh.userData, eqlProp: false, eqlCollision: true };
+        clone.userData = { ...mesh.userData, eqlProp: false };
         clone.frustumCulled = true;
         fallback.push(clone);
         return;
@@ -4556,6 +4569,7 @@ export class ZoneViewer {
         matrix: new THREE.Matrix4(),
         center,
         prop: false,
+        collision: mesh.userData.eqlCollision !== false,
         sourceMeshes: 1
       });
     });
@@ -4700,7 +4714,7 @@ export class ZoneViewer {
     for (const record of records) {
       const cellX = Math.floor(record.center.x / cellSize);
       const cellZ = Math.floor(record.center.z / cellSize);
-      const key = `${this.materialBatchId(record.material)}|${this.geometryBatchSignature(record.geometry)}|${cellX}:${cellZ}`;
+      const key = `${record.collision !== false}|${this.materialBatchId(record.material)}|${this.geometryBatchSignature(record.geometry)}|${cellX}:${cellZ}`;
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key).push(record);
     }
@@ -4823,7 +4837,7 @@ export class ZoneViewer {
     const mesh = new THREE.Mesh(merged, material);
     mesh.name = `${isProp ? 'prop' : 'zone'}-merged-${batchNumber}`;
     mesh.userData.eqlProp = isProp;
-    mesh.userData.eqlCollision = !isProp;
+    mesh.userData.eqlCollision = !isProp && records[0].collision !== false;
     mesh.userData.eqlSourceMeshes = records.reduce((sum, record) => sum + (record.sourceMeshes || 1), 0);
     mesh.userData.eqlInstances = records.length;
     mesh.userData.eqlTriangles = records.reduce((sum, record) => {
@@ -4841,18 +4855,11 @@ export class ZoneViewer {
     mesh.matrixAutoUpdate = false;
     mesh.matrix.copy(record.matrix);
     mesh.userData.eqlProp = isProp;
-    mesh.userData.eqlCollision = !isProp;
+    mesh.userData.eqlCollision = !isProp && record.collision !== false;
     mesh.userData.eqlSourceMeshes = record.sourceMeshes || 1;
     mesh.userData.eqlInstances = 1;
     mesh.userData.eqlTriangles = Math.floor((record.geometry.index?.count || record.geometry.attributes.position.count) / 3);
     return mesh;
-  }
-
-  estimateParsedBytes(parsed) {
-    let bytes = parsed?.zoneBuffer?.byteLength || 0;
-    for (const buffer of Object.values(parsed?.objects || {})) bytes += buffer?.byteLength || 0;
-    for (const buffer of Object.values(parsed?.textures || {})) bytes += buffer?.byteLength || 0;
-    return bytes;
   }
 
   measureScene(placedProps = 0) {
@@ -5337,7 +5344,12 @@ export class ZoneViewer {
     root.traverse(obj => {
       if (!obj.isMesh) return;
       obj.userData.eqlProp = isProp;
-      obj.userData.eqlCollision = !isProp;
+      let collision = !isProp;
+      for (let node = obj; collision && node; node = node.parent) {
+        if (node.userData?.passThrough === true || node.userData?.eqlCollision === false) collision = false;
+        if (node === root) break;
+      }
+      obj.userData.eqlCollision = collision;
       obj.frustumCulled = true;
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       obj.material = Array.isArray(obj.material) ? mats.map(cloneOnce) : cloneOnce(mats[0]);
@@ -5462,9 +5474,10 @@ export class ZoneViewer {
       const filename = normalizeName(path);
       const stem = fileStem(filename);
       const entry = { path, buffer };
-      map.set(filename, entry);
-      map.set(stem, entry);
-      map.set(stem.replace(/_[0-9]+$/, ''), entry);
+      const base = stem.replace(/_mdf.*$/i, '');
+      for (const key of [filename, stem, base, stem.replace(/_[0-9]+$/, ''), base.replace(/_[0-9]+$/, '')]) {
+        if (!map.has(key)) map.set(key, entry);
+      }
     }
     return map;
   }
@@ -6201,7 +6214,7 @@ export class ZoneViewer {
       let marker = byPosition.get(key);
       if (!marker) {
         const target = this.eqMapToThree(point.x, point.y, point.z);
-        const ground = this.findGroundPointAt(target.x, target.z, target.y + 24) || target;
+        const ground = this.findGroundPointAt(target.x, target.z, target.y) || target;
         marker = { ground, labels: [], rawLabels: [] };
         byPosition.set(key, marker);
       }
@@ -6516,7 +6529,7 @@ export class ZoneViewer {
         start: { x: start.x, y: start.y, z: start.z },
         goal: { x: goal.x, y: goal.y, z: goal.z },
         playerRadius: this.fp?.playerRadius || 2.25,
-        jumpHeight: this.fp?.jumpHeight || 10,
+        jumpHeight: MAX_NAVIGATION_CLIMB_Z,
         maxMs: NAVIGATION_PATH_MAX_TOTAL_MS
       });
     });
@@ -6530,8 +6543,7 @@ export class ZoneViewer {
     for (const surface of surfaces) {
       const candidate = new THREE.Vector3(surface.x, surface.y, surface.z);
       if (previous) {
-        const rise = candidate.y - previous.y;
-        if (rise > this.fp.jumpHeight + 1.5 || rise < -this.fp.maxDrop - 2) continue;
+        if (!canUseDropSurface(previous.y, candidate.y, surfaces)) continue;
         if (this.navigationSegmentBlocked(previous, candidate)) continue;
       }
       const heightCost = Math.abs(candidate.y - expectedY) * 2.4;
@@ -6636,8 +6648,7 @@ export class ZoneViewer {
     result[0].copy(requestStart);
     const last = result[result.length - 1];
     if (last.distanceToSquared(goal) > 0.5) {
-      const rise = goal.y - last.y;
-      if (rise > this.fp.jumpHeight + 1.5 || rise < -this.fp.maxDrop - 2 || this.navigationSegmentBlocked(last, goal)) return null;
+      if (!canTraverseElevation(last.y, goal.y) || this.navigationSegmentBlocked(last, goal)) return null;
       result.push(goal.clone());
     } else {
       last.copy(goal);
@@ -6653,6 +6664,8 @@ export class ZoneViewer {
 
   cancelNavigationPathBuild(message = 'Path calculation cancelled. The destination marker remains visible.') {
     if (!this.navigationBuildActive) return;
+    this.routes.cancel();
+    if (this.navigationTarget) this.navigationTarget.follow = false;
     const activeIds = [...this.navigationWorkerPending.keys()];
     for (const id of activeIds) this.navigationWorker?.postMessage({ action: 'cancel', id });
     for (const id of activeIds) {
@@ -6670,6 +6683,8 @@ export class ZoneViewer {
   }
 
   clearNavigationGuide() {
+    this.routes?.cancel();
+    this.routeState = { status: 'idle' };
     for (const id of this.navigationWorkerPending.keys()) this.navigationWorker?.postMessage({ action: 'cancel', id });
     for (const pending of this.navigationWorkerPending.values()) pending.resolve(null);
     this.navigationWorkerPending.clear();
@@ -6681,6 +6696,7 @@ export class ZoneViewer {
     this.setNavigationBuildActive(false);
     this.navigationTarget = null;
     this.navigationPath = [];
+    this.ribbon = null;
     if (this.navigationGuideGroup) this.clearSceneGroup(this.navigationGuideGroup);
     if (this.els?.navigationLabel) {
       this.els.navigationLabel.hidden = true;
@@ -6692,11 +6708,12 @@ export class ZoneViewer {
     if (this.mode === 'first' && this.perspective && this.fp) {
       const foot = this.perspective.position.clone();
       foot.y -= this.fp.eyeHeight;
-      return this.findGroundPointAt(foot.x, foot.z, foot.y + this.fp.maxStepUp + 2) || foot;
+      return this.findGroundPointAt(foot.x, foot.z, foot.y) || foot;
     }
     if (this.lastFirstPersonPose?.position) {
       const pose = this.lastFirstPersonPose.position.clone();
-      return this.findGroundPointAt(pose.x, pose.z, pose.y + this.fp.maxStepUp + 2) || pose;
+      pose.y -= this.fp.eyeHeight;
+      return this.findGroundPointAt(pose.x, pose.z, pose.y) || pose;
     }
     const spawn = this.findFirstPersonSpawn();
     spawn.y -= this.fp.eyeHeight;
@@ -6804,167 +6821,14 @@ export class ZoneViewer {
     return Boolean(hit && hit.distance < distance + this.fp.playerRadius * 0.35);
   }
 
+  // The shared guard tries a verified direct walk and a worker-built mesh
+  // first. Only the small map-line fallback is projected here, then validated
+  // by that same guard before the path can reach the renderer.
   async findNavigationPath(start, goal, token) {
-    const directDistance = Math.hypot(goal.x - start.x, goal.z - start.z);
-    const progress = (value, message) => {
-      if (token !== this.navigationBuildToken) return;
-      this.setStatus(`${message} You can keep moving.`, clamp(value, 0.01, 0.98));
-    };
-
-    // The expensive graph search now runs in a dedicated worker against the
-    // loaded EQ map lines. The render thread only packs the map cooperatively
-    // and projects the small, smoothed result back onto collision geometry.
-    try {
-      progress(0.02, 'Preparing background pathfinding…');
-      const ready = await this.prepareNavigationWorkerMap(token);
-      if (ready && token === this.navigationBuildToken) {
-        const workerResult = await this.requestNavigationWorkerRoute(start, goal, token);
-        if (workerResult && token === this.navigationBuildToken) {
-          const projected = await this.projectWorkerNavigationPath(workerResult, start, goal, token);
-          if (projected?.length) return projected;
-        }
-      }
-    } catch (error) {
-      console.warn('[EQLZoneViewer] Background navigation worker failed; using bounded fallback.', error);
-    }
-    if (token !== this.navigationBuildToken) return null;
-
-    // Fast direct and dog-leg checks remain useful when a zone has no local
-    // map or when its map lines are too incomplete for worker routing.
-    const deadline = performance.now() + Math.min(12000, NAVIGATION_PATH_MAX_TOTAL_MS);
-    const projected = await this.findProjectedNavigationFallback(start, goal, token, progress, 0.08, 0.42, deadline);
-    if (projected?.length) return projected;
-    if (token !== this.navigationBuildToken || performance.now() >= deadline) return null;
-
-    // Do not fall back to the old full collision-grid A* here. Even when
-    // cooperatively sliced, individual raycasts against a monolithic legacy
-    // zone mesh can stall the render thread. The worker route and the small
-    // projected dog-leg checks are the complete interactive path pipeline.
-    return null;
-  }
-
-  async findNavigationPathAttempt(start, goal, attempt, token, deadline, progress, attemptNumber, attemptCount) {
-    const cell = attempt.cell;
-    const minX = Math.max(this.currentBounds.min.x - cell, Math.min(start.x, goal.x) - attempt.margin);
-    const maxX = Math.min(this.currentBounds.max.x + cell, Math.max(start.x, goal.x) + attempt.margin);
-    const minZ = Math.max(this.currentBounds.min.z - cell, Math.min(start.z, goal.z) - attempt.margin);
-    const maxZ = Math.min(this.currentBounds.max.z + cell, Math.max(start.z, goal.z) + attempt.margin);
-    const columns = Math.max(2, Math.floor((maxX - minX) / cell) + 1);
-    const rows = Math.max(2, Math.floor((maxZ - minZ) / cell) + 1);
-    if (columns * rows > NAVIGATION_PATH_MAX_GRID_CELLS) return null;
-    const toGrid = point => ({
-      ix: clamp(Math.round((point.x - minX) / cell), 0, columns - 1),
-      iz: clamp(Math.round((point.z - minZ) / cell), 0, rows - 1)
-    });
-    const toWorld = (ix, iz) => ({ x: minX + ix * cell, z: minZ + iz * cell });
-    const surfaceCache = new Map();
-    const segmentCache = new Map();
-    const startGrid = toGrid(start);
-    const goalGrid = toGrid(goal);
-    const startWorld = { x: start.x, z: start.z };
-    const goalWorld = { x: goal.x, z: goal.z };
-    const startSurface = { ...startWorld, y: start.y, normalY: 1 };
-    const goalSurface = { ...goalWorld, y: goal.y, normalY: 1 };
-    const heightBand = value => Math.round(value / Math.max(3, cell * 0.3));
-    const stateKey = (ix, iz, y) => `${ix}:${iz}:${heightBand(y)}`;
-    const segmentKey = (from, to) => {
-      const quantize = value => Math.round(value * 0.2);
-      return `${quantize(from.x)},${quantize(from.y)},${quantize(from.z)}>${quantize(to.x)},${quantize(to.y)},${quantize(to.z)}`;
-    };
-    const segmentBlocked = (from, to) => {
-      const key = segmentKey(from, to);
-      if (segmentCache.has(key)) return segmentCache.get(key);
-      const blocked = this.navigationSegmentBlocked(from, to);
-      if (segmentCache.size < 40000) segmentCache.set(key, blocked);
-      return blocked;
-    };
-    const heap = new WorldRouteHeap();
-    const scores = new Map();
-    const parents = new Map();
-    const states = new Map();
-    const startKey = stateKey(startGrid.ix, startGrid.iz, startSurface.y);
-    const startState = { ix: startGrid.ix, iz: startGrid.iz, point: new THREE.Vector3(startSurface.x, startSurface.y, startSurface.z), key: startKey, score: 0 };
-    states.set(startKey, startState);
-    scores.set(startKey, 0);
-    heap.push(startState, 0);
-    const directions = [
-      [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
-      [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]
-    ];
-    let goalKey = null;
-    let expanded = 0;
-    let sliceStartedAt = performance.now();
-    const maybeYield = async force => {
-      const now = performance.now();
-      if (!force && now - sliceStartedAt < NAVIGATION_PATH_TIME_SLICE_MS) return true;
-      const fraction = Math.min(1, expanded / Math.max(1, attempt.maxStates));
-      const progressValue = attempt.progressStart + (attempt.progressEnd - attempt.progressStart) * fraction;
-      progress(progressValue, `Finding path · pass ${attemptNumber}/${attemptCount} · ${expanded.toLocaleString()} nodes checked…`);
-      await yieldToBrowser();
-      sliceStartedAt = performance.now();
-      return token === this.navigationBuildToken && sliceStartedAt < deadline;
-    };
-
-    while (heap.size && expanded++ < attempt.maxStates) {
-      if (token !== this.navigationBuildToken || performance.now() >= deadline) return null;
-      if (!(await maybeYield(false))) return null;
-      const current = heap.pop();
-      const currentScore = scores.get(current.key);
-      if (currentScore === undefined || Math.abs(currentScore - current.score) > 0.0001) continue;
-      const goalCellDistance = Math.max(Math.abs(current.ix - goalGrid.ix), Math.abs(current.iz - goalGrid.iz));
-      if (goalCellDistance <= 1 && Math.abs(current.point.y - goalSurface.y) <= this.fp.jumpHeight + 1 && !segmentBlocked(current.point, goal)) {
-        goalKey = current.key;
-        break;
-      }
-
-      for (const [dx, dz, multiplier] of directions) {
-        const ix = current.ix + dx;
-        const iz = current.iz + dz;
-        if (ix < 0 || ix >= columns || iz < 0 || iz >= rows) continue;
-        const world = toWorld(ix, iz);
-        const surfaces = this.navigationSurfacesAt(world.x, world.z, `${ix}:${iz}`, surfaceCache);
-        if (!(await maybeYield(false))) return null;
-        if (!surfaces.length) continue;
-        const usableSurfaces = surfaces
-          .filter(surface => {
-            const rise = surface.y - current.point.y;
-            return rise <= this.fp.jumpHeight + 0.75 && rise >= -this.fp.maxDrop;
-          })
-          .sort((left, right) => Math.abs(left.y - current.point.y) - Math.abs(right.y - current.point.y))
-          .slice(0, NAVIGATION_PATH_SURFACES_PER_CELL);
-        for (const surface of usableSurfaces) {
-          const rise = surface.y - current.point.y;
-          const nextPoint = new THREE.Vector3(surface.x, surface.y, surface.z);
-          if (segmentBlocked(current.point, nextPoint)) continue;
-          if (!(await maybeYield(false))) return null;
-          const key = stateKey(ix, iz, surface.y);
-          const slopePenalty = (1 - surface.normalY) * cell * 1.8;
-          const jumpPenalty = rise > this.fp.maxStepUp ? 12 + rise * 2 : Math.max(0, rise) * 0.4;
-          const dropPenalty = rise < -this.fp.maxStepUp ? Math.abs(rise) * 0.18 : 0;
-          const nextScore = currentScore + cell * multiplier + slopePenalty + jumpPenalty + dropPenalty;
-          if (scores.has(key) && scores.get(key) <= nextScore) continue;
-          const state = { ix, iz, point: nextPoint, key, score: nextScore };
-          scores.set(key, nextScore);
-          states.set(key, state);
-          parents.set(key, current.key);
-          const heuristic = Math.hypot(goal.x - nextPoint.x, goal.z - nextPoint.z) + Math.abs(goal.y - nextPoint.y) * 0.35;
-          heap.push(state, nextScore + heuristic);
-        }
-      }
-    }
-    await maybeYield(true);
-    if (!goalKey) return null;
-    const points = [goal.clone()];
-    let key = goalKey;
-    while (key) {
-      const state = states.get(key);
-      if (state) points.push(state.point.clone());
-      if (key === startKey) break;
-      key = parents.get(key);
-    }
-    points.push(start.clone());
-    points.reverse();
-    return this.simplifyNavigationPath(points);
+    if (!await this.prepareNavigationWorkerMap(token) || token !== this.navigationBuildToken) return null;
+    const result = await this.requestNavigationWorkerRoute(start, goal, token);
+    if (!result || token !== this.navigationBuildToken) return null;
+    return this.projectWorkerNavigationPath(result, start, goal, token);
   }
 
   simplifyNavigationPath(points) {
@@ -7016,8 +6880,16 @@ export class ZoneViewer {
     return geometry;
   }
 
-  addNavigationPath(points) {
+  replaceNavigationPath(points) {
+    if (this.ribbon) {
+      this.navigationGuideGroup.remove(this.ribbon);
+      this.clearSceneGroup(this.ribbon);
+      this.ribbon = null;
+    }
     this.navigationPath = points.map(point => point.clone());
+    if (points.length < 2) return;
+    this.ribbon = new THREE.Group();
+    this.navigationGuideGroup.add(this.ribbon);
     const glowMaterial = new THREE.MeshBasicMaterial({
       color: 0x9b6810,
       transparent: true,
@@ -7044,7 +6916,7 @@ export class ZoneViewer {
     core.userData.eqlCollision = false;
     glow.name = 'navigation-golden-path-glow';
     core.name = 'navigation-golden-path';
-    this.navigationGuideGroup.add(glow, core);
+    this.ribbon.add(glow, core);
 
     const chevronPositions = [];
     let carry = 0;
@@ -7088,7 +6960,7 @@ export class ZoneViewer {
       const chevrons = new THREE.Mesh(geometry, material);
       chevrons.renderOrder = 912;
       chevrons.userData.eqlCollision = false;
-      this.navigationGuideGroup.add(chevrons);
+      this.ribbon.add(chevrons);
     }
   }
 
@@ -7113,78 +6985,58 @@ export class ZoneViewer {
     element.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
   }
 
-  async projectNavigationWaypoints(waypoints, token, progress, progressStart, progressEnd, deadline) {
-    const result = [];
-    const sampleSpacing = 12;
-    let totalSamples = 0;
-    for (let segmentIndex = 1; segmentIndex < waypoints.length; segmentIndex++) {
-      totalSamples += Math.max(1, Math.ceil(Math.hypot(
-        waypoints[segmentIndex].x - waypoints[segmentIndex - 1].x,
-        waypoints[segmentIndex].z - waypoints[segmentIndex - 1].z
-      ) / sampleSpacing));
+  refreshWalkingRoute(now) {
+    const target = this.navigationTarget;
+    if (!target?.follow || this.fp.fly || this.navigationBuildActive || now < target.nextCheck) return;
+    target.nextCheck = now + 140;
+    const foot = this.perspective.position.clone();
+    foot.y -= this.fp.eyeHeight;
+    if (target.lastFoot.distanceToSquared(foot) < 16) return;
+    if (foot.distanceToSquared(target.ground) <= 36) {
+      this.replaceNavigationPath([]);
+      target.follow = false;
+      this.setStatus(`Reached ${target.label}.`, 0);
+      return;
     }
-    let completedSamples = 0;
-    let sliceStartedAt = performance.now();
-    for (let segmentIndex = 1; segmentIndex < waypoints.length; segmentIndex++) {
-      const from = waypoints[segmentIndex - 1];
-      const to = waypoints[segmentIndex];
-      const flatDistance = Math.hypot(to.x - from.x, to.z - from.z);
-      const steps = Math.max(1, Math.ceil(flatDistance / sampleSpacing));
-      for (let step = segmentIndex === 1 ? 0 : 1; step <= steps; step++) {
-        if (token !== this.navigationBuildToken || performance.now() >= deadline) return null;
-        const t = step / steps;
-        const x = THREE.MathUtils.lerp(from.x, to.x, t);
-        const z = THREE.MathUtils.lerp(from.z, to.z, t);
-        const preferredY = THREE.MathUtils.lerp(from.y, to.y, t) + this.fp.jumpHeight + 3;
-        const ground = this.findGroundPointAt(x, z, preferredY);
-        if (!ground) return null;
-        const previous = result[result.length - 1];
-        if (previous) {
-          const rise = ground.y - previous.y;
-          if (rise > this.fp.jumpHeight + 0.75 || rise < -this.fp.maxDrop) return null;
-          if (this.navigationSegmentBlocked(previous, ground)) return null;
-        }
-        result.push(ground);
-        completedSamples++;
-        if (performance.now() - sliceStartedAt >= NAVIGATION_PATH_TIME_SLICE_MS) {
-          const fraction = completedSamples / Math.max(1, totalSamples);
-          progress(progressStart + (progressEnd - progressStart) * fraction, 'Checking a fast collision-safe route…');
-          await yieldToBrowser();
-          sliceStartedAt = performance.now();
-        }
-      }
+    const tail = remainingRoute(this.navigationPath, foot);
+    if (tail) {
+      target.lastFoot.copy(foot);
+      if (tail !== this.navigationPath) this.replaceNavigationPath(tail);
+      return;
     }
-    return result.length >= 2 ? this.simplifyNavigationPath(result) : null;
+    // Only walking off the proven route requires another query. Keep the
+    // previous line visible while the worker checks the new starting point.
+    if (now < target.nextSearch) return;
+    target.lastFoot.copy(foot);
+    target.nextSearch = now + 500;
+    this.buildWalkingRoute(target, this.navigationStartPoint(), false);
   }
 
-  async findProjectedNavigationFallback(start, goal, token, progress, progressStart = 0.03, progressEnd = 0.22, deadline = Infinity) {
-    const delta = goal.clone().sub(start).setY(0);
-    const distance = delta.length();
-    if (distance < 0.01) return [start.clone(), goal.clone()];
-    const forward = delta.clone().normalize();
-    const side = new THREE.Vector3(-forward.z, 0, forward.x);
-    const quarter = start.clone().lerp(goal, 0.34);
-    const threeQuarter = start.clone().lerp(goal, 0.66);
-    const lateral = Math.max(35, Math.min(220, distance * 0.16));
-    const offsets = [0, lateral, -lateral, lateral * 1.8, -lateral * 1.8];
-    for (let index = 0; index < offsets.length; index++) {
-      if (token !== this.navigationBuildToken || performance.now() >= deadline) return null;
-      const offset = offsets[index];
-      const waypoints = offset === 0
-        ? [start, goal]
-        : [
-            start,
-            quarter.clone().addScaledVector(side, offset),
-            threeQuarter.clone().addScaledVector(side, offset),
-            goal
-          ];
-      const sliceStart = progressStart + (progressEnd - progressStart) * (index / offsets.length);
-      const sliceEnd = progressStart + (progressEnd - progressStart) * ((index + 1) / offsets.length);
-      const projected = await this.projectNavigationWaypoints(waypoints, token, progress, sliceStart, sliceEnd, deadline);
-      if (projected?.length) return projected;
-      await yieldToBrowser();
+  async buildWalkingRoute(target, start, teleport) {
+    const token = ++this.navigationBuildToken;
+    this.setNavigationBuildActive(true);
+    this.setStatus(`Finding a path to ${target.label}…`, 0.01);
+    this.updateNavigationOverlay();
+    this.requestRender();
+    await nextBrowserFrame();
+    if (token !== this.navigationBuildToken) return false;
+    const routePromise = this.findNavigationPath(start.clone(), target.ground, token);
+    if (teleport) this.teleportToNavigationTarget(target.ground, target.label);
+    const route = await routePromise;
+    if (token !== this.navigationBuildToken) return false;
+    this.setNavigationBuildActive(false);
+    this.replaceNavigationPath(route || []);
+    if (route?.length >= 2) {
+      const distance = route.slice(1).reduce((sum, point, index) => sum + point.distanceTo(route[index]), 0);
+      this.setStatus(`Path to ${target.label} ready · ${Math.round(distance).toLocaleString()} units.`, 0);
+    } else {
+      target.follow = false;
+      this.setStatus(`No verified path to ${target.label}. The destination is marked.`, 0);
     }
-    return null;
+    this.updateNamedMobLabels();
+    this.updateNavigationOverlay();
+    this.requestRender();
+    return true;
   }
 
   teleportToNavigationTarget(ground, label) {
@@ -7218,8 +7070,8 @@ export class ZoneViewer {
     }
 
     if (this.mapFileVisible) this.setGameMapVisible(false, false);
-    const start = this.navigationStartPoint();
     if (this.mode !== 'first') this.setMode('first');
+    const start = this.navigationStartPoint();
     matches.sort((left, right) => {
       const leftPosition = this.eqMapToThree(left.point.x, left.point.y, left.point.z);
       const rightPosition = this.eqMapToThree(right.point.x, right.point.y, right.point.z);
@@ -7227,42 +7079,21 @@ export class ZoneViewer {
     });
     const selected = matches[0];
     const target = this.eqMapToThree(selected.point.x, selected.point.y, selected.point.z);
-    const ground = this.findGroundPointAt(target.x, target.z, target.y + 35) || target.clone();
+    const ground = this.findGroundPointAt(target.x, target.z, target.y) || target.clone();
     const targetKey = `${selected.label}:${ground.x.toFixed(2)}:${ground.y.toFixed(2)}:${ground.z.toFixed(2)}`;
-    if (this.navigationTarget?.key === targetKey) {
-      if (options.teleport) this.teleportToNavigationTarget(ground, selected.label);
+    if (this.navigationTarget?.key === targetKey && (this.navigationBuildActive || this.navigationPath.length >= 2)) {
+      if (options.teleport) {
+        this.navigationTarget.follow = false;
+        this.teleportToNavigationTarget(ground, selected.label);
+      }
       return true;
     }
     this.clearNavigationGuide();
-    const token = this.navigationBuildToken;
-    this.navigationTarget = { key: targetKey, label: selected.label, point: target.clone(), ground: ground.clone(), requestStart: start.clone() };
+    this.navigationTarget = { key: targetKey, label: selected.label, point: target.clone(), ground: ground.clone(),
+      lastFoot: start.clone(), follow: !options.teleport, nextCheck: 0, nextSearch: 0 };
     this.addNavigationBeam(ground, selected.label);
-    this.lastPick = ground.clone();
     this.els.gotoNpc.value = selected.label;
-    this.setNavigationBuildActive(true);
-    this.setStatus(`Preparing a background path to ${selected.label} from your request position… You can keep moving while it calculates.`, 0.01);
-    this.updateNavigationOverlay();
-    this.requestRender();
-    await nextBrowserFrame();
-
-    const routePromise = this.findNavigationPath(this.navigationTarget.requestStart.clone(), ground, token);
-    if (options.teleport) this.teleportToNavigationTarget(ground, selected.label);
-    const route = await routePromise;
-    if (token !== this.navigationBuildToken) return false;
-    this.setNavigationBuildActive(false);
-    if (route?.length >= 2) {
-      this.addNavigationPath(route);
-      const distance = route.slice(1).reduce((sum, point, index) => sum + point.distanceTo(route[index]), 0);
-      const moved = options.teleport ? ' · camera moved to destination' : '';
-      this.setStatus(`Path to ${selected.label} ready · ${Math.round(distance).toLocaleString()} units${moved}.`, 0);
-    } else {
-      const moved = options.teleport ? ' You were still moved to the marked location.' : '';
-      this.setStatus(`The destination beam marks ${selected.label}, but no collision-valid grounded path could be built.${moved}`, 0);
-    }
-    this.updateNamedMobLabels();
-    this.updateNavigationOverlay();
-    this.requestRender();
-    return true;
+    return this.buildWalkingRoute(this.navigationTarget, start, options.teleport);
   }
 
   updateNamedMobLabels() {
@@ -7716,11 +7547,13 @@ export class ZoneViewer {
 
   findFirstPersonSpawn() {
     if (this.lastPick) {
-      const ground = this.findGroundPointAt(this.lastPick.x, this.lastPick.z, this.lastPick.y + 20) || this.lastPick.clone();
+      const ground = this.findGroundPointAt(this.lastPick.x, this.lastPick.z, this.lastPick.y) || this.lastPick.clone();
       return ground.add(new THREE.Vector3(0, this.fp.eyeHeight, 0));
     }
 
-    const candidates = [eqToThree(0, 0, 0)];
+    const safe = this.mapData?.points?.find(point => /\b(?:succor|safe[ _]*point)\b/i.test(point.label || ''));
+    const candidates = safe ? [this.eqMapToThree(safe.x, safe.y, safe.z)] : [];
+    candidates.push(eqToThree(0, 0, 0));
     if (this.mapData) {
       let nearest = null;
       let nearestDistance = Infinity;
@@ -7741,7 +7574,7 @@ export class ZoneViewer {
     candidates.push(this.currentBounds.getCenter(new THREE.Vector3()));
 
     for (const candidate of candidates) {
-      const ground = this.findGroundPointAt(candidate.x, candidate.z, candidate.y + 100);
+      const ground = this.findGroundPointAt(candidate.x, candidate.z, candidate.y);
       if (ground) return ground.add(new THREE.Vector3(0, this.fp.eyeHeight, 0));
     }
     const center = this.currentBounds.getCenter(new THREE.Vector3());
@@ -7824,6 +7657,7 @@ export class ZoneViewer {
       this.lastTime = now;
       if (!this.mapFileVisible && this.mode === 'first') {
         this.fp.update(dt);
+        this.refreshWalkingRoute(now);
         this.captureFirstPersonPose();
         this.updateFirstPersonEnvironment(false, now);
         this.updateCoordinateHud(false, now);
