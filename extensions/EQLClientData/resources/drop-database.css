@@ -28,17 +28,21 @@
 .eql-drop-observed-item {
     color: #aeb6c1 !important;
 }
+/* Leave rates, source links and links inside item cards at their original weight. */
+.eql-mobpage .eql-drop-clean-item a:not(.hb a, .itembg a, .itemdata a),
+.eql-mobpage .eql-drop-observed-item a,
+.eql-drop-table a.eql-drop-item-link {
+    font-weight: 700;
+}
 /* Special-page rules read the skin variables even when this module loads last. */
 .eql-drop-table a.eql-drop-item-link {
-    --eql-link: #a6b3c0;
+    --eql-link: #a3b5c8;
     --eql-gold: #bbc5ce;
 }
 .eql-mobpage .eql-drop-observed-item a,
 .eql-drop-table a.eql-drop-item-link {
-    color: #a6b3c0 !important;
-    text-decoration: underline;
-    text-decoration-color: rgb(166 179 192 / 48%);
-    text-underline-offset: 0.16em;
+    color: #a3b5c8 !important;
+    text-decoration: none !important;
 }
 .eql-mobpage .eql-drop-observed-item a.new,
 .eql-mobpage .eql-drop-clean-item a.new,
@@ -46,13 +50,11 @@
     --eql-link-new: #bfa9a9;
     --eql-link-new-hover: #cbb8b8;
     color: var(--eql-link-new) !important;
-    text-decoration: underline dashed;
-    text-decoration-color: rgb(191 169 169 / 65%);
+    text-decoration: underline dotted rgb(191 169 169 / 72%) !important;
     text-underline-offset: 0.18em;
 }
-.eql-mobpage .eql-drop-observed-item a:hover,
-.eql-drop-table a.eql-drop-item-link:hover {
-    text-decoration: underline;
+.eql-mobpage .eql-drop-observed-item a:not(.new):hover {
+    color: #bbc5ce !important;
 }
 .eql-drop-observed {
     font-size: 0.88em;

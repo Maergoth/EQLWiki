@@ -77,8 +77,10 @@ and case variants from older cached responses and retains the authored link,
 rate and hover when one is present. A colon in an ordinary item name can
 match a main-space article such as **Staff of Elemental Mastery: Water**.
 
-Automatic item links use a gray label with a blue tint and a subtle underline.
-When the page is missing, a red tint and dashed underline indicate a link
+Item links are bold in loot lists and the database item column. Report
+percentages keep their regular weight. Automatic links use blue-gray
+(`#A3B5C8`) without an underline.
+When the page is missing, a red tint and dotted underline indicate a link
 to create the named article. Signed-out readers first sign in and return to
 the editor. The database checks page existence in batches. Only plain names
 without a resolved report need an additional batched page check in the browser.
