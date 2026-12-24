@@ -27,6 +27,16 @@ reload, as with any refreshed recent snapshot.
 
 ## Transaction and read contracts
 
+With [optional observation details](CLIENT_API.md#adding-missing-details),
+an answer fills blank fields under the existing ingestion and projection locks.
+The writer moves an eligible report between instance scopes using its existing
+item identity, quantity, timestamps and public credit. It adjusts both scope
+totals and distinct actor memberships. A previously missing zone can admit an
+explicit corpse report once. Inferred sources and quarantined replays remain
+excluded. The recent reader, backfill and private name repair join the same
+details. Reopen stale history after a scope change. The details table is
+private source data and must be backed up with observations and receipts.
+
 ### Reviewing repeated uploads and name changes
 
 The writer checks accepted batches against earlier classified loot from the

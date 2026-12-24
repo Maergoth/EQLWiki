@@ -118,6 +118,9 @@ class SQLFixture {
 		$sql = 'UPDATE ' . $table . ' SET ' . implode( ',', array_map( static fn ( $key ) => $key . '=?', array_keys( $row ) ) ) . $this->where( $conditions );
 		( $this->prepared[$sql] ??= $this->pdo->prepare( $sql ) )->execute( array_values( $row ) );
 	}
+	public function delete( $table, $conditions, $caller ): void {
+		$this->pdo->exec( 'DELETE FROM ' . $table . $this->where( $conditions ) );
+	}
 	public function insertId(): int { return (int)$this->pdo->lastInsertId(); }
 	public function getType(): string { return 'mysql'; }public function getDBname(): string { return 'eql_cumulative_fixture'; }
 	public function startAtomic( $caller, $cancelable ): void {
@@ -583,6 +586,90 @@ $command->options += [ 'apply' => true,'backup' => $receiptFile,'batch-size' => 
 try { $command->execute();check( $command->commits === 1 && is_file( $receiptFile ), 'Maintenance commits each complete chunk through the supported transaction-round API.' ); }
 finally { if ( is_file( $receiptFile ) ) { unlink( $receiptFile ); } }
 $command->options['deactivate'] = true;refuses( fn () => $command->execute(), 'Pause the receiver before deactivating cumulative reads.' );
+// Optional instance answers on an existing installation, using the real writer and reader.
+$writer = new \EQLClientData\ObservationRepository( new Provider( $db ), new \MediaWiki\User\ActorStore(), new Config() );
+$send = static function ( string $batchId, array $events, bool $supplement = false, ?User $user = null ) use ( $writer ) {
+	$json = json_encode( [ 'batchId' => $batchId, 'schemaVersion' => 1, 'events' => $events, 'clientVersion' => 'fixture' ] );
+	return $writer->store( $user ?? new User(), \EQLClientData\ObservationPayload::batch( $json, null, $supplement ) );
+};
+$otherUser = new class extends User { public function getId() { return 8; } };
+$unknown = [ 'zone' => 'Visit fixture', 'instance' => 'unknown', 'quantity' => 2 ];
+$facts = [ event( 930001, $unknown ), event( 930002, $unknown ), event( 930003, [ 'instance' => 'raid' ] + $unknown ),
+	event( 930004, [ 'kind' => 'kill', 'sourceKind' => 'kill-line', 'quantity' => 1, 'item' => '' ] + $unknown ),
+	event( 930005, [ 'sourceKind' => 'recent-kill' ] + $unknown ) ];
+$answer = static fn ( int $id, string $instance = 'raid' ) => [ 'id' => event( $id )['id'], 'instance' => $instance ];
+$answers = [ $answer( 930001 ), $answer( 930004 ), $answer( 930005 ) ];
+check( !$writer->supportsSupplements() && count( $send( 'facts_001', $facts )['accepted'] ) === 5, 'Legacy submit before optional DDL.' );
+refuses( fn () => $send( 'answer_001', $answers, true ), 'eoz-schema-unavailable' );
+$ddl = file_get_contents( __DIR__ . '/../extensions/EQLClientData/sql/mysql/observation-details.sql' );
+$db->pdo->exec( $mysql ? $ddl : str_replace( [ 'BIGINT UNSIGNED', 'ENGINE=InnoDB DEFAULT CHARSET=binary' ], [ 'INTEGER', '' ], $ddl ) );
+$send( 'facts_002', [ event( 930006, $unknown ) ], false, $otherUser );
+$eventCount = $db->selectField( 'eql_eoz_state', 'eos_events', [], __METHOD__ );
+$rawBefore = $db->pdo->query( "SELECT eoo_hash,eoo_payload FROM eql_eoz_observations WHERE eoo_batch='facts_001' ORDER BY eoo_id" )->fetchAll( \PDO::FETCH_NUM );
+$counts = static function () use ( $db ) {
+	$result = [];
+	foreach ( $db->pdo->query( "SELECT * FROM eql_drop_entries JOIN eql_drop_scopes ON den_scope=dsc_id WHERE den_zone='Visit fixture' ORDER BY den_instance" ) as $row ) {
+		$result[$row['den_instance']] = array_map( 'intval', [ $row['den_reports'], $row['den_quantity'], $row['den_contributors'], $row['dsc_reports'] ] );
+	}
+	return $result;
+};
+$initialCounts = [ 'raid' => [ 1, 2, 1, 1 ], 'unknown' => [ 3, 6, 2, 3 ] ];
+check( $writer->supportsSupplements() && $counts() === $initialCounts, 'Only corpse loot counted before answer.' );
+refuses( fn () => $send( 'facts_001', $answers, true ), 'eoz-batch-conflict' );
+$db->failInsert = 'eql_eoz_batches';
+refuses( fn () => $send( 'answer_001', $answers, true ), 'synthetic-transaction-failure' );
+$db->failInsert = null;
+check( $counts() === $initialCounts && !$db->selectField( 'eql_eoz_details', 'COUNT(*)', [], __METHOD__ ), 'Receipt failure rolls back moves and answers.' );
+check( $send( 'answer_001', $answers, true )['accepted'] === array_column( $answers, 'id' ), 'Accept missing details once for loot and kills.' );
+check( $counts() === [ 'raid' => [ 2, 4, 1, 2 ], 'unknown' => [ 2, 4, 2, 2 ] ], 'Merged destination preserves distinct contributor and remaining source memberships.' );
+check( $send( 'answer_001', $answers, true )['duplicates'] === array_column( $answers, 'id' )
+	&& $send( 'answer_002', $answers, true )['duplicates'] === array_column( $answers, 'id' ), 'Both retry forms are idempotent.' );
+check( $send( 'facts_001', $facts )['duplicates'] === array_column( $facts, 'id' )
+	&& $send( 'facts_003', $facts )['duplicates'] === array_column( $facts, 'id' ), 'Old clients retry original uploads unchanged after answers.' );
+$mixed = $send( 'answer_003', [ $answer( 930001, 'normal' ), $answer( 930002 ), $answer( 930003, 'normal' ),
+	$answer( 930006 ), $answer( 930007 ) + [ 'characterName' => 'No' ], $answer( 930008, 'unknown' ) ], true );
+check( $mixed['accepted'] === [ $facts[1]['id'] ] && $mixed['conflicts'] === [ $facts[0]['id'], $facts[2]['id'] ]
+	&& array_column( $mixed['rejected'], 'code' ) === [ 'unsupported-field', 'invalid-instance', 'unknown-event' ],
+	'Actor isolation, immutable original and supplemented answers, allowlisted fields and exact receipt partitions.' );
+check( $counts() === [ 'raid' => [ 3, 6, 1, 3 ], 'unknown' => [ 1, 2, 1, 1 ] ], 'Last contribution from one actor left the unknown scope.' );
+$send( 'answer_004', [ $answer( 930006 ) ], true, $otherUser );
+check( $counts() === [ 'raid' => [ 4, 8, 2, 4 ] ] && $db->selectField( 'eql_eoz_state', 'eos_events', [], __METHOD__ ) === $eventCount,
+	'Empty scope removed and distinct contributor, report, quantity and global counts balance.' );
+check( $db->pdo->query( "SELECT eoo_hash,eoo_payload FROM eql_eoz_observations WHERE eoo_batch='facts_001' ORDER BY eoo_id" )->fetchAll( \PDO::FETCH_NUM ) === $rawBefore,
+	'Raw facts and event hashes never change.' );
+Store::deactivate( $db );
+$recent = new \EQLClientData\DropDatabaseRepository( new Provider( $db ), new WANObjectCache() );
+$page = $recent->getSummary( [ 'zone' => 'Visit fixture' ] );
+check( count( $page['rows'] ) === 1 && $page['rows'][0]['instance'] === 'raid' && $page['rows'][0]['reports'] === 4
+	&& count( $recent->getDetail( $page['rows'][0]['entryId'], $page['snapshot'] )['rows'] ) === 4, 'Fallback history and summary use the same answers.' );
+$missing = event( 930010, [ 'zone' => '', 'instance' => 'unknown', 'quantity' => 4, 'characterName' => 'Opted In' ] );
+$unsourced = event( 930011, [ 'npc' => '', 'zone' => '', 'sourceKind' => 'unknown' ] );
+$send( 'facts_004', [ $missing, $unsourced ] );
+$details = [ [ 'id' => $missing['id'], 'zone' => 'Missing zone fixture', 'tier' => 0 ],
+	[ 'id' => $unsourced['id'], 'zone' => 'Missing zone fixture', 'npc' => 'A guessed guardian' ] ];
+check( count( $send( 'answer_005', $details, true )['accepted'] ) === 2, 'Fill blank source metadata without changing provenance.' );
+$more = [ $answer( 930010, 'normal' ) + [ 'tier' => 0, 'server' => 'Example' ] ];
+check( $send( 'answer_006', $more, true )['accepted'] === [ $missing['id'] ], 'Add a second detail in a later batch, with tier zero unchanged.' );
+check( $send( 'answer_007', $more, true )['duplicates'] === [ $missing['id'] ], 'Identical multi-field supplement is a duplicate.' );
+$invalid = $send( 'answer_008', [ [ 'id' => $missing['id'], 'tier' => 1 ],
+	[ 'id' => $unsourced['id'], 'npc' => 'Other', 'tier' => 1 ], [ 'id' => $facts[3]['id'], 'tier' => 0 ],
+	[ 'id' => $facts[1]['id'], 'zone' => ' ' ], [ 'id' => $facts[2]['id'], 'quantity' => 2 ],
+	[ 'id' => $facts[4]['id'], 'sourceKind' => 'explicit-corpse' ], [ 'id' => $facts[0]['id'] ] ], true );
+check( count( $invalid['conflicts'] ) === 2 && count( $invalid['rejected'] ) === 5, 'Cannot change tier, promote a source, edit a quantity, or send an empty detail.' );
+check( $send( 'answer_009', [ [ 'id' => $unsourced['id'], 'tier' => 2 ] ], true )['accepted'] === [ $unsourced['id'] ],
+	'A conflicting partial answer writes none of its fields.' );
+$testView = static function () use ( $db ) {
+	$repo = new \EQLClientData\DropDatabaseRepository( new Provider( $db ), new WANObjectCache() );
+	$page = $repo->getSummary( [ 'zone' => 'Missing zone fixture' ] );
+	$row = $page['rows'][0];
+	check( count( $page['rows'] ) === 1 && $row['instance'] === 'normal' && $row['quantity'] === 4 && $row['reports'] === 1,
+		'Only the explicit corpse report became eligible after the missing zone arrived.' );
+	$details = $repo->getDetail( $row['entryId'], $page['snapshot'] );
+	check( count( $details['rows'] ) === 1 && $details['rows'][0]['characterName'] === 'Opted In', 'Preserve original consent in history.' );
+};
+$testView();
+Store::backfill( $db );
+$testView();
 echo 'Cumulative drops: ' . $checks . ' checks passed using ' . ( $mysql ? 'isolated MariaDB/InnoDB REPEATABLE READ' : 'SQLite SQL fixture' ) . ".\n";
 echo 'Measured 1000-row maximum chunk: ' . round( $maximumChunkMs, 1 ) . 'ms; final completeness fence: ' . round( $fenceMs, 1 ) . "ms. Fixture timing is not production capacity evidence.\n";
 echo 'DB version: ' . $db->pdo->getAttribute( PDO::ATTR_SERVER_VERSION ) . '; first history25: ' . round( $firstMs, 1 ) . 'ms; deep history@' . $deepOffset . ': ' . round( $deepMs, 1 ) . "ms.\n";

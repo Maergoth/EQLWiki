@@ -179,6 +179,23 @@ Each valid input ID must appear exactly once across accepted, duplicates, confli
 
 Errors include eoz-login, eoz-email, eoz-blocked, permissiondenied, eoz-disabled, eoz-schema-unavailable, eoz-invalid-batch, eoz-rate-limit, eoz-capacity and eoz-batch-conflict. Invalid envelope, duplicate IDs within a batch or oversize batch reject the batch; valid peers may survive an individual event rejection. Configured emergency capacity bounds never silently evict stored observations. Keep failed/conflicting data locally for review and back off after rate/capacity errors.
 
+=== Adding missing details later ===
+Submit recorded facts as soon as you have them. A missing zone or an unanswered raid question can wait. Existing schema-1 clients need no changes.
+
+The existing <code>operation=status</code> request can now return <code>limits.supplementFields</code> inside <code>eozobservations</code>. This is a list of supported fields. If the list is missing, keep using <code>submit</code> alone.
+
+After an accepted or duplicate receipt, send <code>operation=supplement</code> with the same authenticated account, CSRF token and assertions. Use a fresh batch ID and the original event IDs. Include only advertised missing fields. For the example above, if both fields are advertised, the next <code>batch</code> could be
+<pre>
+{"schemaVersion":1,"batchId":"batch_20261024_002","clientVersion":"MyTool/1.0","events":[
+ {"id":"event_20261024_001","instance":"normal","npc":"Example guardian"}
+]}
+</pre>
+* <code>instance</code> accepts <code>normal</code> or <code>raid</code> for an unknown visit.
+* <code>zone</code> and <code>npc</code> accept up to 230 characters when the name and title are blank. <code>server</code> accepts up to 80. Loot <code>tier</code> accepts integers 0–10 when absent.
+* A supplement cannot change the item, quantity, time, provenance, titles or public credit. The example still has unknown source evidence. Adding an NPC name cannot turn it into an explicit corpse report.
+* Each supplement uses the same batch limits and receipt format. A successful answer adds no new observation. Repeating known values yields a duplicate. A conflicting value cancels all changes to that event. Another account's event and a missing event both return <code>unknown-event</code>.
+* Retry a lost response with the identical operation, batch ID and content. Never change an original <code>submit</code> payload to fill a blank.
+
 Coverage and denominators are unknown: logging can begin/end mid-session, sources can be inferred or unknown, kills/loot can be missed, groups/accounts can overlap, and instances differ. These are observations with provenance, not official drop rates. This endpoint does not publish a page, aggregate a probability or assert complete kill coverage.
 
 == Drop database and submission history ==

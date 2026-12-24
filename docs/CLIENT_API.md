@@ -128,7 +128,7 @@ contributor identity; clients do not send actor/account fields.
 
 ## Observation schema 1 and backlog delivery
 
-Form parameters: `action=eozobservations`, `operation=status|submit`, CSRF
+Form parameters include `action=eozobservations`, `operation=status|submit|supplement`, CSRF
 `token`, account assertions and `format=json&formatversion=2`. Status returns
 `{eozobservations:{schemaVersion:1,enabled,available,account:{id,name},limits}}`.
 Disabled status avoids database access. It never accepts an observation.
@@ -181,6 +181,89 @@ Clients acknowledge only accepted/duplicate IDs after verifying exhaustive,
 disjoint partitions and exact batch/account identity. Preserve pending data on
 timeouts, disabled/schema/capacity/rate errors, conflicts or malformed receipts.
 There is no page-edit transaction across events and articles.
+
+### Adding missing details
+
+Submit eligible kills and loot right away, even if some context is missing.
+Older clients can keep sending exactly the same schema-1 batches and retries.
+
+1. POST the existing `operation=status` in the authenticated session.
+   `status` is a form parameter value. The **new response field** is
+   `eozobservations.limits.supplementFields`. Require `enabled` and `available`.
+   If the list is absent, use only the original operations. Never assume a
+   particular deployment supports follow-ups.
+2. Use `operation=submit` for the original batch. Keep a stable unique event
+   ID per actual observation. Send `instance: "unknown"` when needed and
+   omit unknown optional fields. Wait for an accepted or duplicate receipt.
+3. POST `operation=supplement` with the same session, CSRF token, assertions
+   and schema-1 envelope. Use a **new batch ID** and the **original event IDs**.
+   Include only the missing fields advertised for this account. Never resend
+   changed originals via submit. A timeout retries the identical operation,
+   batch ID and payload.
+
+An example status response can include
+`"supplementFields":["instance","zone","npc","tier","server"]` inside `limits`.
+The following two JSON values are for the `batch` form field of successive
+requests. All values are synthetic.
+
+**First request with `operation=submit`**
+
+```json
+{"schemaVersion":1,"batchId":"facts_0001","clientVersion":"Example/1.0","events":[
+  {"id":"kill_0001","kind":"kill","observedAt":"2026-10-24T10:00:00Z","npc":"Example guardian","instance":"unknown"},
+  {"id":"loot_0001","kind":"loot","observedAt":"2026-10-24T10:00:05Z","npc":"Example guardian","item":"Example blade","sourceKind":"explicit-corpse","quantity":2}
+]}
+```
+
+**Later request with `operation=supplement`**
+
+```json
+{"schemaVersion":1,"batchId":"details_0001","clientVersion":"Example/1.0","events":[
+  {"id":"kill_0001","zone":"Example valley","instance":"normal"},
+  {"id":"loot_0001","zone":"Example valley","instance":"normal","tier":0}
+]}
+```
+
+The result is still one kill and one loot report for two items. A later
+batch can add the server. An explicit corpse report without a zone becomes
+eligible when the missing zone arrives. Supplying an NPC name preserves the
+original source evidence. A guess can never become an explicit corpse drop.
+
+| Field | Allowed when missing |
+| --- | --- |
+| `instance` | Replace `unknown` with `normal` or `raid` |
+| `zone`, `npc` | Up to 230 characters when both raw name and title are absent |
+| `tier` | Loot only, integer 0–10. Zero is a known tier |
+| `server` | Up to 80 characters |
+
+The original item, timestamp, quantity, provenance, titles and character
+credit stay fixed. Send no identities, chat, paths or log lines. The same
+batch size, hourly budget and receipt partitions apply. `accepted` means new
+details were stored, `duplicates` means every supplied field already matched,
+and `conflicts` means the entire event amendment was skipped because at least
+one known value disagreed. Invalid fields are rejected per event. An absent
+event and another actor's event both return `unknown-event`. Keep unresolved
+details for review. Never treat a supplement receipt as an additional kill or
+drop, or as proof of an article edit.
+
+#### Activation and rollback
+
+The optional [details table](../extensions/EQLClientData/sql/mysql/observation-details.sql)
+is separate from the original three tables. Source deployment leaves existing
+installations in legacy mode. After a private backup and review, validate the
+new readers, writer and matching private projection repair helper on staging.
+Under the host maintenance lock with ingestion paused, deploy all readers and
+writers before separately installing the single table with the site's table
+prefix. Verify authenticated status, retries and scoped counts with approved
+test events. Production schema and configuration changes require owner approval.
+The guarded `API_Documentation` publisher is separate. Do not publish the
+tracked source over an unreviewed page revision.
+
+If rollback is needed after supplements have been accepted, pause ingestion,
+preserve the detail table, receipts and original observations together, and
+keep detail-aware readers and rebuild tools in service. Older readers ignore
+the overlay. Reconcile summaries before restoring writes. The schema-1 submit
+path does not need a backfill or a desktop upgrade.
 
 ## Storage, quotas and retention
 

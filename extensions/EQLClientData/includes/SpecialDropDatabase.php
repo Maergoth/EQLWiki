@@ -91,6 +91,13 @@ final class SpecialDropDatabase extends SpecialPage {
             $code( 'assert=user' ) . ', ' . $code( 'assertuser=Your canonical account name' ) . ', ' . $code( 'format=json' ) . ' and ' . $code( 'formatversion=2' ) . '.' );
         $html .= Html::element( 'p', [], 'Synthetic example — replace these values with your actual recorded event:' );
         $html .= Html::element( 'pre', [], json_encode( $example, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR ) );
+        $html .= Html::rawElement( 'p', [], 'Send known facts immediately. Check the existing ' . $code( 'operation=status' ) .
+            ' response for ' . $code( 'limits.supplementFields' ) . '. If present, fill only advertised blanks with ' .
+            $code( 'operation=supplement' ) . ' after the original receipt. Use the same account and event ID with a new batch ID. ' .
+            'For the event above, this adds a raid label and item tier without counting another drop. Older clients can keep using submit alone.' );
+        $followUp = [ 'schemaVersion' => 1, 'batchId' => 'example-batch-0002', 'clientVersion' => $example['clientVersion'],
+            'events' => [ [ 'id' => $example['events'][0]['id'], 'instance' => 'raid', 'tier' => 2 ] ] ];
+        $html .= Html::element( 'pre', [], json_encode( $followUp, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR ) );
         $html .= Html::element( 'p', [], 'Send 1–' . ObservationPayload::MAX_EVENTS . ' events per batch, at most ' . number_format( ObservationPayload::MAX_BYTES ) .
             ' UTF-8 bytes (256 KiB) total and ' . number_format( ObservationPayload::MAX_EVENT_BYTES ) . ' bytes per normalized event. Keep batch/event IDs and payloads stable for retries; mark only accepted or duplicate IDs delivered. Retain failures locally and back off using the status limits.' );
         $html .= Html::rawElement( 'p', [],
