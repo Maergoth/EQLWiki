@@ -182,6 +182,7 @@
 			if ( mutate( function () { store.update( item.id, { slider: useSlider.checked } ); } ) ) { progressRow.hidden = !useSlider.checked; }
 		} );
 		details.addEventListener( 'toggle', function () {
+			if ( !entry.isConnected ) { return; }
 			var current = store.getItems().find( function ( row ) { return row.id === item.id; } );
 			if ( current && current.collapsed !== !details.open ) { mutate( function () { store.update( item.id, { collapsed: !details.open } ); } ); }
 		} );
@@ -275,6 +276,15 @@
 		} );
 		list = element( 'ul', 'eql-todo-items' ); list.id = 'eql-todo-items';
 		panel.append( header, help, count, status, retry, exportDraft, list ); document.body.appendChild( panel );
+		// Reuse the actual controls without opening the user's list or copying its contents.
+		panel.addEventListener( 'eql-tutorial-example', function ( event ) {
+			var sample = element( 'ul', 'eql-todo-items' );
+			sample.appendChild( entryView( {
+				id: 'example', title: 'Old Sebilis', section: 'Camps', sectionTitle: 'Camps',
+				done: false, slider: true, progress: 60, notes: '<strong>Bring the key</strong><ul class="eql-todo-note-checklist"><li><input type="checkbox"> Meet at the entrance</li></ul>'
+			} ).cloneNode( true ) );
+			event.detail.append( exportDraft.cloneNode( true ), sample );
+		} );
 		toggle.setAttribute( 'aria-controls', panel.id );
 		panel.addEventListener( 'close', function () { toggle.setAttribute( 'aria-expanded', 'false' ); if ( opener && opener.isConnected ) { opener.focus(); } } );
 		toggle.addEventListener( 'click', function () { open( toggle ); } );

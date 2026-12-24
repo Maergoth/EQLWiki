@@ -232,6 +232,13 @@ Major custom skin behavior:
   in the user menu; only its direct header shortcut is replaced.
   The heading plus and section-edit pencil appear on hover or keyboard focus;
   devices without hover keep both controls visible for touch access.
+- The [Wiki tutorial](../skins/EQLImmersive/README.md#wiki-tutorial) starts in
+  `resources/tutorial-launcher.js` in the base module. Its user-menu entry and
+  first-visit check load `skins.EQLImmersive.tutorial` on demand. The ordered
+  sections, local destinations and selectors live in `resources/tutorial/guide.js`.
+  `view.js/css` handle navigation, focus and highlights. `examples.js` restores
+  temporary previews when a lesson ends. The hooks in `todo.js`, ItemLevelSlider
+  and ClassSlotEquip keep previews separate from the user's data.
 - `main.css`, `header-actions.css`, `sidebar-redlinks.css`, `responsive-mobile.css`,
   and related modules: game-themed shell, article/table layouts, mobile handling,
   fixed footer, and menus. Database Common.css adds further overrides.

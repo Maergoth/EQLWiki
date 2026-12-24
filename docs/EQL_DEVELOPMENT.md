@@ -175,6 +175,7 @@ layout and native keyboard behavior still need a browser check.
 | Locked header | `node ops/test-locked-header.cjs` | Synthetic DOM plus bundled Vector observer; prevents duplicate takeover, measured offsets, menu bounds, VisualEditor toolbar and source-action handling |
 | Todo persistence | `node ops/test-todo-store.cjs` | Synthetic API/storage; lazy load, account isolation, failures, limits, concurrent baselines, progress and navigation warnings |
 | Todo UI | `node ops/test-todo-ui.cjs` | jsdom; actual server control, deferred/idempotent binding, lazy data, legacy markup, confirmation, page/section identities, sanitized notes, progress, collapse, reload and editor retention; real first-paint geometry needs a browser |
+| Wiki tutorial | `node ops/test-wiki-tutorial.cjs` | Synthetic article changes, all 74 screens, shortcuts, Back, skip, replay, account and guest markers, disabled storage and restoration of sample values |
 | Selected-text search | `node ops/test-selection-search.cjs` | jsdom; article-only selection, URL/label safety, bounds, dismissal and frame scheduling |
 | PHP syntax | `php -l path/to/changed.php` | PHP; syntax only |
 | Eye of Zomm producer | `php ops/test-eoz-exporter.php` and `php ops/test-eoz-raid-exporter.php` | Source-only synthetic class/zone/location, literal Backstab/delay/damage-bonus aliases and zero overrides, section-scoped raid variants, legacy last-wins NPC projection, source provenance, and complete wiki-presence contracts; no MediaWiki bootstrap, settings, database access, pack writes, or dataset publication |
@@ -500,6 +501,21 @@ Synthetic API/DOM tests do not establish a live account save or browser layout.
 Normal application deployment loads these registered skin modules; no database
 interface-page sync or schema update is needed. Staging database refreshes can
 replace account preference lists.
+
+## Wiki tutorial browser checks
+
+Open a plain article in a fresh browser profile. Check the welcome screen,
+choose a section, follow a topic to another page, then use Back and Skip Section.
+Check that Escape or Skip Tutorial prevents another prompt after reload. Reopen
+from the user menu or `/Main_Page#wiki-tutorial`. Repeat with a staging account
+in a second browser to check the account marker independently of local storage.
+Try keyboard navigation, a narrow phone, a short landscape screen and reduced
+motion. Check the spotlight against the actual control after scrolling, resizing
+and delayed widget loading. Visit the to-do, equipment search, item slider and
+build examples. Check that existing values and saved lists survive exit.
+Compare staging with the current database pages when a selector is missing.
+See the [skin guide](../skins/EQLImmersive/README.md#wiki-tutorial) for link format
+and state boundaries.
 
 ## Maintenance scripts are not routine tests
 
