@@ -38,6 +38,11 @@ the custom layout and conditional resources. See the
 
 Major custom skin behavior:
 
+- `resources/main.css` bolds item links in equipment and quest-item columns,
+  merchant and spell-page lists, and list or table item hovers. The
+  `ext.eqlDropDatabase` styles cover NPC loot and the database item column.
+  Rates, general article links, navigation and tooltip contents retain their own typography.
+
 - `resources/ads.js`, the footer X/1/2 radio group, and `includes/Ads.php` own
   optional ad layouts: X Off, 1 horizontal Multiplex grid after the complete
   content card, 2 vertical grid on the right. Both scroll normally outside
@@ -380,8 +385,8 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
   by base item before paging. Reports and quantities add up, contributors
   count once and history includes all spellings. `DropItemPages` checks
   current main-space titles in batches for both the NPC pool and the database
-  browser. Automatic links are gray with a blue tint. Missing pages use a red
-  tint and a dashed underline, with sign-in before creation when needed.
+  browser. Automatic links use blue-gray text without an underline. Missing
+  pages use a red tint and a dotted underline, with sign-in before creation when needed.
   Stored evidence and report denominators stay intact. Normal
   source deployment activates the module, without another setting, schema or
   template publication. See

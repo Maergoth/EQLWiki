@@ -447,6 +447,14 @@ body.skin-eqlimmersive .vector-dropdown-content .mw-list-item:not( .new ) > a:no
 	color: var( --eql-link );
 }
 
+/* Item names in lists and item columns, excluding links inside the hover card. */
+body.skin-eqlimmersive .mw-body-content :is(
+	.eql-equipment-item-cell, .dqil-item-cell, .merchant-page-items-sold, .eql-spellpage-items
+) a:not(.hb a, .itembg a, .itemdata a),
+body.skin-eqlimmersive .mw-body-content :is(li, td) :is(.ih, .hbdiv) > a:not(.hb a, .itembg a, .itemdata a) {
+	font-weight: 700;
+}
+
 body.skin-eqlimmersive .mw-body-content a:visited:not( .new ):not( .external ) {
 	color: var( --eql-link-visited );
 }

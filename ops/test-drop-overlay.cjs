@@ -165,9 +165,15 @@ function fixture( get, options = {} ) {
     assert.equal( names.root.querySelectorAll( '.eql-recorded-loot-item:not(.eql-drop-suppressed-item)' ).length, 0 );
     const present = names.root.querySelector( '.eql-drop-observed-item .ih a' );
     assert.equal( present.title, 'Window: Mint' );
-    assert.equal( names.window.getComputedStyle( present ).color, 'rgb(166, 179, 192)' );
+    assert.equal( names.window.getComputedStyle( present ).color, 'rgb(163, 181, 200)' );
+    assert.equal( names.window.getComputedStyle( present ).textDecoration, 'none' );
+    assert.equal( names.window.getComputedStyle( present ).fontWeight, '700' );
+    assert.equal( names.window.getComputedStyle( names.root.querySelector( '#book a' ) ).fontWeight, '700' );
+    assert.equal( names.window.getComputedStyle( names.root.querySelector( '#book .eql-drop-observed' ) ).fontWeight, 'normal' );
     const create = names.root.querySelector( '.eql-drop-observed-item a.new' );
     assert.equal( create.closest( '.ih' ), null, 'A create link never starts an item hover.' );
+    assert.equal( names.window.getComputedStyle( create ).fontWeight, '700' );
+    assert.match( names.window.getComputedStyle( create ).textDecoration, /underline dotted/ );
     assert.equal( create.title, 'Create page for Missing & Worn Blade' );
     assert.deepEqual( Object.fromEntries( new URL( create.href ).searchParams ),
         { title: 'Missing & Worn Blade', action: 'edit', redlink: '1' } );

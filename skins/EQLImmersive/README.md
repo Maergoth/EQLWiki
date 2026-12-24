@@ -80,6 +80,15 @@ shared `.hbdiv` wrapper stays positioned before and during hover so both authore
 and generated item cards retain the same anchor. No database template publication
 is required for these layout rules.
 
+## Item list typography
+
+The base skin sets bold type on item names in equipment, quest-item,
+merchant and spell-page lists and on item links in list and table hover
+wrappers. The Drop Database stylesheet owns the corresponding NPC loot
+and database item links. Check that the source, quest and notes columns,
+report percentages and tooltip bodies keep their own weight. Test long
+names on narrow screens and ensure ordinary article links remain unchanged.
+
 ## Header and personal todo list
 
 The actual site header stays at the top while scrolling, including on narrow
