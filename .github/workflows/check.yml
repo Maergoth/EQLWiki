@@ -42,6 +42,8 @@ jobs:
         run: node ops/test-item-scaling-core.cjs
       - name: Check Main Page and News freshness
         run: php ops/test-homepage-cache.php
+      - name: Check P99 verification banner
+        run: php ops/test-verification-banner.php
       - name: Check SEO metadata and environment isolation
         run: |
           python3 ops/test-seo-routing.py
