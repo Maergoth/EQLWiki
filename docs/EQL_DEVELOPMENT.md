@@ -130,6 +130,7 @@ and remove it from public routes after verification.
 | Optional talk contribution policy | Registered `EQLTalkContributions` PHP hooks plus ignored environment settings | Deploy files, then separately activate the reviewed settings block; source deployment alone does not enable it |
 | Privacy and ad-trial News | Database `EQLWiki:Privacy_policy` and `News`; authored [`ops/privacy-policy.wiki`](../ops/privacy-policy.wiki) | Merge reviewed privacy changes into the freshly read live revision, preserving newer live-only disclosures. Separately publish current reviewed revisions with fresh private backups, preview and edit-conflict protection; verify the tag-free disclosure page and rendered News/Main Page. Git deployment does not publish these pages, activate ads/analytics or change Google consent settings. [Publication boundary](ADS.md#privacy-and-cookie-disclosures) |
 | Optional GA4 audience measurement | Skin `Analytics.php`, `analytics-preferences.js`, `analytics.js`, independent `eql.analytics.state` and ignored production measurement ID/consent publisher | Public current main/category/Help views can be measured signed in or out, including Ads X. First-party settings stay available on excluded production pages, including the tag-free policy. The browser opt-out, Global Privacy Control and nonpermitted Analytics consent veto collection. Source deployment, standalone CMP/property/retention setup, private host activation and guarded live privacy publication are separate. No staging/local collection. [Activation and scope](ANALYTICS.md) |
+| [Wiki licensing](CLIENT_API.md#content-licensing-and-service-access) | Private [rights settings](https://www.mediawiki.org/wiki/Manual:Copyright), [copyright page](../ops/copyrights.wiki), About, disclaimer, Help, API documentation and both Copyrightwarning messages | Publish reviewed revisions separately. Verify the CC BY-NC-SA 4.0 default in `meta=siteinfo&siprop=rightsinfo`, older grants, the limited ad permission and the disabled footer. |
 | Other Common.js/CSS or ClassGuideDropdown behavior | Database interface pages | Review and publish the affected page; no complete canonical Git mirror currently exists |
 | Template/Lua/category/verification/era data | Wiki database | An explicit content change/export/import, separate from file deployment |
 | Host cache builders, cron wrappers, staging policies, deployment receiver | Owner-installed private host files | Separate installation; `ops/` is excluded from application releases |
@@ -565,7 +566,7 @@ Run the [API tests](CLIENT_API.md#installation-and-recovery) with SQLite and
 OpenSSL. The app key test includes both permission hooks, synthetic client
 names, login, cutoff and key handling. Verify the deployed Action and REST
 responses independently, including an unrelated client and normal navigation.
-Check `meta=siteinfo&siprop=rightsinfo`, footer attribution, editor messages
+Check `meta=siteinfo&siprop=rightsinfo`, the disabled footer message, editor notices
 and [copyright notices](CLIENT_API.md#content-licensing-and-service-access)
 after private settings and reviewed database pages have been published.
 
