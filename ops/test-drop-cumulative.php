@@ -2,6 +2,20 @@
 /** Synthetic SQL regression. Default SQLite memory DB; --mysql-fixture uses ONLY local port3319 / fixed disposable DB. */
 declare( strict_types = 1 );
 namespace Wikimedia\Rdbms { interface IConnectionProvider {} }
+namespace MediaWiki\Title {
+	class TitleFactory {
+		public function newFromText( string $text ) {
+			return new class( $text ) {
+				public function __construct( private string $text ) {}
+				public function getText() { return $this->text; }
+				public function getDBkey() { return str_replace( ' ', '_', $this->text ); }
+				public function getNamespace() { return str_starts_with( $this->text, 'Special:' ) ? -1 : 0; }
+				public function isExternal() { return str_starts_with( $this->text, 'Otherwiki:' ); }
+				public function hasFragment() { return str_contains( $this->text, '#' ); }
+			};
+		}
+	}
+}
 namespace MediaWiki\User {
 	interface UserIdentity { public function getId();public function getName(); }
 	class ActorStore { public function acquireActorId( $user, $db ): int { return $user->getId() + 100; } }
@@ -19,7 +33,9 @@ namespace MediaWiki\Maintenance {
 	}
 }
 namespace {
+const NS_MAIN = 0;
 use EQLClientData\CumulativeDropReader as Reader;
+require __DIR__ . '/../extensions/EQLClientData/includes/DropItemPages.php';
 use EQLClientData\CumulativeDropStore as Store;
 require __DIR__ . '/../includes/libs/rdbms/encasing/Subquery.php';
 require __DIR__ . '/../extensions/EQLClientData/includes/ObservationPayload.php';
@@ -38,6 +54,13 @@ class WANObjectCache {
 	public function makeKey( ...$parts ): string { return implode( ':', $parts ); }
 	public function set( $key, $value, $ttl ): bool { if ( $this->fail ) { return false; }$this->values[$key] = $value;return true; }
 	public function get( $key ) { return $this->values[$key] ?? false; }
+	public function makeMultiKeys( $names, $fn ) { return new ArrayIterator( array_combine( array_map( $fn, $names ), $names ) ); }
+	public function getMultiWithUnionSetCallback( $keys, $ttl, $fn ) {
+		$missing = array_diff_key( $keys->getArrayCopy(), $this->values );
+		$fresh = $missing ? $fn( array_values( $missing ) ) : [];
+		foreach ( $missing as $key => $name ) { $this->values[$key] = $fresh[$name]; }
+		return array_intersect_key( $this->values, $keys->getArrayCopy() );
+	}
 	public function getWithSetCallback( $key, $ttl, $callback ) { if ( !isset( $this->values[$key] ) ) { $opts = [];$this->values[$key] = $callback( false, $ttl, $opts ); }return $this->values[$key]; }
 }
 class SQLFixture {
@@ -82,7 +105,8 @@ class SQLFixture {
 			$fields = implode( ',', array_map( static fn ( $field, $alias ) => is_int( $alias ) ? $field : $field . ' AS ' . $alias,
 				$fields, array_keys( $fields ) ) );
 		}
-		$sql = 'SELECT ' . $fields . ' FROM ' . $from . $this->where( $conditions );
+		$prefix = $this->mysql && in_array( 'STRAIGHT_JOIN', $options, true ) ? 'SELECT STRAIGHT_JOIN ' : 'SELECT ';
+		$sql = $prefix . $fields . ' FROM ' . $from . $this->where( $conditions );
 		if ( isset( $options['GROUP BY'] ) ) { $sql .= ' GROUP BY ' . $options['GROUP BY']; }
 		if ( isset( $options['ORDER BY'] ) ) { $sql .= ' ORDER BY ' . $options['ORDER BY']; }
 		if ( isset( $options['LIMIT'] ) ) { $sql .= ' LIMIT ' . (int)$options['LIMIT']; }
@@ -127,7 +151,7 @@ class SQLFixture {
 	public function endAtomic( $caller ): void { $level = array_pop( $this->levels );if ( $level === null ) { $this->pdo->commit(); }else { $this->pdo->exec( 'RELEASE SAVEPOINT ' . $level ); } }
 	public function cancelAtomic( $caller ): void { $level = array_pop( $this->levels );if ( $level === null ) { $this->pdo->rollBack(); }else { $this->pdo->exec( 'ROLLBACK TO SAVEPOINT ' . $level );$this->pdo->exec( 'RELEASE SAVEPOINT ' . $level ); } }
 }
-class Provider implements \Wikimedia\Rdbms\IConnectionProvider { public function __construct( private SQLFixture $db ) {}public function getPrimaryDatabase(): SQLFixture { return $this->db; } }
+class Provider implements \Wikimedia\Rdbms\IConnectionProvider { public function __construct( private SQLFixture $db ) {}public function getPrimaryDatabase(): SQLFixture { return $this->db; }public function getReplicaDatabase(): SQLFixture { return $this->db; } }
 class Config extends \MediaWiki\Config\Config { public function get( $key ) { return match ( $key ) { 'EQLClientDataEnableObservations' => true,'EQLClientDataObservationHourlyBatches' => 120,default => 0 }; } }
 class User implements \MediaWiki\User\UserIdentity { public function getId() { return 7; }public function getName() { return 'Synthetic Observer'; } }
 function event( int $id, array $changes = [] ): array { return array_replace( [ 'id' => 'synthetic_event_' . $id,'kind' => 'loot','observedAt' => '2026-10-24T10:00:00.000Z',
@@ -295,8 +319,8 @@ $db->startAtomic( __METHOD__, $db::ATOMIC_CANCELABLE );Store::accepted( $db, $se
 foreach ( [ 'Flask', 'flask', 'fLaSk' ] as $needle ) {
 	check( $repository->searchSummary( [ 'item' => $needle ] )['totalRows'] === 5, 'Cumulative browser item contains is case-insensitive and scoped to the item.' );
 }
-check( $repository->getSummary( [ 'item' => 'flask' ] )['rows'] === [] && $repository->getSummary( [ 'item' => 'water flask' ] )['rows'] === [] &&
-	$repository->getSummary( [ 'item' => 'Water Flask' ] )['totalRows'] === 1, 'Cumulative public API exact title matching remains unchanged.' );
+check( $repository->getSummary( [ 'item' => 'flask' ] )['rows'] === [] && $repository->getSummary( [ 'item' => 'water flask' ] )['totalRows'] === 1 &&
+	$repository->getSummary( [ 'item' => 'Water Flask' ] )['totalRows'] === 1, 'The cumulative exact item filter ignores case but still requires the whole base name.' );
 check( $repository->searchSummary( [ 'q' => 'flask' ] )['totalRows'] === 6, 'General search can find a matching zone without widening Item search.' );
 $water = $repository->searchSummary( [ 'zone' => 'SEARCH', 'npc' => 'GUARDIAN', 'item' => 'water', 'instance' => 'normal' ] );
 check( $water['totalRows'] === 1 && $water['rows'][0]['totalReports'] === 5 && $water['rows'][0]['reportShare'] === 20.0, 'Cumulative UI filters combine with AND and preserve the full report denominator.' );
@@ -346,13 +370,13 @@ $rankRecords = [
 	raw( $db, 900000, [ 'item' => 'Quartz', 'quantity' => 2 ] + $rankSource ),
 	raw( $db, 900001, [ 'item' => 'Quartz +1', 'quantity' => 3 ] + $rankSource ),
 	raw( $db, 900002, [ 'item' => 'Quartz +1', 'quantity' => 4 ] + $rankSource, 108 ),
-	raw( $db, 900003, [ 'item' => 'Quartz+02', 'quantity' => 5 ] + $rankSource, 108 ),
+	raw( $db, 900003, [ 'item' => 'QUARTZ+02', 'quantity' => 5 ] + $rankSource, 108 ),
 	raw( $db, 900004, [ 'item' => 'Gem alias', 'itemTitle' => 'Quartz +10 (Exaltation)', 'quantity' => 6 ] + $rankSource ),
 	raw( $db, 900005, [ 'item' => 'Ruby +4', 'itemTitle' => 'Ruby +4' ] + $rankSource ),
 	raw( $db, 900006, [ 'item' => '+1' ] + $rankSource ),
 	raw( $db, 900007, [ 'item' => 'Quartz +0' ] + $rankSource ),
 	raw( $db, 900008, [ 'item' => 'Quartz +4 token' ] + $rankSource ),
-	raw( $db, 900009, [ 'item' => 'Quartz+3', 'instance' => 'raid', 'quantity' => 7 ] + $rankSource )
+	raw( $db, 900009, [ 'item' => 'QuArtz+3', 'instance' => 'raid', 'quantity' => 7 ] + $rankSource )
 ];
 $db->startAtomic( __METHOD__, $db::ATOMIC_CANCELABLE );
 Store::accepted( $db, $rankRecords );
@@ -367,7 +391,7 @@ $rankRow = $rankSummary['rows'][1];
 check( $rankRow['itemTitle'] === 'Quartz' && $rankRow['reports'] === 6 && $rankRow['quantity'] === 21 &&
 	$rankRow['contributors'] === 2 && $rankRow['totalReports'] === 9 && abs( $rankRow['reportShare'] - 600 / 9 ) < 0.00001,
 	'Cumulative totals include every rank once and count each contributor once across all ranks.' );
-foreach ( [ 'Quartz', 'Quartz +0', 'Quartz +4', 'Quartz+02', 'Quartz +10 (Exaltation)' ] as $query ) {
+foreach ( [ 'Quartz', 'Quartz +0', 'qUaRTZ +4', 'Quartz+02', 'Quartz +10 (Exaltation)' ] as $query ) {
 	check( $repository->getSummary( [ 'item' => $query ] + $rankScope )['rows'] === [ $rankRow ],
 		'Exact item filters retrieve all ranks and exclude similarly named items for ' . $query );
 }
@@ -522,6 +546,7 @@ $expected = [];
 $offset = 0;
 do {
 	$page = $repository->getSummary( [ 'offset' => $offset, 'limit' => 500 ] );
+	check( count( $page['rows'] ) === min( 500, $page['totalRows'] - $offset ), 'One global page limit applies across all scopes.' );
 	foreach ( $page['rows'] as $row ) {
 		$scope = [ 'zone' => $row['zone'], 'instance' => $row['instance'] ];
 		if ( isset( $row['difficulty'] ) ) { $scope['difficulty'] = $row['difficulty']; }
@@ -565,6 +590,30 @@ foreach ( [
 	}
 }
 check( Reader::exportObservedDrops( $db ) === $export, 'Identical aggregate data yields the same export after rollback.' );
+
+// Title claims can be absent, stale, or differently capitalized. Resolve in two batches at most.
+$db->pdo->exec( 'CREATE TABLE page(page_namespace INTEGER, page_title VARBINARY(255), page_is_redirect INTEGER)' );
+$db->pdo->exec( "INSERT INTO page VALUES (0,'Test,_worn_book',0),(0,'Test,_Worn_Book',1),
+	(0,'Staff_of_Waves:_Water',0),(1,'Missing_Blade',0),(0,'Quartz',0)" );
+$pages = new \EQLClientData\DropItemPages( new Provider( $db ), new \MediaWiki\Title\TitleFactory(), new WANObjectCache() );
+$candidates = [
+	[ 'item' => 'Test, WORN book' ], [ 'item' => 'Staff of Waves: Water', 'itemTitle' => null ],
+	[ 'item' => 'Missing Blade', 'itemTitle' => 'Missing Blade' ], [ 'item' => 'Special:Help' ],
+	[ 'item' => 'Otherwiki:Page' ], [ 'item' => 'Blade#Note' ], [ 'item' => 'Tést, worn book' ]
+];
+$reads = count( $db->selects );
+$links = $pages->annotate( $candidates );
+check( array_column( $links, 'itemPageExists' ) === [ true, true, false, null, null, null, false ]
+	&& $links[0]['itemTitle'] === 'Test, worn book' && $links[1]['itemTitle'] === 'Staff of Waves: Water',
+	'Prefer an actual article to a differently cased redirect. Keep missing titles, accents and unsafe destinations distinct.' );
+check( count( $db->selects ) === $reads + 2 && $pages->annotate( $candidates ) === $links && count( $db->selects ) === $reads + 3,
+	'Exact titles use one batch and case-variant hits and misses share a cache.' );
+$db->pdo->exec( "INSERT INTO page VALUES (0,'Missing_Blade',0)" );
+check( $pages->annotate( $candidates )[2]['itemPageExists'], 'New exact articles supersede cached misses immediately.' );
+$withLinks = new \EQLClientData\DropDatabaseRepository( new Provider( $db ), $cache, [], $pages );
+check( $withLinks->getNpcPool( $rankNpc )['rows'][1]['itemPageExists']
+	&& $withLinks->searchSummary( [ 'item' => 'QUARTZ' ] + $rankScope )['rows'][0]['itemPageExists'],
+	'Both the mob pool and the browser use current main-space pages.' );
 
 $beforeDeactivate = $db->pdo->query( 'SELECT SUM(den_reports) FROM eql_drop_entries' )->fetchColumn();
 Store::deactivate( $db );check( Store::state( $db )->dps_ready == 0 && $db->pdo->query( 'SELECT SUM(den_reports) FROM eql_drop_entries' )->fetchColumn() == $beforeDeactivate,

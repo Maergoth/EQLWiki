@@ -9,11 +9,21 @@ final class CumulativeDropReader {
 	public const SNAPSHOT_TTL = 300;
 	public function __construct( private readonly \WANObjectCache $cache ) {}
 
-	/** Physical entry names are VARBINARY. Match the suffix as text, then group byte-exactly. */
+	/** Physical entry names are VARBINARY. Match the rank as text and preserve the original spelling. */
 	private static function baseItemSql( string $column ): string {
 		$suffix = DropObservationSummary::RANK_SUFFIX;
 		$base = "CAST(REGEXP_REPLACE(CONVERT($column USING utf8mb4) COLLATE utf8mb4_general_ci, '$suffix', '') AS BINARY)";
 		return "CASE WHEN INSTR($column,'+') = 0 THEN $column ELSE COALESCE(NULLIF($base,''),$column) END";
+	}
+
+	/** Fold the base only, with binary comparisons so accents and punctuation stay significant. */
+	private static function itemKeySql( string $base ): string {
+		return "LOWER(CONVERT($base USING utf8mb4)) COLLATE utf8mb4_bin";
+	}
+
+	/** Prefer a title claim, then use a stable spelling independent of row order. */
+	private static function itemLabelSql( string $base, string $title ): string {
+		return "COALESCE(MIN(CASE WHEN $title IS NOT NULL THEN $base END), MIN($base))";
 	}
 
 	/**
@@ -24,6 +34,7 @@ final class CumulativeDropReader {
 	 * @return array{drops: array<string,list<array>>, count: int} Count is scoped base items.
 	 */
 	public static function exportObservedDrops( $db ): array {
+		$item = self::baseItemSql( 'e.den_item' );
 		$scopeCount = new Subquery( $db->selectSQLText(
 			'eql_drop_scopes', [ 'scope_count' => 'COUNT(*)' ], [], __METHOD__
 		) );
@@ -31,11 +42,12 @@ final class CumulativeDropReader {
 			'e' => 'eql_drop_entries', 's' => 'eql_drop_scopes', 'd' => 'eql_drop_state', 't' => $scopeCount
 		], [
 			'npc' => 'MAX(e.den_npc)', 'zone' => 'MAX(e.den_zone)', 'instance' => 'MAX(e.den_instance)',
-			'base_item' => self::baseItemSql( 'e.den_item' ), 'reports' => 'SUM(e.den_reports)',
+			'item_key' => self::itemKeySql( $item ), 'base_item' => self::itemLabelSql( $item, 'e.den_item_title' ),
+			'reports' => 'SUM(e.den_reports)',
 			'quantity' => 'SUM(e.den_quantity)', 'total_reports' => 'MAX(s.dsc_reports)',
 			'scope_count' => 'MAX(t.scope_count)'
 		], [], __METHOD__, [
-			'GROUP BY' => 'e.den_scope,base_item', 'ORDER BY' => 'npc,zone,instance,base_item'
+			'GROUP BY' => 'e.den_scope,item_key', 'ORDER BY' => 'npc,zone,instance,base_item'
 		], [
 			's' => [ 'LEFT JOIN', 's.dsc_id=e.den_scope' ],
 			'd' => [ 'INNER JOIN', 'd.dps_id=1 AND d.dps_ready=1' ],
@@ -81,6 +93,7 @@ final class CumulativeDropReader {
 
 	public function summary( $db, array $filters, array $contains = [] ): array {
 		$item = self::baseItemSql( 'e.den_item' );
+		$key = self::itemKeySql( $item );
 		$conditions = [];
 		foreach ( [ 'zone', 'npc', 'instance' ] as $field ) {
 			if ( $filters[$field] !== '' ) {
@@ -89,9 +102,8 @@ final class CumulativeDropReader {
 			}
 		}
 		if ( $filters['item'] !== '' ) {
-			// Narrow the indexed raw names first, including ranks with or without a space.
-			$conditions[] = 'e.den_item ' . $db->buildLike( $filters['item'], $db->anyString() );
-			$conditions[] = $item . ' = ' . $db->addQuotes( $filters['item'] );
+			// A binary prefix filter here would exclude other capitalizations before aggregation.
+			$conditions[] = $key . ' = ' . $db->addQuotes( mb_strtolower( $filters['item'], 'UTF-8' ) );
 		}
 		foreach ( [ 'zone', 'npc', 'item' ] as $field ) {
 			if ( !isset( $contains[$field] ) ) { continue; }
@@ -107,7 +119,7 @@ final class CumulativeDropReader {
 		}
 		// The scope is a fixed 64-byte key. Count and page the same base identities.
 		$total = (int)$db->selectField( [ 'e' => 'eql_drop_entries' ],
-			"COUNT(DISTINCT CONCAT(e.den_scope,$item))", $conditions, __METHOD__ );
+			"COUNT(DISTINCT CONCAT(e.den_scope,$key))", $conditions, __METHOD__ );
 		$records = $filters['offset'] >= $total ? [] : $this->groupedPage( $db, $filters, $conditions, $item );
 		$rows = []; $details = [];
 		foreach ( $records as $record ) {
@@ -121,7 +133,7 @@ final class CumulativeDropReader {
 			// At most one tiny boundary per displayed entry, never one ID per submission.
 			$details[$id] = [ 'revision' => (int)$record->den_revision, 'reports' => (int)$record->den_reports ];
 			if ( $record->variants > 1 || $id !== 'drop_' . $record->den_id ) {
-				$details[$id] += [ 'scope' => $record->den_scope, 'item' => $record->base_item ];
+				$details[$id] += [ 'scope' => $record->den_scope, 'itemKey' => $record->item_key ];
 			}
 		}
 		$identity = [ CumulativeDropStore::VERSION, DropObservationSummary::MIN_REPORTS, $filters, $rows, $details ];
@@ -137,42 +149,47 @@ final class CumulativeDropReader {
 
 	private function groupedPage( $db, array $filters, array $conditions, string $item ): iterable {
 		$page = new Subquery( $db->selectSQLText( [ 'e' => 'eql_drop_entries' ], [
-			'e.den_scope', 'base_item' => $item, 'variants' => 'COUNT(*)', 'den_id' => 'MIN(e.den_id)',
+			'e.den_scope', 'item_key' => self::itemKeySql( $item ), 'base_item' => self::itemLabelSql( $item, 'e.den_item_title' ),
+			'variants' => 'COUNT(*)', 'den_id' => 'MIN(e.den_id)',
 			'den_zone' => 'MAX(e.den_zone)', 'den_npc' => 'MAX(e.den_npc)', 'den_instance' => 'MAX(e.den_instance)',
 			'den_zone_title' => 'MAX(e.den_zone_title)', 'den_npc_title' => 'MAX(e.den_npc_title)',
 			'has_title' => 'COUNT(e.den_item_title)', 'den_revision' => 'MAX(e.den_revision)',
 			'den_reports' => 'SUM(e.den_reports)', 'den_quantity' => 'SUM(e.den_quantity)',
 			'single_contributors' => 'MAX(e.den_contributors)'
 		], $conditions, __METHOD__, [
-			'GROUP BY' => 'e.den_scope,base_item', 'ORDER BY' => 'den_zone,den_npc,den_instance,base_item',
+			'GROUP BY' => 'e.den_scope,item_key', 'ORDER BY' => 'den_zone,den_npc,den_instance,base_item',
 			'LIMIT' => $filters['limit'], 'OFFSET' => $filters['offset']
 		] ) );
 		// Never multiply reports by actor membership. Only re-count actors for
 		// multi-entry groups on this page, in the same statement snapshot.
 		$actors = new Subquery( $db->selectSQLText(
 			[ 'x' => 'eql_drop_entries', 'c' => 'eql_drop_contributors' ], 'COUNT(DISTINCT c.dco_actor)',
-			[ 'x.den_scope=e.den_scope', self::baseItemSql( 'x.den_item' ) . '=e.base_item' ],
+			[ 'x.den_scope=e.den_scope', self::itemKeySql( self::baseItemSql( 'x.den_item' ) ) . '=e.item_key' ],
 			__METHOD__, [], [ 'c' => [ 'INNER JOIN', 'c.dco_entry=x.den_id' ] ]
 		) );
+		// Materialize the bounded page first. A lateral plan driven by the scopes table
+		// can apply LIMIT/OFFSET separately to every scope on MariaDB.
 		return $db->select( [ 'e' => $page, 's' => 'eql_drop_scopes' ], [
 			'e.*', 's.dsc_reports', 'den_contributors' => "CASE WHEN e.variants=1 THEN e.single_contributors ELSE $actors END"
-		], [], __METHOD__, [ 'ORDER BY' => 'e.den_zone,e.den_npc,e.den_instance,e.base_item' ],
+		], [], __METHOD__, [ 'STRAIGHT_JOIN', 'ORDER BY' => 'e.den_zone,e.den_npc,e.den_instance,e.base_item' ],
 			[ 's' => [ 'INNER JOIN', 's.dsc_id=e.den_scope' ] ] );
 	}
 
 	public function npcPool( $db, string $npc, int $offset, int $limit ): array {
 		$conditions = [ 'den_npc' => $npc ];
 		$item = self::baseItemSql( 'den_item' );
+		$key = self::itemKeySql( $item );
 		// Read both aggregates in a single snapshot. Each eligible report belongs to
 		// one item row, so summing those counts includes every scope exactly once.
 		$totals = new Subquery( $db->selectSQLText( 'eql_drop_entries', [
-			'total_reports' => 'SUM(den_reports)', 'item_count' => "COUNT(DISTINCT $item)"
+			'total_reports' => 'SUM(den_reports)', 'item_count' => "COUNT(DISTINCT $key)"
 		], $conditions, __METHOD__ ) );
 		$items = new Subquery( $db->selectSQLText( 'eql_drop_entries', [
-			'base_item' => $item, 'npc_title' => 'MAX(den_npc_title)', 'has_title' => 'COUNT(den_item_title)',
+			'item_key' => $key, 'base_item' => self::itemLabelSql( $item, 'den_item_title' ),
+			'npc_title' => 'MAX(den_npc_title)', 'has_title' => 'COUNT(den_item_title)',
 			'reports' => 'SUM(den_reports)', 'quantity' => 'SUM(den_quantity)'
 		], $conditions, __METHOD__, [
-			'GROUP BY' => 'base_item', 'ORDER BY' => 'base_item', 'LIMIT' => $limit, 'OFFSET' => $offset
+			'GROUP BY' => 'item_key', 'ORDER BY' => 'base_item', 'LIMIT' => $limit, 'OFFSET' => $offset
 		] ) );
 		$records = $db->select( [ 'totals' => $totals, 'items' => $items ], [ 'totals.*', 'items.*' ],
 			[], __METHOD__, [ 'ORDER BY' => 'items.base_item' ], [ 'items' => [ 'LEFT JOIN', '1=1' ] ] );
@@ -196,11 +213,14 @@ final class CumulativeDropReader {
 		if ( !is_array( $manifest ) ) { throw new \RuntimeException( 'eqldrops-detail-stale' ); }
 		$boundary = $manifest[$entryId] ?? null;
 		if ( !$boundary ) { throw new \RuntimeException( 'eqldrops-detail-unavailable' ); }
-		if ( isset( $boundary['scope'], $boundary['item'] ) ) {
+		if ( isset( $boundary['scope'] ) ) {
 			// The sequence is globally increasing. A later rank (even for a
 			// reconciled older observation) cannot enter an open snapshot.
-			$conditions = [ 'den_scope' => $boundary['scope'],
-				self::baseItemSql( 'den_item' ) . ' = ' . $db->addQuotes( $boundary['item'] ) ];
+			// Older rank-only snapshots must continue matching their original, case-sensitive membership.
+			$base = self::baseItemSql( 'den_item' );
+			$conditions = [ 'den_scope' => $boundary['scope'], isset( $boundary['itemKey'] )
+				? self::itemKeySql( $base ) . ' = ' . $db->addQuotes( $boundary['itemKey'] )
+				: $base . ' = ' . $db->addQuotes( $boundary['item'] ) ];
 			$fields = [ 'den_reports' => 'SUM(den_reports)', 'den_revision' => 'MAX(den_revision)' ];
 		} else {
 			// Ordinary single entries and pre-rollup snapshots keep the direct lookup.

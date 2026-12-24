@@ -12,8 +12,10 @@ function fixture( get, options = {} ) {
     const dom = new JSDOM( '<head><style>' + css + '</style></head><body><div class="eql-mobpage"><div class="eql-mobpage-hero-loot"><h2>Known Loot</h2><ul><li id="manual"><span class="hbdiv"><a href="/wiki/Test_Blade" title="Displayed alias">My manual label</a><span class="hb"><div class="itemtopbg">Tooltip title</div><div class="itembg"><div class="itemdata">WT:0.5 Class:ALL<div class="ils-slider-container">Rank slider</div></div></div></span></span> <span class="drare">(Common)</span> <span class="ddb">[1] 4x</span></li><li id="no-report"><a href="/wiki/Other_Item">Other item</a><span class="ddb">[9] 40%</span><div class="itembg">Unwanted inline stats</div></li><li id="case"><a href="/wiki/Test_blade">Case-distinct item</a></li><li id="query"><a href="/index.php?title=Query_Item&amp;action=edit&amp;redlink=1">A redlink label</a> (Rare)</li></ul></div><div class="eql-mobpage-common-loot"><ul><li id="common"><a href="/wiki/Common_Item">Common item</a> (notes)</li></ul></div></div></body>', { url: 'https://wiki.example/wiki/A_test_creature', runScripts: 'outside-only' } );
     const window = dom.window, document = window.document, calls = [], hooks = [];
     if ( options.html ) { document.body.innerHTML = options.html; }
-    const config = { wgPageName: 'A_test_creature', wgArticlePath: '/wiki/$1', wgIsArticle: true, wgAction: 'view' };
-    window.mw = { config: { get: key => config[ key ] }, util: { getUrl: options.getUrl || ( title => '/wiki/' + encodeURIComponent( title.replace( / /g, '_' ) ) ) }, hook: () => ( { add: fn => hooks.push( fn ) } ), Api: function () { this.get = ( params, options ) => { calls.push( { params, options } );return get ? get( params ) : Promise.resolve( { eqldrops: { pool: 'npc', rows: [] } } ); }; } };
+    const config = { wgPageName: 'A_test_creature', wgArticlePath: '/wiki/$1', wgIsArticle: true, wgAction: 'view', wgUserName: options.anonymous ? null : 'Fixture Editor' };
+    window.mw = { config: { get: key => config[ key ] }, util: { getUrl: options.getUrl || ( ( title, params ) => params ? '/index.php?' + new URLSearchParams( { title, ...params } ) :
+        '/wiki/' + encodeURIComponent( title.replace( / /g, '_' ) ) ) }, hook: () => ( { add: fn => hooks.push( fn ) } ), Api: function () { this.get = ( params, options ) => { calls.push( { params, options } );return get ? get( params ) : Promise.resolve( { eqldrops: { pool: 'npc', rows: [] } } ); }; } };
+    window.mw.Title = { newFromText: title => ( { getNamespaceId: () => /^(Special|Category|User|File):/i.test( title ) ? 1 : 0 } ) };
     window.require = key => {
         assert.equal( key, './spell-loot-levels.json' );
         return require( '../extensions/EQLClientData/resources/spell-loot-levels.json' );
@@ -45,7 +47,8 @@ function fixture( get, options = {} ) {
     assert.equal( f.window.getComputedStyle( hover ).position, 'absolute', 'The tooltip cannot become an inline item card.' );
     assert.notEqual( f.window.getComputedStyle( rarity ).display, 'none', 'Optional rarity stays visible.' );
     assert.equal( f.window.getComputedStyle( f.document.querySelector( '#no-report .itembg' ) ).display, 'none', 'Inline stat cards are suppressed independently of observation availability.' );
-    assert.equal( f.document.querySelector( '#case .eql-drop-observed' ), null, 'Different internal case is never silently merged.' );
+    assert.equal( f.window.getComputedStyle( f.document.querySelector( '#case' ) ).display, 'none', 'A case-only duplicate defers to the authored item with a hover.' );
+    assert.equal( f.document.querySelector( '#case .eql-drop-observed' ), null );
     assert.equal( f.document.querySelector( '#no-report .eql-drop-observed' ), null );
     assert.equal( f.document.querySelectorAll( '#query .eql-drop-observed' ).length, 1, 'Query-form redlink destinations match without mutating authored notes.' );
     assert.equal( f.document.querySelectorAll( '#common .eql-drop-observed' ).length, 1, 'Common Loot joins the same integration.' );
@@ -134,6 +137,54 @@ function fixture( get, options = {} ) {
     assert.equal( syncFailure.root.querySelectorAll( '.eql-drop-generated' ).length, 0 );syncFailure.close();
 
     const card = content => '<div class="eql-mobpage"><div class="eql-mobpage-loot"><h2>Known Loot</h2>' + content + '</div></div>';
+    const names = fixture( null, { html: card( '<ul>' +
+        '<li id="subtitle">Ring of Ice: Wind (Rare)</li>' +
+        '<li id="book"><a href="/wiki/Test,_worn_book">My old book</a> (Rare)</li>' +
+        '<li id="staff"><div class="hbdiv"><a href="/wiki/Staff_of_Waves:_Water">Water staff</a><span class="hb">Stats</span></div></li>' +
+        '<li class="eql-recorded-loot-item"><a href="/wiki/Test,_WORN_BOOK">Second copy</a></li>' +
+        '<li id="recover"><a class="new" href="/index.php?title=GREAT_RING&amp;action=edit">Ring label</a></li>' +
+        '</ul>' ) } );
+    await turn();await turn();
+    const named = ( item, reports, title, exists ) => row( { item, itemTitle: title, itemPageExists: exists, reports, totalReports: 100 } );
+    const variantRows = [
+        named( 'Test, Worn Book', 3, null ), named( 'Test, worn book', 9, 'Test, worn book', true ),
+        named( 'Ring of Ice: Wind', 11, 'Ring of Ice: Wind', true ),
+        named( 'Staff of Waves: Water', 10, null ), named( 'GREAT RING', 1, 'Great Ring', true ),
+        named( 'Missing & Worn Blade', 2, 'Missing & Worn Blade', false ),
+        named( 'Window: Mint', 1, 'Window: Mint', true ), named( 'Special: Test', 1, null, null )
+    ];
+    names.render( variantRows.concat( variantRows ) );names.render( variantRows );
+    assert.equal( names.root.querySelector( '#book' ).textContent, 'My old book (12%) (Rare)' );
+    assert.equal( names.root.querySelector( '#subtitle' ).textContent, 'Ring of Ice: Wind (11%) (Rare)' );
+    assert.equal( names.root.querySelector( '#staff .eql-drop-observed' ).textContent, ' (10%)' );
+    assert.equal( names.root.querySelector( '#staff .hb' ).textContent, 'Stats' );
+    assert.equal( names.root.querySelector( '#recover a' ).pathname, '/wiki/Great_Ring' );
+    assert.equal( names.root.querySelector( '#recover a' ).textContent, 'Ring label' );
+    assert.equal( names.root.querySelector( '#recover a.new' ), null );
+    assert.equal( names.root.querySelectorAll( '.eql-drop-observed-item' ).length, 3 );
+    assert.equal( names.root.querySelectorAll( '.eql-recorded-loot-item:not(.eql-drop-suppressed-item)' ).length, 0 );
+    const present = names.root.querySelector( '.eql-drop-observed-item .ih a' );
+    assert.equal( present.title, 'Window: Mint' );
+    assert.equal( names.window.getComputedStyle( present ).color, 'rgb(166, 179, 192)' );
+    const create = names.root.querySelector( '.eql-drop-observed-item a.new' );
+    assert.equal( create.closest( '.ih' ), null, 'A create link never starts an item hover.' );
+    assert.equal( create.title, 'Create page for Missing & Worn Blade' );
+    assert.deepEqual( Object.fromEntries( new URL( create.href ).searchParams ),
+        { title: 'Missing & Worn Blade', action: 'edit', redlink: '1' } );
+    create.focus();assert.equal( names.document.activeElement, create );
+    assert.equal( names.root.querySelectorAll( '.eql-drop-observed-item a' ).length, 2, 'No edit link for namespace destinations.' );
+    names.close();
+    const anon = fixture( params => Promise.resolve( params.action === 'query' ?
+        { query: { pages: [ { ns: 0, title: 'Plain Relic', missing: true } ] } } :
+        { eqldrops: { pool: 'npc', rows: [ named( 'Missing Sword', 10, null, false ) ] } } ),
+    { anonymous: true, html: card( '<ul><li>Plain Relic (Rare)</li></ul>' ) } );
+    await turn();await turn();
+    assert.equal( anon.root.querySelectorAll( 'a.new' ).length, 2 );
+    for ( const a of anon.root.querySelectorAll( 'a.new' ) ) {
+        assert.deepEqual( Object.fromEntries( new URL( a.href ).searchParams ),
+            { title: 'Special:UserLogin', returnto: a.textContent, returntoquery: 'action=edit&redlink=1' } );
+    }
+    anon.close();
     const grouped = fixture( () => Promise.reject( new Error( 'offline' ) ), { html: card( '<ul>' +
         '<li id="normal"><a href="/wiki/Torpor">Torpor</a></li>' +
         '<li id="linked">Spell: <a href="/wiki/Torpor">Torpor</a> (Rare)</li>' +
@@ -572,5 +623,5 @@ function fixture( get, options = {} ) {
     assert.equal( cached.root.querySelector( '#manual a' ).textContent, 'My manual label' );
     assert.equal( cached.root.querySelector( '.eql-drop-observed-item a' ).textContent, 'Old Cached Relic' );
     assert.equal( lowSamplePool.rows[ 0 ].reportShare, 100 );assert.equal( lowSamplePool.rows[ 1 ].reportShare, 100, 'The full database/API percentage remains intact.' );cached.close();
-    console.log( 'Drop overlay passed: pooled NPC loot, rank filtering, distinct set members, first-report names, percentage floor, authored rates, tooltip isolation, full denominators, raid cards, Motes and safe rerendering.' );
+    console.log( 'Drop overlay passed: case-insensitive loot, create-page links, pooled NPC loot, rank filtering, distinct set members, first-report names, percentage floor, authored rates, tooltip isolation, full denominators, raid cards, Motes and safe rerendering.' );
 } )().catch( error => { console.error( error );process.exitCode = 1; } );

@@ -72,7 +72,17 @@ NPC loot cards count every rank toward its base item. For example, seven
 reports of a ring and three of its +4 version qualify the ring for an automatic
 percentage. An item seen only at +4 also appears under its base name.
 The database combines these counts before paging and looking up set membership.
-The overlay also handles older cached responses that still split ranks.
+Item capitalization does not split a count. The overlay also combines ranks
+and case variants from older cached responses and retains the authored link,
+rate and hover when one is present. A colon in an ordinary item name can
+match a main-space article such as **Staff of Elemental Mastery: Water**.
+
+Automatic item links use a gray label with a blue tint and a subtle underline.
+When the page is missing, a red tint and dashed underline indicate a link
+to create the named article. Signed-out readers first sign in and return to
+the editor. The database checks page existence in batches. Only plain names
+without a resolved report need an additional batched page check in the browser.
+Neither a link nor an observed report creates an article.
 
 The overlay hides separate ranked manual and reciprocal rows, Motes and items
 with the word `Potential` (including Fragments and Void-Touched Potential).

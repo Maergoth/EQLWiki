@@ -153,7 +153,7 @@ namespace {
 	$overlap = DropObservationSummary::summarize( [ record( 91 ), record( 91, [], 70002 ) ] );
 	check( $overlap[0]['reports'] === 2 && $overlap[0]['contributors'] === 2, 'Same event key from another account is a report, never proven unique kill.' );
 	$case = DropObservationSummary::summarize( [ record( 92 ), record( 93, [ 'itemTitle' => 'Fixture Blade' ] ) ] );
-	check( count( $case ) === 2 && array_column( $case, 'reports' ) === [ 1, 1 ], 'Publish distinct singleton spellings without fuzzy-merging internal title case.' );
+	check( count( $case ) === 1 && $case[0]['reports'] === 2 && $case[0]['contributors'] === 1, 'Internal item case folds without counting the same actor twice.' );
 	$firstLetter = DropObservationSummary::summarize( [ record( 94 ), record( 95, [ 'npcTitle' => 'a fixture guardian', 'zoneTitle' => 'Fixture_zone' ] ) ] );
 	check( $firstLetter[0]['reports'] === 2 && $firstLetter[0]['npcTitle'] === 'A fixture guardian', 'Wiki first-letter and underscore normalization groups exact canonical titles.' );
 	$combined = DropObservationSummary::summarize( [ record( 96 ), record( 97, [ 'server' => 'Other server', 'tier' => 7 ] ) ] );
@@ -296,8 +296,8 @@ namespace {
 	foreach ( [ 'Flask', 'flask', 'fLaSk' ] as $needle ) {
 		check( $searchRepository->searchSummary( [ 'item' => $needle ] )['totalRows'] === 5, 'Browser Item search is a case-insensitive substring within item names only.' );
 	}
-	check( $searchRepository->getSummary( [ 'item' => 'flask' ] )['rows'] === [] && $searchRepository->getSummary( [ 'item' => 'water flask' ] )['rows'] === [] &&
-		$searchRepository->getSummary( [ 'item' => 'Water Flask' ] )['totalRows'] === 1, 'Public API item identities retain exact ordinary title equality.' );
+	check( $searchRepository->getSummary( [ 'item' => 'flask' ] )['rows'] === [] && $searchRepository->getSummary( [ 'item' => 'water flask' ] )['totalRows'] === 1 &&
+		$searchRepository->getSummary( [ 'item' => 'Water Flask' ] )['totalRows'] === 1, 'The exact item filter ignores case but still requires the whole base name.' );
 	check( $searchRepository->searchSummary( [ 'q' => 'flask' ] )['totalRows'] === 6, 'General search can match context; the Item field cannot.' );
 	$water = $searchRepository->searchSummary( [ 'zone' => 'FIXTURE', 'npc' => 'GUARDIAN', 'item' => 'water', 'instance' => 'normal' ] );
 	check( $water['totalRows'] === 1 && $water['rows'][0]['totalReports'] === 5 && $water['rows'][0]['reportShare'] === 20.0, 'Browser subject filters combine with AND without changing the source denominator.' );
@@ -316,7 +316,7 @@ namespace {
 
 	// The recent window must derive one identity from either the raw name or a supplied title.
 	$rankRecords = [
-		record( 400, [ 'item' => 'Fixture blade +1', 'itemTitle' => null, 'quantity' => 2 ] ),
+		record( 400, [ 'item' => 'Fixture BLADE +1', 'itemTitle' => null, 'quantity' => 2 ] ),
 		record( 401, [ 'item' => 'Blade alias', 'itemTitle' => 'fixture_blade+02', 'quantity' => 3 ], 70002 ),
 		record( 402, [ 'item' => 'Fixture blade +10 (Exaltation)', 'itemTitle' => null, 'quantity' => 4 ], 70002 ),
 		record( 403, [ 'item' => 'Fixture blade +4', 'tier' => 4 ] ),
@@ -325,7 +325,7 @@ namespace {
 		record( 406, [ 'item' => '+1', 'itemTitle' => null ] ),
 		record( 407, [ 'item' => 'Fixture blade +0', 'itemTitle' => null ] ),
 		record( 408, [ 'item' => 'Fixture blade +4 token', 'itemTitle' => null ] ),
-		record( 409, [ 'item' => 'Fixture blade+3', 'itemTitle' => null, 'instance' => 'raid', 'quantity' => 6 ] )
+		record( 409, [ 'item' => 'Fixture BLADE+3', 'itemTitle' => null, 'instance' => 'raid', 'quantity' => 6 ] )
 	];
 	$rankRecords[] = $rankRecords[0];
 	$rankRepo = new DropDatabaseRepository( new DropFixtureProvider( new DropFixtureDB( $rankRecords ) ), new WANObjectCache() );
@@ -338,7 +338,7 @@ namespace {
 	check( $rankRow['itemTitle'] === 'Fixture blade' && $rankRow['reports'] === 6 && $rankRow['quantity'] === 16 &&
 		$rankRow['contributors'] === 2 && $rankRow['totalReports'] === 9 && abs( $rankRow['reportShare'] - 600 / 9 ) < 0.00001,
 		'Recent counts merge tiers and preserve distinct contributors, quantities and all eligible reports once.' );
-	foreach ( [ 'Fixture blade', 'Fixture blade +0', 'Fixture blade +4', 'Fixture blade+02', 'Fixture blade +10 (Exaltation)' ] as $query ) {
+	foreach ( [ 'Fixture blade', 'Fixture blade +0', 'Fixture bLAdE +4', 'Fixture blade+02', 'Fixture blade +10 (Exaltation)' ] as $query ) {
 		check( $rankRepo->getSummary( [ 'item' => $query ] + $rankScope )['rows'] === [ $rankRow ],
 			'The exact API returns the complete base group for ' . $query );
 	}

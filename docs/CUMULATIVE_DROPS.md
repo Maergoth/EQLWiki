@@ -73,8 +73,8 @@ snapshot after the five-minute cache window.
 
 ### Base item totals
 
-Public reads combine historical and newly submitted item ranks into one base
-entry per scope. The stored classification, hashes and projection version
+Public reads combine item ranks and capitalization variants into one
+base entry per scope. The stored classification, hashes and projection version
 stay unchanged. This read change requires no migration or backfill. The
 recent fallback uses a new cache key and checks history against the base
 identity. Existing cumulative snapshots keep their original boundaries.
@@ -85,14 +85,18 @@ scope denominator. Only merged rows on the requested page need a distinct
 actor count across physical entries. One SQL statement reads the totals
 and contributor counts for that page. The NPC pool groups by base name
 across all scopes for the NPC. The SQL uses the MySQL 8 or MariaDB
-three-argument `REGEXP_REPLACE` function on UTF-8 text, then returns to binary
-comparison to preserve internal case.
+three-argument `REGEXP_REPLACE` function on UTF-8 text, then lowercases
+the item key under a binary collation so accents and punctuation stay distinct.
+The displayed spelling favors a supplied title. NPC, zone and instance keys
+keep their original comparisons. The scoped query reads the limited item page
+before joining scope totals so a single page limit applies across all scopes.
 
 For merged groups and rank-only names the history boundary includes the
 scope, base name, total reports and maximum projection sequence. Later
 reports always have a higher sequence, including newly reconciled older
 observations. Ordinary base-only rows and snapshots opened before this
-deployment keep their original single-entry lookup.
+deployment retain their original membership. The folded key is stored only
+in new multi-entry or rank-only history boundaries.
 
 ### Storage
 

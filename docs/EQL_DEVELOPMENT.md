@@ -471,6 +471,11 @@ run `php ops/test-drop-set-members.php` for literal catalog syntax,
 `php ops/test-drop-set-lookup.php` for MediaWiki queries against in-memory
 SQLite with synthetic public revisions, `php ops/test-drop-database.php` for the
 pooled API and `node ops/test-drop-overlay.cjs` with jsdom for rendering.
+Run `php ops/test-drop-cumulative.php` and `php ops/test-drop-integration.php`
+for title resolution, pagination, history and database links. Check that a
+case variant and a rank produce one combined count on the authored item,
+including names with a colon. Test both the signed-in edit link and the
+anonymous login return target for a missing item without creating a page.
 Check that two different base items collapse across API pages, one item plus
 a rank stays a singleton, and Motes and Fragments disappear. Verify existing
 set links, hand-entered rates, keyboard focus and narrow layouts on staging.
