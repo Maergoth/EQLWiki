@@ -18,6 +18,8 @@ Confirm these URLs return JavaScript rather than an HTML error page:
 
     /extensions/EQLZoneViewer/resources/dist/ZoneViewerApp.js
     /extensions/EQLZoneViewer/resources/dist/zone-parser.worker.js
+    /extensions/EQLZoneViewer/resources/dist/navigation.worker.js
+    /extensions/EQLZoneViewer/resources/dist/recast-route.worker.js
 
 If the host adds a Content-Security-Policy header, allow same-origin scripts and workers. The extension does not require an external CDN or a server-side executable.
 
@@ -29,7 +31,7 @@ That is Firefox's wording for the folder-input permission. The extension reads s
 
 Select the folder that directly contains the `.s3d` or `.eqg` archives, normally the folder containing `eqgame.exe`.
 
-The scanner opens each candidate archive and lists only archives containing recognizable zone data. Global, object, character, equipment, and texture packages are excluded. Valid but unmapped zone names appear under **Other playable zone archives**.
+The first list uses known zones, local maps and matching EQG layouts. Select **Find other zones…** to inspect additional archives. A listed zone may still have files the decoder cannot open.
 
 ## Skyfire or Skyshrine is missing
 
@@ -80,7 +82,7 @@ No checked boxes means **All floors**. Use **Cut above** when a specific manual 
 3. Run the five-second benchmark.
 4. Compare **Terrain batches** and **Prop batches**.
 5. Disable **Props** temporarily to isolate object-placement cost.
-6. Clear the parsed-zone cache once after upgrading.
+6. Reconnect the game folder to remove any legacy parsed-zone copies.
 
 Version 1.5.0 physically merges static terrain, instances repeated props, bakes static skinned foliage, uses coarser batching for extremely prop-dense outdoor zones, and distance-culls render batches in First Person. Repeated UV coordinates and tiled textures do not create draw calls.
 

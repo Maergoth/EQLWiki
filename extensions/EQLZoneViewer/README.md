@@ -4,7 +4,7 @@ EQL Zone Viewer is a self-contained MediaWiki extension that lets a visitor sele
 
 The extension is designed for EQL Wiki, but the MediaWiki integration is generic enough to install on another recent MediaWiki site with minimal changes.
 
-**Release described by this document:** 1.15.0
+**Release described by this document:** 1.16.0
 
 
 ### Connected World Map
@@ -85,7 +85,7 @@ The project was built around several non-negotiable constraints:
 - Manual height cut
 - Multi-select floor checkboxes
 - Full-screen mode
-- Parsed-zone cache clearing
+- World Map caching and cleanup of legacy parsed-zone entries
 
 ### Labels and navigation
 
@@ -96,7 +96,7 @@ The project was built around several non-negotiable constraints:
 - Apply distance and overlap suppression only in First Person, while preserving nearby labels.
 - Exclude navigation notes, tips, traps, ground-spawn labels, and other non-NPC annotations from named-mob links.
 - Suppress any map point label that explicitly mentions **Brewall**, including possessive forms such as `Brewall's`.
-- Provide **Path to location** autocomplete over all remaining loaded map point labels. The nearest matching location receives a vertical gold destination beam, and First Person receives a best-effort collision-aware ground route that honors the viewer’s 10-unit jump limit.
+- Provide **Path to location** autocomplete over all remaining loaded map point labels. The nearest matching location receives a vertical gold destination beam, and First Person receives a best-effort collision-aware ground route that honors the viewer’s six-unit climb limit.
 
 
 ### World-map generation pipeline
@@ -109,7 +109,7 @@ The project was built around several non-negotiable constraints:
 6. Add a small set of explicit non-geometric routes for validated boats, translocators, planes, and expedition entrances that ordinary map labels do not describe consistently. The Tutorial Zone is deliberately omitted from the atlas.
 7. Place continents and zones on a hand-authored, spacious schematic matching the recognizable classic-world geography. Cards never participate in force or collision relaxation.
 8. Route each connection through dedicated obstacle-aware lanes around unrelated cards. A single unavoidable topological crossing uses a cartographic bridge arc so the lines visibly cross without implying a connection. Each zone preview is pre-rendered once to an offscreen canvas.
-9. Cache serializable graph data—not canvas objects—under a `world:` IndexedDB key. The zone cache uses separate `zone:` keys, allowing zone changes to invalidate parsed 3D data without discarding an unchanged world atlas.
+9. Cache the graph under a `world:` IndexedDB key. Rebuild preview canvases when opening the atlas. Changing zones releases 3D geometry and keeps the graph.
 
 The world atlas never loads all S3D/EQG geometry simultaneously. It reads map text to build lightweight previews, then loads a single full zone only after the user clicks it.
 
@@ -132,7 +132,7 @@ The world atlas never loads all S3D/EQG geometry simultaneously. It reads map te
 1. Open `Special:ZoneViewer` or the wiki page that embeds `<zoneviewer>`.
 2. Click **Select EverQuest Folder**.
 3. Select the folder that contains the game archives, normally the folder containing `eqgame.exe`.
-4. Choose a recognized zone or an entry under **Other playable zone archives**.
+4. Choose a listed zone, or select **Find other zones…** to inspect additional local archives.
 5. Click **Load Zone**.
 6. Wait while the Web Worker decodes the archive and the main thread builds render batches.
 7. Use Top Down to inspect the complete zone or First Person to navigate it.
@@ -254,20 +254,30 @@ EQLZoneViewer/
 │   ├── ext.eqlZoneViewer.css
 │   └── dist/
 │       ├── ZoneViewerApp.js
-│       └── zone-parser.worker.js
+│       ├── zone-parser.worker.js
+│       ├── navigation.worker.js
+│       └── recast-route.worker.js
 ├── docs/
 │   ├── USAGE.md
 │   └── TROUBLESHOOTING.md
 ├── LICENSES/
+│   ├── Eye-of-Zomm-MIT.txt
+│   ├── RecastNavigation-Zlib.txt
+│   ├── recast-navigation-js-MIT.txt
 │   ├── sage-core-MIT.txt
 │   └── three-MIT.txt
 └── build/
     ├── package.json
     ├── package-lock.json
+    ├── build.mjs
+    ├── shared-source.mjs
+    ├── shared-source.json
     ├── rebuild.sh
     ├── README.md
     ├── src/
     │   ├── viewer.js
+    │   ├── viewer-optimizations.js
+    │   ├── navigation-worker.js
     │   └── parser-worker.js
     └── overrides/
         └── sage-core/
@@ -316,7 +326,7 @@ Produces a root element:
 The JSON payload contains:
 
 - the versioned viewer-module URL;
-- the versioned worker URL;
+- the three versioned worker URLs,
 - the selected viewer height;
 - the extension version.
 
@@ -409,7 +419,7 @@ The rules are deliberately conservative so a valid archive with an unknown frien
 
 ### Archive inspection
 
-Candidate archives are opened and inspected for recognizable zone data.
+The initial list uses known short names, matching map layers and loose EQG layouts. The browser keeps directory handles until a zone needs its archives. **Find other zones…** checks remaining candidates in batches in a separate worker. If the first list is empty the viewer does this automatically.
 
 For legacy S3D/PFS archives, the scanner looks for the expected zone WLD and related entries. For EQG archives, it looks for zone/terrain placement data rather than assuming every EQG is a zone.
 
@@ -423,7 +433,7 @@ soldungb   -> Nagafen's Lair (Sol B)
 airplane   -> Plane of Sky
 ```
 
-Recognized entries are grouped separately from valid archives without a known mapping. Unknown archives remain selectable rather than being silently hidden.
+Recognized entries are grouped separately from valid archives without a known mapping. Use **Find other zones…** for an unlisted archive.
 
 ### Related-file resolution
 
@@ -912,17 +922,11 @@ Search order:
 2. prefix match;
 3. substring match.
 
-When several identical labels exist, the viewer chooses the occurrence nearest the current position. That position is captured as the immutable route origin. The player may move while calculation continues, but the route is never restarted, trimmed, or rebased. It then:
+When labels repeat, the nearest match wins. Choosing an exact label marks the destination and starts a walking route. **Go to** moves the camera directly to the marker and keeps the preview visible.
 
-1. converts the map coordinate to Three.js space;
-2. resolves valid ground at the destination;
-3. switches to First Person without teleporting the user;
-4. paints a vertical gold beam beneath the destination label;
-5. searches walkable surfaces with sparse A* pathfinding;
-6. rejects steps above the same 10-unit jump limit and tests each segment against wall collision;
-7. paints a glowing golden route when a valid path is found.
+The viewer exports collision geometry once on the first route request for a scene. It tries a previously verified corridor, a clear direct walk, then a cropped Recast navigation mesh in a background worker. A disconnected search may widen once. A directed drop requires an exposed edge and landing. The map-line worker supplies a fallback. All returned routes must pass clearance checks, including the shared six-unit climb limit. Cancelled and superseded requests cannot draw over a newer path.
 
-The route is navigation guidance rather than an authoritative game navmesh. Complex doors, elevators, scripted teleports, underwater travel, and geometry absent from the loaded collision scene can prevent a complete path. The destination beam remains visible even when no grounded path is found.
+Walking along a route trims the completed segments. Leaving the line triggers another check from the new position. A search has a four-second deadline. Doors, lifts, water and scripted transitions can require manual navigation. The destination beam remains available if a path cannot be verified.
 
 ---
 
@@ -1064,51 +1068,11 @@ The application builds the coordinate-picking target list once after scene const
 
 ---
 
-## 23. Parsed-zone caching
+## 23. Local memory and World Map caching
 
-The viewer uses IndexedDB database:
+The parser checks compressed and expanded archive limits before conversion. It streams actor exports and pending writes, skips unplaced EQG models when the placement list is complete, and uses 32-bit terrain indices when required. Generated assets are limited to 128 MiB each and 384 MiB total. Owned buffers transfer from the worker to the scene. Temporary texture indexes are cleared after display.
 
-```text
-EQLZoneViewer
-```
-
-with an object store named:
-
-```text
-zones
-```
-
-### Cache key
-
-The key includes:
-
-- an internal cache-format version;
-- zone identifier and format;
-- relevant source filenames;
-- source file sizes;
-- source modification timestamps.
-
-Changing archives therefore generates a different signature.
-
-### Invalidation
-
-The viewer clears parsed-zone cache when:
-
-- a different directory is selected;
-- a different zone is loaded;
-- the user clicks **Clear Cache**.
-
-The internal format version is incremented when parser output or scene assumptions become incompatible.
-
-### Large payload protection
-
-Parsed payloads above 128 MB are not written to IndexedDB. Storing a very large object can duplicate ArrayBuffers temporarily and cause severe memory spikes after parsing.
-
-Smaller zones are displayed before the asynchronous cache write begins.
-
-### What is cached
-
-The cache contains generated parser output, not the raw complete installation. It may contain generated GLB buffers, referenced object GLBs, selected texture data, metadata, and parser stats for the selected zone.
+The viewer keeps a single active 3D scene. IndexedDB retains only the World Map graph. Connecting a folder clears legacy `zone:` entries using a key cursor so their large payloads stay off the heap. **Display → Clear Cache** also removes the saved atlas.
 
 ---
 
@@ -1212,32 +1176,7 @@ Object or texture failures are generally nonfatal: the viewer continues with the
 
 ## 27. Building the browser bundles
 
-The checked-in production bundles are built with pinned packages:
-
-```text
-sage-core  0.0.38
-three      0.180.0
-esbuild    0.25.0
-```
-
-On a development machine:
-
-```bash
-cd build
-npm install
-./rebuild.sh
-```
-
-The rebuild script:
-
-1. installs dependencies when needed;
-2. copies the included `sage-core` overrides into `node_modules`;
-3. bundles `src/viewer.js` as an ES module;
-4. bundles `src/parser-worker.js` as a worker-compatible IIFE;
-5. minifies both bundles;
-6. writes them to `resources/dist/`.
-
-The worker build marks Node filesystem modules as external because the browser path uses the custom memory-file layer.
+Use the [build guide](build/README.md) for the shared EOZ source lock, dependencies and four generated outputs. Run `npm ci`, `npm run build` and `npm test` in `build/`. A normal build verifies the pinned inputs. The release includes the route worker with embedded WebAssembly, so there is no remote script dependency for visitors.
 
 After source changes, update all version references consistently:
 
@@ -1278,7 +1217,7 @@ The following sequence is the minimum practical blueprint for rebuilding a compa
 
 1. Collect `.s3d` and `.eqg` candidates.
 2. Apply conservative filename exclusions.
-3. Inspect archive directories for recognizable zone data.
+3. List matching archives by name and inspect additional directories on demand.
 4. Create grouped `<optgroup>` entries for known and unknown zones.
 5. Add a friendly-name dictionary independent of archive recognition.
 
@@ -1356,8 +1295,8 @@ The following sequence is the minimum practical blueprint for rebuilding a compa
 5. Hide distant batches in First Person.
 6. Expose live `renderer.info` metrics.
 7. Add a forced-render benchmark.
-8. Cache parsed output in IndexedDB with a versioned source signature.
-9. Skip oversized cache entries.
+8. Cache the World Map graph and release obsolete 3D scenes.
+9. Check archive and output budgets before allocating large buffers.
 10. Dispose geometry, materials, textures, controls, and workers when changing zones.
 
 ---
@@ -1376,7 +1315,7 @@ Before publishing a release:
 ### JavaScript
 
 - Run syntax checks on unminified source.
-- Rebuild both bundles.
+- Rebuild all four bundles.
 - Import or parse the production module in a test environment.
 - Initialize the worker and test a controlled error path.
 - Search authored source for unintended network/upload APIs.

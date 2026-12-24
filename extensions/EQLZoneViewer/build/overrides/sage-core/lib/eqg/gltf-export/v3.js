@@ -1,3 +1,5 @@
+import { viewerTerrainIndices } from '@eoz/viewer-terrain-indices.js';
+import { viewerPlacedEqgModelEntries } from '@eoz/viewer-worker-memory.js';
 import { Accessor, Document, WebIO } from '@gltf-transform/core';
 import {
   ALL_EXTENSIONS,
@@ -105,7 +107,7 @@ export async function exportv3(zoneName) {
   const terrain = this.zone.terrain;
   const writtenModels = {};
 
-  for (const [name, mod] of Object.entries(this.models)) {
+  for (const [name, mod] of viewerPlacedEqgModelEntries(this.models, terrain.placeableGroups)) {
     if (!name.includes('ter_')) {
       await this.writeModels(name, mod);
     }
@@ -228,13 +230,7 @@ export async function exportv3(zoneName) {
           uv,
           colors,
         } of Object.values(primitiveMap)) {
-          const idc = new Uint16Array(indices);
-          for (let i = 0; i < indices.length; i += 3) {
-            // Adjust index order as per your winding requirements.
-            idc[i] = indices[i];
-            idc[i + 1] = indices[i + 2];
-            idc[i + 2] = indices[i + 1];
-          }
+          const idc = viewerTerrainIndices(indices);
 
           const primIndices = document
             .createAccessor()
