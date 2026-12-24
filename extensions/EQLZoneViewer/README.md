@@ -4,7 +4,7 @@ EQL Zone Viewer is a self-contained MediaWiki extension that lets a visitor sele
 
 The extension is designed for EQL Wiki, but the MediaWiki integration is generic enough to install on another recent MediaWiki site with minimal changes.
 
-**Release described by this document:** 1.16.0
+**Release described by this document:** 1.16.1
 
 
 ### Connected World Map

@@ -1,4 +1,4 @@
-# Zone Viewer 1.16.0 checks
+# Zone Viewer 1.16 checks
 
 From `extensions/EQLZoneViewer/build`, run `npm ci`, `npm run build` and
 `npm test`. CI repeats these steps on viewer changes and checks the committed
@@ -26,6 +26,12 @@ Use private local game files. Keep them, screenshots and measurements out of git
 5. Reopen the World Map. Check that IndexedDB retains the atlas and no parsed
    3D scene. Check the four asset URLs and version on the deployed Special
    page and confirm the worker responses contain JavaScript.
+
+For step validation, load South Qeynos with local map labels. Route from the
+default dock start to both North Qeynos exits and the boat or translocator.
+Check the path again after moving onto the deck. Verify that a character
+cannot be routed through the dock wall to a ledge narrower than its radius.
+Keep local archives, geometry and coordinates out of the repository.
 
 Record the platforms and actual results in the release review. A synthetic
 test or a successful fetch alone does not verify the live user interface.
