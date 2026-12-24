@@ -24,12 +24,19 @@ See the [item scaling guide](../extensions/ItemLevelSlider/README.md#rank-11-and
 
 ## Content licensing and service access
 
-[EQLWiki:Copyrights](https://eqlwiki.com/EQLWiki:Copyrights) covers original
-wiki text under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
-unless otherwise noted. EQLWiki may withdraw future API, crawler or scraper
+[EQLWiki:Copyrights](https://eqlwiki.com/EQLWiki:Copyrights) sets the default
+for new original wiki contributions from the December 24, 2026 notice onward.
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) permits
+noncommercial reuse with attribution and ShareAlike. Earlier grants, including
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), remain in
+effect. Check the history and source notices for mixed pages and exports.
+Contributors separately allow EQLWiki to host and display their work alongside
+ads while access remains free. That permission applies only to EQLWiki.
+
+EQLWiki may withdraw future API, crawler or scraper
 access when a service paywalls wiki information. Access decisions leave
 existing license grants intact. Keep the [copyright page](../ops/copyrights.wiki),
-About, disclaimer, editor notices, footer, API documentation and
+About, disclaimer, help, editor notices, API documentation and
 [MediaWiki rights settings](https://www.mediawiki.org/wiki/Manual:Copyright)
 consistent. Database pages and private settings require separate publication.
 

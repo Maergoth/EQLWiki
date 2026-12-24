@@ -1,14 +1,22 @@
-== Reusing wiki text ==
-Unless otherwise noted, the original text on EverQuest Legends Wiki is available under the [https://creativecommons.org/licenses/by-sa/4.0/ Creative Commons Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0)]. You may save, copy, share and adapt it, including for commercial use.
+== Reusing wiki content ==
+Starting with the publication of this notice on '''December 24, 2026''', new original contributions to EverQuest Legends Wiki are licensed under [https://creativecommons.org/licenses/by-nc-sa/4.0/ Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)]. This applies to original text, images, uploaded files and other content that contributors have the right to license, unless otherwise noted.
 
-When you share the text, credit EverQuest Legends Wiki and its contributors, link to the source page and the license, keep applicable notices and say if you made changes. The page history lists contributors. If you share an adaptation, use the same license or a [https://creativecommons.org/compatible-licenses/ compatible license]. Preserve recipients' rights to reuse the licensed material.
+You may copy, share and adapt this material for noncommercial purposes. Credit EverQuest Legends Wiki and the contributors, link to the source and license, retain applicable notices and identify your changes. Share adaptations under the same license or a [https://creativecommons.org/compatible-licenses/ compatible license]. For commercial use, obtain separate permission from the rights holders.
 
-For example, a credit for an adapted guide could read “Adapted from ''Page title'' by EverQuest Legends Wiki contributors, [https://creativecommons.org/licenses/by-sa/4.0/ CC BY-SA 4.0]. Edited for length.” Link the title to the article you used.
+For an adapted guide under the new license, you could write “Adapted from ''Page title'' by EverQuest Legends Wiki contributors, [https://creativecommons.org/licenses/by-nc-sa/4.0/ CC BY-NC-SA 4.0]. Edited for length.” Link the title to the source article.
+
+== Contributing to EQLWiki ==
+You keep the copyright in your original work. You also give EQLWiki permission to host and display your contribution alongside ads while access remains free. This separate permission is limited to EQLWiki and does not extend to other services.
+
+== Earlier contributions and mixed pages ==
+Earlier contributions keep their original terms. Original wiki text previously released under [https://creativecommons.org/licenses/by-sa/4.0/ CC BY-SA 4.0] remains available for commercial and noncommercial reuse under that license. A later edit or dataset export does not change those rights.
+
+Check the page history and file descriptions for sources, dates and contributors. If you adapt earlier ShareAlike material, follow its license unless the rights holders authorize a different one.
 
 == Other material ==
-Check individual notices for images, uploaded files and imported material, including contributions from the [[EQLWiki:About#Forking the P99 Wiki|Project 1999 wiki]]. Game artwork, dialogue and trademarks belong to their respective rights holders. The wiki can grant permission only for rights it holds. The license does not restrict uses that do not require copyright permission.
+Check individual notices for imported material, including contributions from the [[EQLWiki:About#Forking the P99 Wiki|Project 1999 wiki]]. Game artwork, dialogue and trademarks belong to their respective rights holders. The license does not restrict uses that do not require permission.
 
 == Automated access ==
 EQLWiki may suspend or revoke future access to its servers through the [[API Documentation|API]], crawlers or scrapers when a service requires payment to view information taken from the wiki. This includes subscription-only access to copied walkthroughs.
 
-The license permits commercial reuse. A service restriction does not revoke the license on copies already obtained. You may continue to save, share and adapt licensed material under its terms.
+Access decisions leave existing license grants intact.
