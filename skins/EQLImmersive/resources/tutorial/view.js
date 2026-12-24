@@ -269,6 +269,13 @@ function open( hash, onClose ) {
 		const content = el( 'div', 'body' );
 		content.appendChild( el( 'p', 'copy', lesson ? lesson.text : section ? section.intro :
 			'Choose a section or take the full tour. We’ll visit real pages together. You can replay the tutorial from your user menu.' ) );
+		if ( lesson && lesson.example === 'eoz' ) {
+			const download = el( 'a', 'download', 'Get Eye of Zomm for Windows or Linux ↗' );
+			download.href = 'https://github.com/Maergoth/EQL-EOZ/releases/latest';
+			download.target = '_blank';
+			download.rel = 'noopener noreferrer';
+			content.appendChild( download );
+		}
 		if ( !lesson ) {
 			const grid = el( 'div', 'grid' );
 			( section ? section.lessons : sections ).forEach( ( entry, i ) => {

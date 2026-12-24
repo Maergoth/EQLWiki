@@ -65,6 +65,9 @@ function example( name, target, signal, overlay ) {
 		case 'player':
 			expand( target );
 			return () => one( '.eql-pl-detail-row:not([hidden]) .eql-character-equipment' );
+		case 'publish':
+			expand( target );
+			return () => target.closest( '.eql-player-list-intro' );
 		case 'score':
 		case 'achievements':
 			set( target.querySelector( 'select' ), name === 'score' ? 'gearScore' : 'achievementCount', 'change' );

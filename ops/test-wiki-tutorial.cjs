@@ -98,7 +98,7 @@ async function fixture( params = {} ) {
 }
 
 async function run() {
-	assert.deepEqual( sections.map( ( s ) => s.lessons.length ), [ 8, 13, 11, 12, 7, 9, 6 ] );
+	assert.deepEqual( sections.map( ( s ) => s.lessons.length ), [ 8, 14, 11, 12, 7, 9, 6 ] );
 	const tour = await fixture();
 	assert.equal( tour.title(), 'Welcome to the wiki' );
 	assert.equal( tour.one( '.eql-tour-head .eql-tour-end' ).textContent, 'Skip Tutorial' );
@@ -116,6 +116,10 @@ async function run() {
 			await tour.advance();
 			assert.equal( tour.title(), lesson.title );
 			assert.equal( tour.config.wgPageName, lesson.page );
+			if ( lesson.example === 'eoz' ) {
+				assert.equal( tour.one( '.eql-tour-download' ).href, 'https://github.com/Maergoth/EQL-EOZ/releases/latest' );
+				assert.equal( section.lessons[ section.lessons.indexOf( lesson ) + 1 ].page, 'Player_List' );
+			}
 			tour.one( lesson.target );
 			if ( lesson.fallback ) { tour.one( lesson.fallback ); }
 			tour.render();
@@ -185,7 +189,7 @@ async function run() {
 		assert.equal( f.one( '#eql-tutorial-link' ).target, '_blank' );
 		f.close();
 	}
-	console.log( 'Wiki tutorial: 74 screens, navigation, replay, restoration, storage and account isolation passed.' );
+	console.log( 'Wiki tutorial: 75 screens, navigation, replay, restoration, storage and account isolation passed.' );
 }
 
 run().catch( ( error ) => { console.error( error ); process.exitCode = 1; } );

@@ -78,6 +78,7 @@ dialog.eql-tour-overlay.is-above { align-items: flex-start; }
 .is-lesson h2.eql-tour-title { font-size: 26px; }
 .eql-tour-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 28px 20px; scrollbar-color: #8f7853 #101c30; }
 .eql-tour-body .eql-tour-copy { margin: 0; line-height: 1.5; color: #dce4ee; }
+.eql-tour-body a.eql-tour-download { display: inline-block; margin-top: 8px; color: var(--gold); font-size: 14px; }
 .eql-tour-body .eql-tour-note { color: #f1d9a5; font-size: 13px; margin: 6px 0 0; }
 .eql-tour-note:empty { display: none; }
 .eql-tour-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 18px 0 0; }
