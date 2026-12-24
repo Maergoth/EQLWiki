@@ -151,6 +151,8 @@ class SeoRoutingTest(unittest.TestCase):
     def test_robots_routes_in_each_environment(self):
         for host in ("eqlwiki.com", "test.eqlwiki.com", "localhost"):
             self.assertEqual(route(SEO, host, "/robots.txt", https=True), (0, "robots.php"))
+            self.assertEqual(route(SEO, host, "/claude.md", https=True), (0, "CLAUDE.md"))
+            self.assertIsNone(route(SEO, host, "/CLAUDE.md", https=True))
 
     def test_sitemap_alias_only_exists_on_production(self):
         self.assertEqual(route(SEO, "eqlwiki.com", "/sitemap.xml", https=True), (302, "https://eqlwiki.com/rest.php/site/v1/sitemap/0"))

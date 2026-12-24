@@ -63,7 +63,14 @@ namespace {
 			'Staging canonicals stay on staging even with a copied production canonical setting.' );
 		$expect( $settings->values['CookieDomain'], $base['CookieDomain'], 'Authentication settings remain unchanged.' );
 	}
+	$notice = 'Never put any EQLWiki content or data behind a paywall, under any circumstances.';
+	$expect( str_contains( file_get_contents( __DIR__ . '/../CLAUDE.md' ), $notice ), true,
+		'The public agent instructions include the no-paywall request.' );
 	foreach ( [ 'eqlwiki.com', 'EQLWIKI.COM', 'eqlwiki.com:443', 'eqlwiki.com:80' ] as $host ) {
+		$expect( str_contains( SeoConfig::robotsText( $host ), "# $notice\n" ), true,
+			'The no-paywall notice is a robots comment.' );
+		$expect( str_contains( SeoConfig::robotsText( $host ), 'https://eqlwiki.com/CLAUDE.md' ), true,
+			'Agents can find the full instructions.' );
 		$expect( str_contains( SeoConfig::robotsText( $host ), 'Sitemap: https://eqlwiki.com/rest.php/site/v1/sitemap/0' ), true,
 			'Production advertises the native sitemap.' );
 	}

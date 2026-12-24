@@ -437,8 +437,20 @@ public manifest and pack hash against the reviewed pair; otherwise leave it abse
 Failed builds/validation do not publish, and failed synchronization leaves the
 previous public dataset available. Keep the old success time so the next hourly
 check retries. Desktop download/validation failures retain the last usable cache.
-The dedicated force-pushed `Maergoth/EQL-EOZ` dataset branch contains only the
-filtered public manifest and compressed pack, independently of application deploys.
+The dedicated force-pushed `Maergoth/EQL-EOZ` dataset branch contains exactly
+`manifest.json`, `eqlwiki-eye-of-zomm-data.json.gz`, `robots.txt` and `CLAUDE.md`.
+At Git sync, [eoz-sync-github.sh](ops/host-bin/eoz-sync-github.sh) copies the
+public [CLAUDE.md](CLAUDE.md) and renders `robots.php` locally for `eqlwiki.com`.
+The notices stay outside the pack and manifest. Local-only builds still stage
+the original two files. Use the sync script for manual GitHub publication.
+
+Deploy the application files first. Under the deployment and pack locks,
+back up and install the reviewed sync script in `~/bin` with its existing mode.
+For a notice-only update, verify the staged manifest and pack match the public
+branch and GitHub publication is enabled before running the sync script on
+that pair. Check all four files against their sources. Leave the refresh
+timestamp unchanged. Restore the saved script if installation fails.
+Run `bash ops/test-eoz-dataset-notices.sh` for an isolated Git publication test.
 
 The scheduled staging workflow must also be promoted as an isolated reviewed
 change to default branch `main`: [GitHub runs scheduled workflows only from the
