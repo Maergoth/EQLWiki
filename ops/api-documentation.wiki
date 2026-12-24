@@ -3,6 +3,9 @@ The EQLWiki API is available at '''https://eqlwiki.com/api.php'''. Tools may rea
 
 '''Page writes and observation uploads are separate.''' The standard <code>action=edit</code> creates or edits wiki pages with contributor attribution. <code>action=eozobservations</code> stores private attributed gameplay observations; it does not create pages, change drop lists or publish probabilities.
 
+== Content reuse and automated access ==
+On December 24, 2026, EQLWiki adopted [https://creativecommons.org/licenses/by-nc-sa/4.0/ CC BY-NC-SA 4.0] for new original contributions unless otherwise noted. This license permits noncommercial reuse with credit and ShareAlike. Earlier contributions keep their original terms. See [[EQLWiki:Copyrights|Copyrights and attribution]] for details.
+
 == API keys for apps ==
 Starting '''December 31, 2026 at noon Eastern (17:00 UTC)''', external apps making anonymous Action API calls need a valid key. The wiki itself, normal signed-in sessions and the login handshake keep working. Eye of Zomm 1.1.5 and newer sign their live lookups automatically. Players need no key or account for those lookups.
 

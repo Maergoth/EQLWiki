@@ -13,6 +13,17 @@ documentation URL without removing existing fields. `action=eozobservations`
 is a distinct, authenticated data-only POST. It does not edit wiki pages, infer
 drop rates or supply an encounter denominator.
 
+## Content licensing and service access
+
+[EQLWiki:Copyrights](https://eqlwiki.com/EQLWiki:Copyrights) sets the default
+for new original wiki contributions from the December 24, 2026 notice onward.
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) permits
+noncommercial reuse with attribution and ShareAlike. Earlier grants, including
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), remain in
+effect. Check the history and source notices for mixed pages and exports.
+Contributors separately allow EQLWiki to host and display their work alongside
+ads while access remains free. That permission applies only to EQLWiki.
+
 ## App keys and signed lookups
 
 External callers using the Action API without a named session must present a
