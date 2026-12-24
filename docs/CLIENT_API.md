@@ -259,6 +259,23 @@ test events. Production schema and configuration changes require owner approval.
 The guarded `API_Documentation` publisher is separate. Do not publish the
 tracked source over an unreviewed page revision.
 
+For the details table, place the matching private installer and SQL outside
+the served root with their relative paths intact. The installer is excluded
+from application releases. Review the exact target database and SHA256 for
+`observation-details.sql`. With collection disabled, the following command
+is a dry run.
+
+```text
+php maintenance/run.php /PRIVATE_BUNDLE/ops/install-eoz-observations.php --details --expected-db EXACT_DB --expected-sha256 REVIEWED_DETAILS_HASH
+```
+
+After review, use the same command with `--apply --backup FRESH_PRIVATE_FILE`.
+The helper requires all three existing base tables and the state row. It
+creates only the absent details table under the normal installer lock.
+The private receipt records the pre-install state. Keep the separate database
+backup. Inspect the primary key and columns before enabling collection.
+Omitting `--details` keeps the original three-table installer behavior.
+
 If rollback is needed after supplements have been accepted, pause ingestion,
 preserve the detail table, receipts and original observations together, and
 keep detail-aware readers and rebuild tools in service. Older readers ignore
