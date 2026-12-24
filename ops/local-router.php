@@ -11,6 +11,11 @@ if ($path === '/robots.txt') {
     require $root . '/robots.php';
     return;
 }
+if ($path === '/claude.md' || $path === '/CLAUDE.md') {
+    header('Content-Type: text/markdown; charset=UTF-8');
+    readfile($root . '/CLAUDE.md');
+    return;
+}
 if (preg_match('#^/eql-assets/[a-f0-9]{40}/load[.]php$#D', $path)) {
     $_SERVER['SCRIPT_NAME'] = '/load.php';
     $_SERVER['SCRIPT_FILENAME'] = $root . '/load.php';

@@ -88,6 +88,8 @@ jobs:
           node --check extensions/EQLClientData/resources/drop-database.js
           node --check extensions/EQLClientData/resources/drop-database-browser.js
           node --check skins/EQLImmersive/resources/ads.js
+      - name: Check public dataset notices with a local Git remote
+        run: bash ops/test-eoz-dataset-notices.sh
       - name: Check Eye of Zomm refresh wrapper
         run: |
           bash ops/test-eoz-refresh-wrapper.sh
