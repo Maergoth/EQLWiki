@@ -44,6 +44,7 @@ or update both producer and consumer when changing database templates.
 | --- | --- |
 | Header, menu, TOC and cards | `main.js`, `main.css`, header/sidebar/layout/responsive styles; native Vector TOC is disabled |
 | Personal todo list | `todo.js/css`, `todo-store.js`; global page/section references and private rich-text notes, loaded on first interaction |
+| Wiki tutorial | `tutorial-launcher.js` and lazy `tutorial/` module with section links, real-page highlights and temporary examples |
 | Search | `header-search.js/css`, native Vector/MediaWiki suggestion UI and SearchMySQL.php |
 | Talk activity | `talk-unread.js/css`, `skins.EQLImmersive.talkUnread`, server-provided subject/Talk pairing and read-only revision metadata |
 | Era/verification | `era-filter.js/css`, `verified-pages.js`, EQLClientData and database PageEra/VerifiedPages configuration |
@@ -79,6 +80,36 @@ Only direct loot lists are grids, preserving nested item tooltip content. The
 shared `.hbdiv` wrapper stays positioned before and during hover so both authored
 and generated item cards retain the same anchor. No database template publication
 is required for these layout rules.
+
+## Wiki tutorial
+
+Use **Wiki tutorial** in the user dropdown or open `/Main_Page#wiki-tutorial`.
+The welcome screen links to seven sections. Select a topic directly or use Next
+to follow the full route. Back follows visited screens, including jumps. Escape
+and Skip Tutorial dismiss the dialog. On editing and account pages the menu
+opens a separate tab so the current form stays in place.
+
+The first-visit prompt runs on ordinary article, category and help views without
+a fragment. For a named account, `userjs-eql-tutorial-v1` records first display
+(`seen`), dismissal or completion through the options API with an identity
+assertion. A per-account local marker covers delayed or failed requests. Guests
+get a tab marker on display and a wiki-scoped local marker on dismissal or
+completion. Guest data never transfers to accounts. If storage is blocked,
+guests may see the prompt again. The menu works independently of these markers.
+
+Keep section and topic order stable. A link such as
+`/Build_Guides#wiki-tutorial/2/1` names a section and topic, counting from one.
+Topic zero opens that section's overview. Only titles in `tutorial/guide.js`
+are used for cross-page navigation. A short tab-local stack of indices keeps
+Back working across articles. Without it, Back follows the section order.
+Missing controls fall back to a nearby heading or an explanatory note.
+
+Examples use the current page's widgets and release their changes on exit,
+navigation or cancellation. The to-do example clones synthetic controls without
+opening the list. The rank preview and equipment lookup use dedicated events to
+avoid saving defaults. Never submit an edit, upload, open a file dialog or
+trigger a saved preference in a demonstration. The tour ships with the skin
+and requires no database page publication.
 
 ## Header and personal todo list
 

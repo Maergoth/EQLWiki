@@ -242,7 +242,7 @@ body.skin-eqlimmersive.ns-special .oo-ui-iconElement-icon {
 
 body.skin-eqlimmersive.ns-special .oo-ui-buttonElement-framed .oo-ui-buttonElement-button,
 body.skin-eqlimmersive.ns-special .mw-htmlform-submit-buttons button,
-body.skin-eqlimmersive.ns-special button:not( .cdx-button ),
+body.skin-eqlimmersive.ns-special button:not( .cdx-button, .eql-tour-action ),
 body.skin-eqlimmersive.ns-special input[type="submit"],
 body.skin-eqlimmersive.ns-special input[type="button"],
 body.skin-eqlimmersive.ns-special .mw-ui-button {
@@ -261,7 +261,7 @@ body.skin-eqlimmersive.ns-special .mw-ui-button {
 
 body.skin-eqlimmersive.ns-special .oo-ui-buttonElement-framed .oo-ui-buttonElement-button:hover,
 body.skin-eqlimmersive.ns-special .mw-htmlform-submit-buttons button:hover,
-body.skin-eqlimmersive.ns-special button:not( .cdx-button ):hover,
+body.skin-eqlimmersive.ns-special button:not( .cdx-button, .eql-tour-action ):hover,
 body.skin-eqlimmersive.ns-special input[type="submit"]:hover,
 body.skin-eqlimmersive.ns-special input[type="button"]:hover,
 body.skin-eqlimmersive.ns-special .mw-ui-button:hover {

@@ -146,6 +146,15 @@
         "EQLAdSenseStagingMultiplexBottomSlot": { "value": "" }
     },
     "ResourceModules": {
+        "skins.EQLImmersive.tutorial": {
+            "packageFiles": [
+                "resources/tutorial/view.js",
+                "resources/tutorial/guide.js",
+                "resources/tutorial/examples.js"
+            ],
+            "styles": [ "resources/tutorial/view.css" ],
+            "dependencies": [ "mediawiki.util" ]
+        },
         "skins.EQLImmersive.analytics": {
             "scripts": [ "resources/analytics.js" ],
             "dependencies": [ "skins.EQLImmersive.analyticsPreferences" ]
@@ -284,6 +293,7 @@
                 "resources/upload-links.js",
                 "resources/todo-store.js",
                 "resources/todo.js",
+                "resources/tutorial-launcher.js",
                 "resources/selection-search.js"
             ],
             "dependencies": [
