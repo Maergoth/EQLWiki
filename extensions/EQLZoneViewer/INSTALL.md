@@ -2,7 +2,7 @@
 
 ## 1. Upload and extract
 
-Upload `EQLZoneViewer-1.16.0.zip` to:
+Upload `EQLZoneViewer-1.16.1.zip` to:
 
     /public_html/extensions/
 
@@ -73,7 +73,7 @@ After indexing completes, **World Map** should be enabled. The first open may ta
 5. Hard-refresh `/Zone_Viewer`.
 6. Open **Display → Clear Cache** once to remove older parsed scenes.
 
-The JavaScript and worker URLs contain a `v=1.16.0` cache-busting query string. No database update is required.
+The JavaScript and worker URLs contain a `v=1.16.1` cache-busting query string. No database update is required.
 
 ## Uninstalling
 

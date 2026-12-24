@@ -726,7 +726,7 @@ is another database-owned feature without a complete tracked canonical copy.
 
 ## Zone Viewer and derived datasets
 
-[`EQLZoneViewer`](../extensions/EQLZoneViewer/) is enabled (1.16.0). PHP under
+[`EQLZoneViewer`](../extensions/EQLZoneViewer/) is enabled (1.16.1). PHP under
 `src/` exposes `Special:ZoneViewer` and `<zoneviewer height="720px">` markup;
 the lightweight bootstrap loads the larger viewer only when needed.
 
@@ -744,6 +744,8 @@ browser adapter in `build/src/`, the sage-core overrides and the pinned
 The four same-origin bundles cover the app, parser, map-line worker and
 on-demand Recast worker. The shared modules govern archive and output budgets,
 terrain indices, texture lifetime, zone loading and collision-checked paths.
+Step projection and body clearance come from the pinned EOZ route validator.
+Retest the packaged worker and the South Qeynos dock when updating it.
 Known zones appear from the file index. Additional archive discovery is available
 in the picker. Only the World Map graph persists in IndexedDB. Keep the four
 asset URLs, manifests and VERSION aligned when shipping generated output.

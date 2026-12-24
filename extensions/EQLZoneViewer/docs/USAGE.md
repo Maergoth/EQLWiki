@@ -95,7 +95,7 @@ Map point labels that explicitly mention Brewall are suppressed entirely, includ
 
 Choose a label in **Path to location** to preview a walk. A gold beam marks the nearest matching destination. The line shortens as you walk and updates when you leave it. **Go to** or **Enter** moves the camera directly to the destination.
 
-The viewer checks body clearance and a six-unit climb limit. If a path cannot be verified, the beam stays visible. Doors, lifts, water and scripted transitions may need manual navigation.
+The viewer checks body clearance and a six-unit climb limit. If a path cannot be verified, the beam stays visible. For a narrow ledge against a wall, choose a nearby point on open ground. Doors, lifts, water and scripted transitions may need manual navigation.
 
 ## Floors and height cutting
 
