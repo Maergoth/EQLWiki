@@ -416,9 +416,17 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
 - Era overlays must exclude editor controls, toolbar/history/watch links,
   edit-section links, footer, VisualEditor/OOUI overlays, and nonarticle URLs.
   [`ops/test-era-controls.cjs`](../ops/test-era-controls.cjs) protects these rules.
-- `skins/EQLImmersive/resources/verified-pages.js` displays/minimizes the unverified-page banner.
-  Verification updates the wiki-managed VerifiedPages list through normal edit
-  permissions; it is not a new independent identity/approval system.
+- EQLClientData loads `skins/EQLImmersive/resources/verified-pages.js` only for
+  unverified pages from Maergoth's April 2026 P99 import.
+  [ConfigRepository](../extensions/EQLClientData/includes/ConfigRepository.php)
+  checks the oldest revision for a public `P99Wiki>` or `imported>` author prefix
+  and a local revision ID through [123941](https://eqlwiki.com/index.php?oldid=123941)
+  inclusive. The second prefix covers pages without import log entries. The ID
+  boundary excludes later imports even when they preserve old source timestamps.
+  The origin decision is cached by page ID and `page_touched`.
+  Local pages and pages with unavailable attribution skip the banner.
+  `wgEQLPageVerified` still reflects `VerifiedPages` membership for articles.
+  Typing `Verified` still updates that list through normal edit permissions.
 
 When renaming the spell override page, keep both
 `EQLClientDataSpellOverridesTitle` and `SpellLevelOverridesPage` aligned.
