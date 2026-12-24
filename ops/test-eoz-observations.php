@@ -123,5 +123,13 @@ $apiUser->email=false;rejects( fn()=>$api->execute(), 'eoz-email' );$apiUser->em
 $apiUser->blocked=true;rejects( fn()=>$api->execute(), 'eoz-blocked' );$apiUser->blocked=false;
 $config->values['EQLClientDataEnableObservations']=false;$before=$db->writes;$api->execute();check( $main->data['eozobservations']['enabled']===false && !$main->data['eozobservations']['available'] && $db->writes===$before, 'Disabled authenticated capability writes nothing.' );
 $api->params['operation']='submit';rejects( fn()=>$api->execute(), 'eoz-disabled' );
+$config->values['EQLClientDataEnableObservations']=true;
+$api->params['operation']='status';$api->execute();
+check( !isset( $main->data['eozobservations']['limits']['supplementFields'] ), 'Original installation advertises only legacy capabilities.' );
+$db->tables['eql_eoz_details'] = [];$api->execute();
+check( $main->data['eozobservations']['limits']['supplementFields'] === [ 'instance', 'zone', 'npc', 'tier', 'server' ], 'Advertise only supported late answers.' );
+$api->params['operation']='supplement';
+$apiUser->blocked=true;rejects( fn()=>$api->execute(), 'eoz-blocked' );$apiUser->blocked=false;
+rejects( fn()=>$api->execute(), 'eoz-invalid-batch' );
 echo "Observation API authorization fixture: $checks total checks passed; core HTTP/token dispatcher is declared, not simulated as a real login.\n";
 }

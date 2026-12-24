@@ -78,11 +78,23 @@ final class CumulativeDropStore {
 	private static function missing( $db, int $limit, ?int $after ): array {
 		$conditions = [ 'o.eoo_kind' => 'loot', 'r.dpr_observation IS NULL' ];
 		if ( $after !== null ) { $conditions[] = 'o.eoo_id > ' . $after; }
-		$rows = $db->select( [ 'o' => 'eql_eoz_observations', 'r' => 'eql_drop_records' ],
-			[ 'o.eoo_id', 'o.eoo_actor', 'o.eoo_kind', 'o.eoo_payload', 'o.eoo_received' ], $conditions,
-			__METHOD__, [ 'ORDER BY' => 'o.eoo_id ASC', 'LIMIT' => $limit, 'FOR UPDATE' ],
+		[ $tables, $fields, $joins ] = self::withDetails( $db, [ 'o' => 'eql_eoz_observations', 'r' => 'eql_drop_records' ],
+			[ 'o.eoo_id', 'o.eoo_actor', 'o.eoo_kind', 'o.eoo_payload', 'o.eoo_received' ],
 			[ 'r' => [ 'LEFT JOIN', 'r.dpr_observation=o.eoo_id' ] ] );
+		$rows = $db->select( $tables, $fields, $conditions,
+			__METHOD__, [ 'ORDER BY' => 'o.eoo_id ASC', 'LIMIT' => $limit, 'FOR UPDATE' ], $joins );
 		$result = [];foreach ( $rows as $row ) { $result[] = $row; }return $result;
+	}
+
+	/** Keep the recent reader, backfill and identity maintenance on the same effective instance. */
+	public static function withDetails( $db, string|array $tables, array $fields, array $joins = [] ): array {
+		if ( $db->tableExists( 'eql_eoz_details', __METHOD__ ) ) {
+			if ( is_string( $tables ) ) { $tables = [ 'o' => $tables ]; }
+			$tables['i'] = 'eql_eoz_details';
+			$fields[] = 'eod_fields';
+			$joins['i'] = [ 'LEFT JOIN', 'eod_observation=o.eoo_id' ];
+		}
+		return [ $tables, $fields, $joins ];
 	}
 
 	private static function apply( $db, object $state, iterable $records, array $replays = [], array $aliases = [] ): void {
@@ -100,24 +112,99 @@ final class CumulativeDropStore {
 				'dpr_received' => $entry['detail']['receivedAt'] ?? null, 'dpr_quantity' => $entry['detail']['quantity'] ?? 0,
 				'dpr_character' => $entry['detail']['characterName'] ?? null ], __METHOD__ );
 			if ( $entry === null ) { continue; }
-			$scope = $db->selectRow( 'eql_drop_scopes', '*', [ 'dsc_id' => $entry['scope'] ], __METHOD__, [ 'FOR UPDATE' ] );
-			if ( $scope ) { $db->update( 'eql_drop_scopes', [ 'dsc_reports' => (int)$scope->dsc_reports + 1 ], [ 'dsc_id' => $entry['scope'] ], __METHOD__ ); }
-			else { $db->insert( 'eql_drop_scopes', [ 'dsc_id' => $entry['scope'], 'dsc_reports' => 1 ], __METHOD__ ); }
-			$actorKey = [ 'dco_entry' => $entry['id'], 'dco_actor' => $entry['actor'] ];
-			$newActor = $db->selectField( 'eql_drop_contributors', 'dco_actor', $actorKey, __METHOD__, [ 'FOR UPDATE' ] ) === false;
-			if ( $newActor ) { $db->insert( 'eql_drop_contributors', $actorKey, __METHOD__ ); }
-			$prior = $db->selectRow( 'eql_drop_entries', '*', [ 'den_id' => $entry['id'] ], __METHOD__, [ 'FOR UPDATE' ] );
-			$values = [ 'den_scope' => $entry['scope'], 'den_zone' => $entry['zone'], 'den_npc' => $entry['npc'],
-				'den_item' => $entry['item'], 'den_instance' => $entry['instance'],
-				'den_search' => mb_strtolower( $entry['zone'] . ' ' . $entry['npc'] . ' ' . $entry['item'], 'UTF-8' ),
-				'den_reports' => (int)( $prior->den_reports ?? 0 ) + 1,
-				'den_quantity' => (int)( $prior->den_quantity ?? 0 ) + $entry['detail']['quantity'],
-				'den_contributors' => (int)( $prior->den_contributors ?? 0 ) + (int)$newActor, 'den_revision' => $sequence ];
-			foreach ( [ 'zone', 'npc', 'item' ] as $field ) {
-				$column = 'den_' . $field . '_title';$values[$column] = $entry[$field . 'Title'] ?? ( $prior->$column ?? null );
+			self::addReport( $db, $entry, $sequence );
+		}
+	}
+
+	private static function addReport( $db, array $entry, int $sequence ): void {
+		$scope = $db->selectRow( 'eql_drop_scopes', '*', [ 'dsc_id' => $entry['scope'] ], __METHOD__, [ 'FOR UPDATE' ] );
+		if ( $scope ) { $db->update( 'eql_drop_scopes', [ 'dsc_reports' => (int)$scope->dsc_reports + 1 ], [ 'dsc_id' => $entry['scope'] ], __METHOD__ ); }
+		else { $db->insert( 'eql_drop_scopes', [ 'dsc_id' => $entry['scope'], 'dsc_reports' => 1 ], __METHOD__ ); }
+		$actorKey = [ 'dco_entry' => $entry['id'], 'dco_actor' => $entry['actor'] ];
+		$newActor = $db->selectField( 'eql_drop_contributors', 'dco_actor', $actorKey, __METHOD__, [ 'FOR UPDATE' ] ) === false;
+		if ( $newActor ) { $db->insert( 'eql_drop_contributors', $actorKey, __METHOD__ ); }
+		$prior = $db->selectRow( 'eql_drop_entries', '*', [ 'den_id' => $entry['id'] ], __METHOD__, [ 'FOR UPDATE' ] );
+		$values = [ 'den_scope' => $entry['scope'], 'den_zone' => $entry['zone'], 'den_npc' => $entry['npc'],
+			'den_item' => $entry['item'], 'den_instance' => $entry['instance'],
+			'den_search' => mb_strtolower( $entry['zone'] . ' ' . $entry['npc'] . ' ' . $entry['item'], 'UTF-8' ),
+			'den_reports' => (int)( $prior->den_reports ?? 0 ) + 1,
+			'den_quantity' => (int)( $prior->den_quantity ?? 0 ) + $entry['detail']['quantity'],
+			'den_contributors' => (int)( $prior->den_contributors ?? 0 ) + (int)$newActor, 'den_revision' => $sequence ];
+		foreach ( [ 'zone', 'npc', 'item' ] as $field ) {
+			$column = 'den_' . $field . '_title';$values[$column] = $entry[$field . 'Title'] ?? ( $prior->$column ?? null );
+		}
+		if ( $prior ) { $db->update( 'eql_drop_entries', $values, [ 'den_id' => $entry['id'] ], __METHOD__ ); }
+		else { $db->insert( 'eql_drop_entries', [ 'den_id' => $entry['id'] ] + $values, __METHOD__ ); }
+	}
+
+	/** Move an admitted report once or complete an explicit corpse report that lacked a zone. */
+	public static function applyDetails( $db, int $actor, array $moves, array $aliases ): void {
+		if ( !$moves || self::state( $db ) === null ) { return; }
+		$state = self::lockState( $db );
+		foreach ( $moves as $id => $move ) {
+			$record = $db->selectRow( 'eql_drop_records', [ 'dpr_entry', 'dpr_quantity' ],
+				[ 'dpr_observation' => $id ], __METHOD__, [ 'FOR UPDATE' ] );
+			// A later backfill joins the answer if this ID has not yet been classified.
+			if ( !$record ) { continue; }
+			if ( isset( $move['newZone'] ) ) {
+				if ( $record->dpr_entry !== null ) { throw new \RuntimeException( 'Unexpected existing zone.' ); }
+				$entry = DropObservationSummary::cumulativeRecord( $move['newZone'], $aliases );
+				if ( !$entry ) { continue; }
+				$sequence = ++$state->dps_revision;
+				$detail = $entry['detail'];
+				$db->update( 'eql_drop_records', [ 'dpr_entry' => $entry['id'], 'dpr_sequence' => $sequence,
+					'dpr_observed' => $detail['observedAt'], 'dpr_received' => $detail['receivedAt'],
+					'dpr_quantity' => $detail['quantity'], 'dpr_character' => $detail['characterName'] ],
+					[ 'dpr_observation' => $id ], __METHOD__ );
+				self::addReport( $db, $entry, $sequence );
+				continue;
 			}
-			if ( $prior ) { $db->update( 'eql_drop_entries', $values, [ 'den_id' => $entry['id'] ], __METHOD__ ); }
-			else { $db->insert( 'eql_drop_entries', [ 'den_id' => $entry['id'] ] + $values, __METHOD__ ); }
+			// An instance answer cannot promote an inferred or quarantined report.
+			if ( $record->dpr_entry === null ) { continue; }
+			$instance = $move['instance'];
+			$old = $db->selectRow( 'eql_drop_entries', '*', [ 'den_id' => $record->dpr_entry ], __METHOD__, [ 'FOR UPDATE' ] );
+			if ( !$old || $old->den_instance !== 'unknown' ) { throw new \RuntimeException( 'Unexpected drop scope.' ); }
+			$zone = $old->den_zone;
+			$npc = $old->den_npc;
+			$entry = [
+				'id' => substr( DropObservationSummary::itemEntryId( $zone, $npc, $old->den_item, $instance ), 5 ),
+				'scope' => hash( 'sha256', json_encode( [ $zone, $npc, $instance ], JSON_THROW_ON_ERROR ) ),
+				'zone' => $zone, 'npc' => $npc, 'item' => $old->den_item, 'instance' => $instance,
+				'zoneTitle' => $old->den_zone_title, 'npcTitle' => $old->den_npc_title, 'itemTitle' => $old->den_item_title,
+				'actor' => $actor, 'detail' => [ 'quantity' => (int)$record->dpr_quantity ]
+			];
+			$sequence = ++$state->dps_revision;
+			$db->update( 'eql_drop_records', [ 'dpr_entry' => $entry['id'], 'dpr_sequence' => $sequence ],
+				[ 'dpr_observation' => $id ], __METHOD__ );
+			self::removeReport( $db, $old, $actor, (int)$record->dpr_quantity, $sequence );
+			self::addReport( $db, $entry, $sequence );
+		}
+		$db->update( 'eql_drop_state', [ 'dps_revision' => $state->dps_revision ], [ 'dps_id' => 1 ], __METHOD__ );
+	}
+
+	private static function removeReport( $db, object $old, int $actor, int $quantity, int $sequence ): void {
+		$scope = [ 'dsc_id' => $old->den_scope ];
+		$total = (int)$db->selectField( 'eql_drop_scopes', 'dsc_reports', $scope, __METHOD__, [ 'FOR UPDATE' ] );
+		if ( $total < $old->den_reports || $old->den_reports < 1 || $old->den_quantity < $quantity ) {
+			throw new \RuntimeException( 'Invalid drop counters.' );
+		}
+		if ( $total === 1 ) { $db->delete( 'eql_drop_scopes', $scope, __METHOD__ ); }
+		else { $db->update( 'eql_drop_scopes', [ 'dsc_reports' => $total - 1 ], $scope, __METHOD__ ); }
+
+		// Only remove membership after this actor's last report leaves the source entry.
+		$remaining = $db->selectField( [ 'r' => 'eql_drop_records', 'o' => 'eql_eoz_observations' ], 'dpr_observation',
+			[ 'dpr_entry' => $old->den_id, 'eoo_actor' => $actor ], __METHOD__, [ 'LIMIT' => 1, 'FOR UPDATE' ],
+			[ 'o' => [ 'INNER JOIN', 'eoo_id=dpr_observation' ] ] );
+		if ( $remaining === false ) {
+			$db->delete( 'eql_drop_contributors', [ 'dco_entry' => $old->den_id, 'dco_actor' => $actor ], __METHOD__ );
+		}
+		$key = [ 'den_id' => $old->den_id ];
+		if ( (int)$old->den_reports === 1 ) { $db->delete( 'eql_drop_entries', $key, __METHOD__ ); }
+		else {
+			$db->update( 'eql_drop_entries', [ 'den_reports' => $old->den_reports - 1,
+				'den_quantity' => $old->den_quantity - $quantity,
+				'den_contributors' => $old->den_contributors - (int)( $remaining === false ),
+				'den_revision' => $sequence ], $key, __METHOD__ );
 		}
 	}
 }

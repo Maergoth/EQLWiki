@@ -23,13 +23,18 @@ final class ApiObservations extends ApiBase {
         }
         $this->getMain()->setCacheMode( 'private' );
         if ( $params['operation'] === 'status' ) {
+            $available = $this->repository->available();
+            $limits = $this->repository->limits();
+            if ( $available && $this->repository->supportsSupplements() ) {
+                $limits['supplementFields'] = ObservationPayload::SUPPLEMENT_FIELDS;
+            }
             $this->getResult()->addValue( null, $this->getModuleName(), [ 'schemaVersion' => 1,
-                'enabled' => $this->repository->enabled(), 'available' => $this->repository->available(),
-                'account' => [ 'id' => $user->getId(), 'name' => $user->getName() ], 'limits' => $this->repository->limits() ] );return;
+                'enabled' => $this->repository->enabled(), 'available' => $available,
+                'account' => [ 'id' => $user->getId(), 'name' => $user->getName() ], 'limits' => $limits ] );return;
         }
         if ( !$this->repository->enabled() ) { $this->dieWithError( 'apierror-eoz-disabled', 'eoz-disabled' ); }
         if ( !$this->repository->available() ) { $this->dieWithError( 'apierror-eoz-schema', 'eoz-schema-unavailable' ); }
-        try { $batch = ObservationPayload::batch( $params['batch'] ); }
+        try { $batch = ObservationPayload::batch( $params['batch'], null, $params['operation'] === 'supplement' ); }
         catch ( \Throwable $error ) { $this->dieWithError( 'apierror-eoz-invalid', 'eoz-invalid-batch' ); }
         try { $receipt = $this->repository->store( $user, $batch ); }
         catch ( \RuntimeException $error ) {
@@ -42,7 +47,7 @@ final class ApiObservations extends ApiBase {
         $this->getResult()->addValue( null, $this->getModuleName(), $receipt );
     }
     public function getAllowedParams(): array {
-        return [ 'operation' => [ ParamValidator::PARAM_TYPE => [ 'submit', 'status' ], ParamValidator::PARAM_DEFAULT => 'submit' ],
+        return [ 'operation' => [ ParamValidator::PARAM_TYPE => [ 'submit', 'status', 'supplement' ], ParamValidator::PARAM_DEFAULT => 'submit' ],
             'batch' => [ ParamValidator::PARAM_TYPE => 'string', ParamValidator::PARAM_DEFAULT => '' ] ];
     }
     public function mustBePosted(): bool { return true; }

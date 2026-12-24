@@ -42,16 +42,20 @@ namespace {
 	check( $details->length === 1 && !$details->item( 0 )->hasAttribute( 'open' ), 'The integration guide starts collapsed without script.' );
 	check( $dom->getElementsByTagName( 'summary' )->item( 0 )->textContent === 'Share observations from another tool', 'The disclosure has a clear native control.' );
 	check( $xpath->query( '//form|//input|//button|//script' )->length === 0, 'Guide never creates an upload flow or sends an example.' );
-	$examples = $dom->getElementsByTagName( 'pre' );check( $examples->length === 1, 'One copyable JSON example is present.' );
+	$examples = $dom->getElementsByTagName( 'pre' );check( $examples->length === 2, 'Two copyable JSON examples are present.' );
+	$followUp = \EQLClientData\ObservationPayload::batch( $examples->item( 1 )->textContent, null, true );
 	$example = $examples->item( 0 )->textContent;
 	$batch = \EQLClientData\ObservationPayload::batch( $example, strtotime( '2026-11-22T00:00:00Z' ) );
 	check( $batch['schemaVersion'] === 1 && count( $batch['events'] ) === 1 && $batch['rejected'] === [], 'The displayed JSON passes the real schema1 validator.' );
+	check( !$followUp['rejected'] && $followUp['batchId'] !== $batch['batchId'] && $followUp['events'][0]['id'] === $batch['events'][0]['id']
+		&& \EQLClientData\ObservationPayload::additions( $batch['events'][0], [], $followUp['events'][0] ) === [ 'instance' => 'raid', 'tier' => 2 ],
+		'The second example actually fills blanks on the first.' );
 	check( $batch['events'][0]['sourceKind'] === 'explicit-corpse' && $batch['events'][0]['quantity'] === 1, 'Example is an eligible per-event corpse observation.' );
 	$raw = json_decode( $example, true, 16, JSON_THROW_ON_ERROR );
 	check( array_intersect( [ 'actor', 'account', 'characterName', 'path' ], array_merge( array_keys( $raw ), array_keys( $raw['events'][0] ) ) ) === [], 'Example carries no submitted identity, private path or unconsented name.' );
 	$text = $dom->textContent;
 	foreach ( [ 'Synthetic example', 'POST https://fixture.example/w/api.php', 'action=eozobservations', 'operation=status', 'enabled:true', 'available:true',
-		'operation=submit', 'assert=user', 'assertuser=', 'format=json', 'formatversion=2', 'CSRF', 'confirmed email', 'scoped bot password',
+		'operation=submit', 'operation=supplement', 'limits.supplementFields', 'assert=user', 'assertuser=', 'format=json', 'formatversion=2', 'CSRF', 'confirmed email', 'scoped bot password',
 		'stable for retries', 'accepted or duplicate', 'aggregate counts', 'claimed drop chances', number_format( \EQLClientData\ObservationPayload::MAX_BYTES ),
 		number_format( \EQLClientData\ObservationPayload::MAX_EVENT_BYTES ) ] as $required ) {
 		check( str_contains( $text, $required ), 'Guide retains required contract: ' . $required );

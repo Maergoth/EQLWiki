@@ -339,7 +339,10 @@ character attribution). Start with `extension.json`, `includes/Hooks.php`,
 - Optional `action=eozobservations` stores named-session/CSRF-protected, attributed
   kill/loot data with actor/event idempotency, bounded requests and rolling rate
   limits. Lifetime entry/receipt quotas default to disabled. It is disabled by
-  default and requires three separately installed own tables. It does not edit
+  default and requires three separately installed own tables. An optional fourth
+  table, `eql_eoz_details`, enables [missing-field supplements](CLIENT_API.md#adding-missing-details).
+  They reuse the same actor and event ID without changing the original payload,
+  count or attribution. It does not edit
   articles or publish drop rates. Standard MediaWiki `action=edit` handles page
   creation/updates. [API, schema and activation contract](CLIENT_API.md); the
   reviewed public `API_Documentation` database page has its own guarded publisher.
