@@ -88,7 +88,10 @@ final class Hooks implements
 				'EQLClientDataVerificationModuleName'
 			) );
 
-			if ( $isArticlePage && !$isVerified && $verificationModule !== '' ) {
+			if (
+				$isArticlePage && !$isVerified && $verificationModule !== '' &&
+				$this->repository->isOriginalP99Import( $title )
+			) {
 				$out->addModules( $verificationModule );
 			}
 		}
