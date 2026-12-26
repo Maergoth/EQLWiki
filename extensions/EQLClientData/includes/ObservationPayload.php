@@ -12,6 +12,7 @@ final class ObservationPayload {
     public const MAX_BYTES = 262144;
     public const MAX_EVENTS = 100;
     public const MAX_EVENT_BYTES = 4096;
+    public const SUPPLEMENT_FIELDS = [ 'instance', 'zone', 'npc', 'tier', 'server' ];
     public const EVENT_FIELDS = [ 'id', 'kind', 'observedAt', 'server', 'zone', 'zoneTitle',
         'npc', 'npcTitle', 'item', 'itemTitle', 'quantity', 'tier', 'instance', 'sourceKind',
         'sourceToken', 'sessionToken', 'sequence', 'catalogVersion', 'characterName' ];
@@ -122,7 +123,45 @@ final class ObservationPayload {
         }
         return $event;
     }
-    public static function batch( string $json, ?int $now = null ): array {
+    private static function supplement( array $raw ): array {
+        self::keys( $raw, [ 'id', ...self::SUPPLEMENT_FIELDS ] );
+        if ( count( $raw ) === 1 ) { throw new InvalidArgumentException( 'missing-detail' ); }
+        foreach ( $raw as $field => $value ) {
+            if ( $field === 'id' ) { continue; }
+            if ( $field === 'instance' ) {
+                if ( !in_array( $value, [ 'normal', 'raid' ], true ) ) { throw new InvalidArgumentException( 'invalid-instance' ); }
+            } elseif ( $field === 'tier' ) {
+                if ( !is_int( $value ) || $value < 0 || $value > 10 ) { throw new InvalidArgumentException( 'invalid-tier' ); }
+            } else {
+                $text = self::text( $value, $field === 'server' ? 80 : 230 );
+                if ( $text === '' || preg_match( '/^(unknown$|an? area where\b)|[<>{}\[\]|\\\\]|:\/\//i', $text ) ) {
+                    throw new InvalidArgumentException( 'invalid-text' );
+                }
+                $raw[$field] = $text;
+            }
+        }
+        return $raw;
+    }
+
+    /** Return only newly supplied fields. A conflicting value cancels the whole event. */
+    public static function additions( array $original, array $saved, array $patch ): ?array {
+        if ( $original['kind'] === 'kill' && isset( $patch['tier'] ) ) { throw new InvalidArgumentException( 'invalid-tier' ); }
+        $effective = $saved + $original;
+        $added = [];
+        foreach ( self::SUPPLEMENT_FIELDS as $key ) {
+            if ( !isset( $patch[$key] ) ) { continue; }
+            $current = $effective[$key] ?? null;
+            if ( $current === $patch[$key] ) { continue; }
+            if ( $current !== null && $current !== '' && !( $key === 'instance' && $current === 'unknown' ) ||
+                !empty( $original[$key . 'Title'] ) ) { return null; }
+            $added[$key] = $patch[$key];
+        }
+        // Also enforce the normalized size and subject/provenance bounds on the combined record.
+        if ( $added ) { self::event( $added + $effective ); }
+        return $added;
+    }
+
+    public static function batch( string $json, ?int $now = null, bool $supplement = false ): array {
         if ( strlen( $json ) > self::MAX_BYTES ) { throw new InvalidArgumentException( 'batch-too-large' ); }
         $input = json_decode( $json, true, 16, JSON_THROW_ON_ERROR );
         if ( !is_array( $input ) || array_is_list( $input ) ) { throw new InvalidArgumentException( 'invalid-batch' ); }
@@ -141,13 +180,17 @@ final class ObservationPayload {
                 $eventId = self::identifier( $raw['id'] ?? null );
                 if ( isset( $seen[$eventId] ) ) { throw new InvalidArgumentException( 'duplicate-batch-id' ); }
                 $seen[$eventId] = true;
-                $events[] = self::event( $raw, $now );
+                $events[] = $supplement ? self::supplement( $raw ) : self::event( $raw, $now );
             } catch ( InvalidArgumentException $error ) {
                 if ( $error->getMessage() === 'duplicate-batch-id' ) { throw $error; }
                 $rejected[] = [ 'id' => $eventId, 'code' => $error->getMessage() ];
             }
         }
-        return [ 'schemaVersion' => 1, 'batchId' => $id, 'clientVersion' => $version,
-            'events' => $events, 'rejected' => $rejected, 'payloadHash' => self::hash( $input ) ];
+        // A supplement can never replay a submit receipt, including all-rejected batches.
+        // Leave the original schema-1 hash and return shape untouched.
+        $batch = [ 'schemaVersion' => 1, 'batchId' => $id, 'clientVersion' => $version,
+            'events' => $events, 'rejected' => $rejected, 'payloadHash' => self::hash( $supplement ? [ 'supplement', $input ] : $input ) ];
+        if ( $supplement ) { $batch['supplement'] = true; }
+        return $batch;
     }
 }

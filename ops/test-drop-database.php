@@ -82,6 +82,7 @@ namespace {
 			$this->rows = array_map( static fn ( $row, $index ) => [ 'eoo_id' => $count - $index ] + $row, $rows, array_keys( $rows ) );
 		}
 		public function tableExists( $table, $caller ): bool {
+			if ( $table === 'eql_eoz_details' ) { return false; }
 			if ( in_array( $table, \EQLClientData\CumulativeDropStore::TABLES, true ) ) { return false; }
 			check( $table === 'eql_eoz_observations', 'Read only the observation table.' ); return $this->available;
 		}

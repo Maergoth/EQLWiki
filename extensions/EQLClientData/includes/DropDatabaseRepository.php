@@ -137,8 +137,10 @@ final class DropDatabaseRepository {
 		$rows = [];
 		if ( $ids ) {
 			$db = $this->dbProvider->getPrimaryDatabase();
-			$records = $db->select( 'eql_eoz_observations', [ 'eoo_id', 'eoo_actor', 'eoo_payload', 'eoo_received' ],
-				[ 'eoo_kind' => 'loot', 'eoo_id' => $ids ], __METHOD__, [ 'ORDER BY' => 'eoo_id DESC', 'LIMIT' => $limit ] );
+			[ $tables, $fields, $joins ] = CumulativeDropStore::withDetails( $db, 'eql_eoz_observations',
+				[ 'eoo_id', 'eoo_actor', 'eoo_payload', 'eoo_received' ] );
+			$records = $db->select( $tables, $fields, [ 'eoo_kind' => 'loot', 'eoo_id' => $ids ],
+				__METHOD__, [ 'ORDER BY' => 'eoo_id DESC', 'LIMIT' => $limit ], $joins );
 			foreach ( $records as $record ) {
 				$detail = DropObservationSummary::detail( (array)$record, $entryId, $this->aliases );
 				if ( $detail === null ) { throw new RuntimeException( 'eqldrops-detail-stale' ); }
@@ -173,6 +175,7 @@ final class DropDatabaseRepository {
 						$fields = array_merge( $fields, [ 'dpr_observation', 'dpr_entry' ] );
 						$joins = [ 'r' => [ 'LEFT JOIN', 'dpr_observation=eoo_id' ] ];
 					}
+					[ $tables, $fields, $joins ] = CumulativeDropStore::withDetails( $db, $tables, $fields, $joins );
 					while ( $count <= self::WINDOW_LIMIT ) {
 						$conditions = [ 'eoo_kind' => 'loot' ];
 						if ( $cursor !== null ) { $conditions[] = 'eoo_id < ' . $cursor; }

@@ -25,7 +25,18 @@ class SchemaFixture {
     public function getType() { return 'mysql'; }public function getDBname() { return 'fixture_database'; }public function addQuotes( $x ) { return "'".$x."'"; }
     public function query( $sql,$caller ) { verify( str_starts_with( $sql,'SELECT GET_LOCK(' )||str_starts_with( $sql,'SELECT RELEASE_LOCK(' ),'Only own schema advisory lock queries.' );return new class { public function fetchObject() { return (object)[ 'acquired'=>1 ]; } }; }
     public function tableExists( $name,$caller ) { return in_array( $name,$this->tables,true ); }public function fieldExists( ...$x ) { return true; }public function selectRow( ...$x ) { return $this->state?(object)[ 'eos_id'=>1 ]:false; }
-    public function sourceFile( $file ) { verify( realpath( $file )===realpath( __DIR__.'/../extensions/EQLClientData/sql/mysql/observations.sql' ),'Only the fixed reviewed SQL may execute.' );$sql=file_get_contents( $file );verify( substr_count( $sql,'CREATE TABLE' )===3&&!preg_match( '/\b(?:DROP|ALTER|DELETE|TRUNCATE)\b/i',$sql ),'Create only three own tables, never destructive migration.' );$this->creations++;$this->tables=\EQLClientData\ObservationRepository::TABLES;return $this->ddlError?'Query failed':true; }
+    public function sourceFile( $file ) {
+        $root = __DIR__ . '/../extensions/EQLClientData/sql/mysql/';
+        $details = realpath( $file ) === realpath( $root . 'observation-details.sql' );
+        verify( $details || realpath( $file ) === realpath( $root . 'observations.sql' ), 'Only the fixed reviewed SQL may execute.' );
+        $sql = file_get_contents( $file );
+        verify( substr_count( $sql, 'CREATE TABLE' ) === ( $details ? 1 : 3 ) && !preg_match( '/\b(?:DROP|ALTER|DELETE|TRUNCATE)\b/i', $sql ),
+            'Create only the selected tables, never destructive migration.' );
+        $this->creations++;
+        if ( $details ) { $this->tables[] = 'eql_eoz_details'; }
+        else { $this->tables = \EQLClientData\ObservationRepository::TABLES; }
+        return $this->ddlError ? 'Query failed' : true;
+    }
 }
 class PageFixture {
     public int $revision=0;public ?string $text=null;public int $writes=0;public bool $race=false;
@@ -58,6 +69,25 @@ try {
     $installer->execute();verify( $db->creations===1,'Existing complete tables are never rewritten.' );
     $db->state=false;refuses( fn()=>$installer->execute(),'state row missing' );$db->state=true;
     $db->tables=[];$db->ddlError=true;$installer->options['backup']=$fresh('ddl-failure');refuses( fn()=>$installer->execute(),'Schema creation failed' );verify( count($db->tables)===3,'DDL error is not mistaken for success even if tables partially committed.' );
+    $db->ddlError = false;
+    $base = $db->tables;
+    $before = $db->creations;
+    $installer->options = $options + [ 'details' => true ];
+    refuses( fn () => $installer->execute(), 'reviewed hash' );
+    $installer->options['expected-sha256'] = hash_file( 'sha256', __DIR__ . '/../extensions/EQLClientData/sql/mysql/observation-details.sql' );
+    $db->tables = [];
+    refuses( fn () => $installer->execute(), 'base tables' );
+    $db->tables = $base;
+    $installer->execute();
+    verify( $db->creations === $before, 'Details review runs without DDL.' );
+    $installer->options['apply'] = true;
+    refuses( fn () => $installer->execute(), 'private backup' );
+    $installer->options['backup'] = $fresh( 'details' );
+    $installer->execute();
+    $installer->execute();
+    verify( $db->tables === [ ...$base, 'eql_eoz_details' ] && $db->creations === $before + 1, 'Install details once without touching originals.' );
+    $proof = json_decode( file_get_contents( $installer->options['backup'] ), true );
+    verify( $proof['tables'] === array_fill_keys( $base, true ) + [ 'eql_eoz_details' => false ], 'Backup records the existing ingestion tables.' );
     $publisher=new EQLSyncApiDocumentation();$publisher->options=[ 'expected-page'=>0 ];$publisher->execute();verify( $page->writes===0,'Documentation defaults to read-only.' );
     $publisher->options['apply']=true;refuses( fn()=>$publisher->execute(),'private backup' );
     $publisher->options['backup']=$fresh('page');$publisher->execute();verify( $page->writes===1&&$page->revision===1,'Only fixed API Documentation is saved after backup/CAS.' );

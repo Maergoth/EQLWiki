@@ -135,6 +135,10 @@ final class DropObservationSummary {
 		try {
 			$raw = json_decode( $json, true, 16, JSON_THROW_ON_ERROR );
 			if ( !is_array( $raw ) || array_is_list( $raw ) ) { return null; }
+			if ( isset( $record['eod_fields'] ) ) {
+				$fields = json_decode( $record['eod_fields'], true, 8, JSON_THROW_ON_ERROR );
+				$raw = array_intersect_key( $fields, array_flip( ObservationPayload::SUPPLEMENT_FIELDS ) ) + $raw;
+			}
 			$event = ObservationPayload::event( $raw );
 		} catch ( \Throwable $error ) { return null; }
 		// Capability messages were admitted as zones by old clients. Quarantine both

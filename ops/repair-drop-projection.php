@@ -42,11 +42,13 @@ class RepairDropProjection extends DropSummaryMaintenance {
 					$keys[] = $entry->den_id;
 				}
 			}
+			[ $tables, $fields, $joins ] = CumulativeDropStore::withDetails( $db,
+				[ 'r' => 'eql_drop_records', 'o' => 'eql_eoz_observations' ],
+				[ 'dpr_entry','eoo_id','eoo_actor','eoo_received','eoo_payload' ],
+				[ 'o' => [ 'INNER JOIN', 'eoo_id=dpr_observation' ] ] );
 			foreach ( array_chunk( $keys, 80 ) as $chunk ) {
-				$rows = $db->select( [ 'r' => 'eql_drop_records', 'o' => 'eql_eoz_observations' ],
-					[ 'dpr_entry','eoo_id','eoo_actor','eoo_received','eoo_payload' ],
-					[ 'dpr_entry' => $chunk, 'dpr_observation <= ' . $last ], __METHOD__, [ 'ORDER BY' => 'dpr_observation' ],
-					[ 'o' => [ 'INNER JOIN', 'eoo_id=dpr_observation' ] ] );
+				$rows = $db->select( $tables, $fields, [ 'dpr_entry' => $chunk, 'dpr_observation <= ' . $last ],
+					__METHOD__, [ 'ORDER BY' => 'dpr_observation' ], $joins );
 				foreach ( $rows as $row ) {
 					$to = DropObservationSummary::cumulativeRecord( (array)$row, $aliases );
 					if ( !$to ) { throw new RuntimeException( 'Category changed unexpectedly.' ); }
