@@ -150,6 +150,24 @@ test('shipped worker builds a corridor, rechecks a moved origin and rejects a di
     positions: new Float32Array([...geometry.positions, 0,0,-350, 0,20,-350, 0,0,350, 0,20,350]),
     indices: new Uint32Array([...geometry.indices, 4,5,6,6,5,7]) };
   assert.equal((await route({ ...walk, geometry: wall })).ok, false);
+
+  // The shipped worker must clear an oblique curb without accepting a
+  // gap between floors. Exercise the bundle, including its pinned validator.
+  const curb = {
+    positions: new Float32Array([
+      -15,0,-10, -15,0,10, 0,0,-10, 0,0,10,
+      0,1,-10, 0,1,10, 15,1,-10, 15,1,10
+    ]),
+    indices: new Uint32Array([0,1,2, 2,1,3, 4,5,6, 6,5,7, 2,3,4, 4,3,5])
+  };
+  const crossing = { start: p(-3,-7), goal: p(3,7,1), geometry: curb, fast: true };
+  const stepped = await route(crossing);
+  assert.equal(stepped.ok, true, stepped.reason);
+  assert.deepEqual(stepped.path.at(-1), crossing.goal);
+  const gap = { positions: curb.positions.slice(), indices: curb.indices.slice(0, 12) };
+  gap.positions[6] = gap.positions[9] = -2;
+  gap.positions[12] = gap.positions[15] = 2;
+  assert.equal((await route({ ...crossing, geometry: gap })).ok, false);
 });
 
 test('the wiki publishes all workers at the release version', async () => {
