@@ -1,7 +1,7 @@
 {
   "name": "eql-zone-viewer-build",
   "private": true,
-  "version": "1.16.0",
+  "version": "1.16.1",
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test test/*.test.mjs",

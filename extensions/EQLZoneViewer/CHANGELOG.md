@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.16.1
+
+- Restore walking routes over small platforms and angled curbs, including the South Qeynos dock. Turns precisely on a step now keep both landing heights.
+- Keep the destination marker when the character cannot fit at a lower ledge. The route still checks walls, headroom and floor support.
+
 ## 1.16.0
 
 - List familiar zones immediately and discover additional local archives from the zone selector. Requests for the same pending zone share a single load.
