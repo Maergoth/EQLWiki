@@ -733,7 +733,12 @@ literal `/who` aliases, placeholders, conflicting claims and curated metadata.
 The versioned `wikiRelationshipCoverage` map records exact edges independently
 from broad/unsupported/variant field capabilities. Include unrelated prose,
 unknown wrappers, repeated affected fields, formatted nested zone tables and a
-missing optional Unique Items cell. A whole-page lexical opt-out is not this
+missing optional Unique Items cell. Run `php ops/test-eoz-relationship-coverage.php`
+to check zone `hasRaidHeader` against empty sections, formatting, prose and
+headings inside comments, templates or protected examples. Keep this optional
+flag independent of table completeness and NPC membership. Mirror the parser
+in the EoZ exporter and check the schema with `node scripts/check-exporter.mjs`.
+A whole-page lexical opt-out is not this
 contract; preserve the source research examples without deploying prototypes.
 An approved source deployment and subsequent dataset rebuild/publication are
 separate release steps, described in [PROJECT.md](../PROJECT.md#existing-scheduled-jobs).

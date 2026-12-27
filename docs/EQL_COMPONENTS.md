@@ -987,7 +987,11 @@ remain usable independently. Unresolved Unique placement requires review.
 keyed by canonical public page title before rich stat filtering. Records retain
 the current public revision, entity kind, exact positive edges, affected field
 and normal/raid scopes, verified collection references, and independent
-`state`/`complete` capabilities. Broad, unsupported and variant capabilities
+`state`/`complete` capabilities. A parsed zone record also exposes the optional
+boolean `hasRaidHeader` for active Raid Instance or Raid Zone headings, even
+before any monsters are listed. EoZ uses that signal to decide whether to ask
+about an unmarked visit. An NPC's raid status alone cannot trigger the question.
+Broad, unsupported and variant capabilities
 apply to the affected field. Unrelated Various prose does not block an entire
 item, NPC or zone. Zone capabilities describe existing nested summary cells and
 exact DynamicZoneList category consumers; missing optional summaries do not

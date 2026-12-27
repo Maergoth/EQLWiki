@@ -425,6 +425,12 @@ final class EqlNpcLootWikitext {
 			'edges' => [], 'scopes' => [], 'collectionRefs' => [], 'dynamicLists' => [] ];
 		$document = self::document( $source );
 		if ( $document === null ) { return $result + [ 'reason' => 'malformed-or-conflicting-source' ]; }
+		// A zone can have a raid section before its tables list any monsters.
+		// The outline masks templates, comments and protected examples.
+		$result['hasRaidHeader'] = (bool)preg_match(
+			"/^(={1,6})[ \\t]*((?:'{2,3})?)Raid[ _\\t]+(?:Instances?|Zones?)\\2[ \\t]*\\1[ \\t]*\\r?$/im",
+			$document['outline']
+		);
 		$active = self::active( $source );
 		preg_match_all( '/^[ \t]*(\{\|[^\r\n]*|\|\})[^\r\n]*\r?$/m', $active, $markers, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
 		$stack = [];
