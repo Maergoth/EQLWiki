@@ -6,6 +6,19 @@ $check = static function ( bool $yes, string $message ) use ( &$checks ): void {
     $checks++;
     if ( !$yes ) { throw new RuntimeException( $message ); }
 };
+foreach ( [
+    [ "=== Raid Instance ===\n", true ],
+    [ "====== '''Raid Instance''' ======\r\n", true ],
+    [ "== Raid Instance == extra\n== No Raid Instance ==\n=== Raid Instance ==\n", false ],
+    [ "= Raid Zone =\nNo monsters documented yet.", true ],
+    [ "=== Raid Instances ===\n= Travel =\n", true ],
+    [ "Visit the Raid Instance.\n== Raid Bosses ==\n[[Category:Raid Encounters]]", false ],
+    [ "<!--\n= Raid Instance =\n-->\n<nowiki>\n== Raid Zone ==\n</nowiki>", false ],
+    [ "{{Namedmobpage\n|notes=\n== Raid Instance ==\n}}", false ],
+] as [ $source, $expected ] ) {
+    $zone = EqlNpcLootWikitext::contributionCoverage( $source, 'zone' );
+    $check( ( $zone['hasRaidHeader'] ?? null ) === $expected, 'Only an active zone raid heading enables a visit choice' );
+}
 $table = static fn ( string $rows ) => "{| class=\"zoneTopTable\"\n" . $rows . "\n|}";
 $scope = static fn ( array $coverage, string $field, string $instance = 'normal' ) => array_values( array_filter( $coverage['scopes'], static fn ( $scope ) => $scope['field'] === $field && $scope['instance'] === $instance ) );
 $zone = "Various merchants sell useful things.\n{| class=\"zoneOuter\"\n|\n" . $table( "! '''Unique Items:'''\n| {{:Synthetic Ring}}\n|-\n! Notable NPCs\n| [[Synthetic Keeper]]" ) . "\n|}\n{{Special:DynamicZoneList/Synthetic Vale}}";
