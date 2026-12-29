@@ -58,7 +58,7 @@ final class EquipmentBase {
 	];
 
 	private static function eraKeys( array $markers ): array {
-		$known = array_merge( [ 'temple' ], ...array_values( self::ERAS ) );
+		$known = array_merge( [ 'temple', 'fearhaterevamp' ], ...array_values( self::ERAS ) );
 		$keys = [];
 		foreach ( $markers as $value ) {
 			$key = strtolower( preg_replace( '~[\s_/-]+~', '', $value ) );
