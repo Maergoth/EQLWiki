@@ -1312,6 +1312,12 @@ class ClassSlotEquip extends SpecialPage {
 
 			for ( $i = 0; $i < count( $rowVals ); $i++ ) {
 				$columnKey = $columnKeys[$i];
+				// Most of the grid is empty. Preserve its cells for sorting, but
+				// skip parsing thousands of unused scaling attributes.
+				if ( $builder && $columnKey !== '' && $rowVals[$i] === '' ) {
+					$rowOutput .= '<td></td>';
+					continue;
+				}
 				$attributes = '';
 				$cellClasses = array();
 
