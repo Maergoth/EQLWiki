@@ -73,6 +73,8 @@ jobs:
         run: |
           php ops/test-player-list.php
           php ops/test-character-effects.php
+          php ops/test-equipment-cache.php
+          php ops/test-stat-weights.php
           php ops/test-character-screenshot-ownership.php
           node ops/build-character-sheet-templates.cjs --check
           node --check skins/EQLImmersive/resources/player-list.js
@@ -87,7 +89,9 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/eql-player-dom/node_modules" node ops/test-upload-converter.cjs
           node --check skins/EQLImmersive/resources/upload-converter.js
           NODE_PATH="$RUNNER_TEMP/eql-player-dom/node_modules" node ops/test-item-level-slider.cjs
+          NODE_PATH="$RUNNER_TEMP/eql-player-dom/node_modules" node ops/test-equipment-class-defaults.cjs
           NODE_PATH="$RUNNER_TEMP/eql-player-dom/node_modules" node ops/test-equipment-ratio-sort.cjs
+          NODE_PATH="$RUNNER_TEMP/eql-player-dom/node_modules" node ops/test-equipment-upgrades.cjs
           NODE_PATH="$RUNNER_TEMP/eql-player-dom/node_modules" node ops/test-todo-store.cjs
           NODE_PATH="$RUNNER_TEMP/eql-player-dom/node_modules" node ops/test-todo-ui.cjs
           NODE_PATH="$RUNNER_TEMP/eql-player-dom/node_modules" node ops/test-wiki-tutorial.cjs

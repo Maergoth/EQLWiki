@@ -1175,7 +1175,7 @@ class ClassSlotEquip extends SpecialPage {
 		);
 	}
 
-	private function buildEquipmentListWikitext( $classes, $slot, $stat = '', $weaponType = '' ) {
+	private function buildEquipmentListWikitext( $classes, $slot, $stat = '', $weaponType = '', $comparison = null ) {
 		/*
 		 * Equipment builder behavior:
 		 * - Slot is always required.
@@ -1270,6 +1270,8 @@ class ClassSlotEquip extends SpecialPage {
 				$purchasedFrom = 'Purchased';
 			}
 
+			// Rank the whole slot before narrowing the displayed list by stat or skill.
+			$itemId = $comparison ? $comparison->add( $titleText, $statsBlock, $templateText ) : null;
 			$statValues = $this->extractStatValues( $statsBlock );
 			$itemEffects = null;
 
@@ -1314,7 +1316,8 @@ class ClassSlotEquip extends SpecialPage {
 				$columnKeys[] = $this->getItemLevelSliderStatKey( $statKey );
 			}
 
-			$rowOutput = "\n<tr class='eql-equipment-item-row'>";
+			$rowId = $itemId === null ? '' : " data-eql-base-id='{$itemId}'";
+			$rowOutput = "\n<tr class='eql-equipment-item-row'{$rowId}>";
 			$rowOutput .= "<td class='eql-equipment-item-cell'>{{:" . $titleText . "}}\n</td>";
 			$effectColumnIndex = $damageInfo !== null ? 1 : 0;
 
@@ -1454,8 +1457,19 @@ class ClassSlotEquip extends SpecialPage {
 			return;
 		}
 
-		$wikitext = $this->buildEquipmentListWikitext( $classes, $slot, $stat, $weaponType );
+		$comparison = null;
+		if ( $request->getBool( 'compare' ) && $this->getUser()->isNamed() ) {
+			header( 'Cache-Control: private, no-store' );
+			require_once __DIR__ . '/EquipmentComparison.php';
+			$comparison = new EquipmentComparison(
+				\MediaWiki\MediaWikiServices::getInstance()->getLocalServerObjectCache()
+			);
+		}
+		$wikitext = $this->buildEquipmentListWikitext( $classes, $slot, $stat, $weaponType, $comparison );
 		echo $this->parseWikitextToHtml( $wikitext );
+		if ( $comparison && $wikitext !== 'No items found.' ) {
+			echo $comparison->render();
+		}
 	}
 
 	function execute( $par ) {

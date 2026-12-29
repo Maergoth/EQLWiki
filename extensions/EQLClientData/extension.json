@@ -27,6 +27,7 @@
       "services": [ "EQLClientData.DropDatabaseRepository", "EQLClientData.NpcLootSets" ]
     },
     "eqlcharactereffects": { "class": "EQLClientData\\ApiCharacterEffects" },
+    "eqlstatweights": { "class": "EQLClientData\\ApiStatWeights" },
     "eqlplayers": {
       "class": "EQLClientData\\ApiPlayers",
       "services": [ "EQLClientData.PlayerListRepository" ]
@@ -96,6 +97,7 @@
       "class": "EQLClientData\\CrawlerAccessHook",
       "services": [ "MainConfig" ]
     },
+    "statWeights": { "class": "EQLClientData\\StatWeightsHooks" },
     "appKeys": {
       "class": "EQLClientData\\AppKeyHook",
       "services": [ "MainConfig" ]
@@ -110,6 +112,11 @@
   },
   "Hooks": {
     "SetupAfterCache": "crawlerAccess",
+    "getUserPermissionsErrors": "statWeights",
+    "MovePageCheckPermissions": "statWeights",
+    "EditPageGetPreviewContent": "statWeights",
+    "EditFilterMergedContent": "statWeights",
+    "MultiContentSave": "statWeights",
     "ApiCheckCanExecute": "appKeys",
     "RestCheckCanExecute": "appKeys",
     "LoadExtensionSchemaUpdates": "EQLClientData\\SchemaHooks::onLoadExtensionSchemaUpdates",

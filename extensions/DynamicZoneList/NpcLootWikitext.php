@@ -20,6 +20,39 @@ final class EqlNpcLootWikitext {
 		return false;
 	}
 
+	/**
+	 * A single top-level literal item card. A drop location's era, a quoted
+	 * example or a nested stat block cannot establish the item's base.
+	 */
+	public static function equipmentCard( string $source ): ?array {
+		$document = self::document( $source, false, false, true );
+		if ( $document === null ) { return null; }
+		$card = null;
+		$eras = [];
+		foreach ( $document['templates'] as $root ) {
+			if ( ( $root['invocationKey'] ?? '' ) === 'Era' ) { $eras[] = $root['parts'][0] ?? ''; }
+			if ( !in_array( $root['name'], [ 'itempage', 'itembox' ], true ) ) { continue; }
+			if ( $card !== null || !in_array( $root['invocationKey'], [ 'Itempage', 'Itembox' ], true ) ) { return null; }
+			$card = $root;
+		}
+		if ( !$card ) { return null; }
+		preg_match_all( '/\[\[\s*Category\s*:\s*([^\[\]|]+)(?:\|[^\[\]]*)?\]\]/i', $document['outline'], $categories );
+		$fields = [];
+		foreach ( $card['parts'] as $part ) {
+			if ( preg_match( '/^\s*(statsblock|notes)\s*=([\s\S]*)$/D', $part, $field ) ) {
+				$fields[$field[1]] = trim( $field[2] );
+			}
+		}
+		if ( !isset( $fields['statsblock'] ) ) { return null; }
+		// An explicit acquisition restriction is a flag, never a candidate to
+		// score. Existing owners still need their actual item's base as a baseline.
+		$notes = trim( preg_replace( '/\{\{[^{}]*\}\}/', ' ', $fields['notes'] ?? '' ) );
+		$unavailable = ( preg_match( '/\bGM[ -]event\b/i', $notes ) && !preg_match( '/\bpossibly\b/i', $notes ) )
+			|| preg_match( '/^(?:This item )?(?:no longer (?:obtainable|available|drops)|unobtainable)(?:[.!]|$)/i', $notes );
+		return [ 'statsBlock' => $fields['statsblock'], 'eras' => array_merge( $eras, $categories[1] ),
+			'unavailable' => $unavailable ];
+	}
+
 	/** Public effect facts only: literal card fields, never inferred item stats. */
 	public static function itemEffects( string $source ): array {
 		$document = self::document( $source );
@@ -69,7 +102,8 @@ final class EqlNpcLootWikitext {
 	}
 
 	/** Whether the bounded rich card exposes all authored item-card metadata. */
-	public static function itemContributionCard( string $source, ?array $displayLines = null ): array {
+	public static function itemContributionCard( string $source, ?array $displayLines = null, ?array &$acquisitionSources = null ): array {
+		if ( $acquisitionSources !== null ) { $acquisitionSources = []; }
 		$result = [ 'schemaVersion' => 1, 'complete' => false, 'questContext' => false ];
 		$document = self::document( $source );
 		if ( $document === null ) { return $result; }
@@ -95,6 +129,7 @@ final class EqlNpcLootWikitext {
 			$fields[$key] = $field[2];
 			$parameterNames[$key] = trim( $field[1] );
 		}
+		if ( $acquisitionSources !== null ) { $acquisitionSources = self::acquisitionSources( $fields, $parameterNames ); }
 		$result['questContext'] = ( $parameterNames['relatedquests'] ?? '' ) === 'relatedquests' && trim( $fields['relatedquests'] ?? '' ) !== '';
 		$known = [ 'itemname', 'statsblock', 'dropsfrom', 'drops_from', 'lucy_img_id', 'lucy_img_ID', 'icon', 'icon_id',
 			'notes', 'soldby', 'merchant_value', 'recipes', 'relatedquests', 'foraged', 'Neg' ];
@@ -124,6 +159,51 @@ final class EqlNpcLootWikitext {
 		if ( !$lines || count( $lines ) > 16 || ( $displayLines !== null && $lines !== $displayLines ) ) { return $result; }
 		$result['complete'] = true;
 		return $result;
+	}
+
+	/**
+	 * Acquisition hints from literal Itempage fields. Related quests include
+	 * turn-ins. The recipes field lists uses of this item as an ingredient.
+	 * Neither establishes a way to acquire the item.
+	 */
+	private static function acquisitionSources( array $fields, array $names ): array {
+		$sources = [];
+		$related = [];
+		$field = static fn ( string $key ) => ( $names[$key] ?? '' ) === $key ? trim( $fields[$key] ) : '';
+		$sold = $field( 'soldby' );
+		if ( $sold !== '' && self::literalCardContext( $sold ) ) {
+			foreach ( self::structuredSources( $sold, 'normal' ) as $row ) {
+				$sources[] = [ 'kind' => 'vendor', 'name' => $row['npc'], 'wikiTitle' => $row['npc'],
+					'zone' => $row['zone'], 'instance' => $row['instance'] ];
+			}
+		}
+		foreach ( [ 'playercrafted', 'foraged', 'relatedquests' ] as $key ) {
+			$value = $field( $key );
+			if ( $value === '' || strpbrk( $value, '{}<>' ) !== false ) { continue; }
+			foreach ( preg_split( '/\r\n?|\n/', $value ) as $line ) {
+				// Only direct, top-level links. Nested materials and prose are context.
+				$text = preg_replace( '/^\s*\*?\s*/', '', $line );
+				$prefix = $key === 'relatedquests' && preg_match( '/^(?:quest )?reward(?: from| for)?\s*:?\s*(?=\[\[)/i', $text, $m );
+				if ( $prefix ) { $text = substr( $text, strlen( $m[0] ) ); }
+				$link = self::leadingReference( $text, false );
+				if ( !$link ) { continue; }
+				$title = $link['title'];
+				$tail = trim( $link['tail'] );
+				$target = [ 'name' => $title, 'wikiTitle' => $title ];
+				if ( $key === 'relatedquests' ) {
+					if ( ( $prefix && $tail === '' ) || preg_match( '/^(?:[-–—:]\s*(?:quest )?reward|\((?:quest )?reward\))$/iu', $tail ) ) {
+						$sources[] = [ 'kind' => 'quest' ] + $target;
+					} else {
+						$related[] = [ 'kind' => 'related' ] + $target;
+					}
+				} elseif ( $key === 'foraged' && $tail === '' ) {
+					$sources[] = [ 'kind' => 'other', 'name' => 'Foraged', 'zone' => $title, 'wikiTitle' => $title ];
+				} elseif ( $key === 'playercrafted' && preg_match( '/^(?:\(\s*trivial\s*:?\s*\d+\s*\))?$/i', $tail ) ) {
+					$sources[] = [ 'kind' => 'craft' ] + $target;
+				}
+			}
+		}
+		return array_slice( array_values( array_unique( array_merge( $sources, $related ), SORT_REGULAR ) ), 0, 100 );
 	}
 
 	/** Only reviewed literal layout wrappers are allowed inside context fields. */
@@ -425,6 +505,12 @@ final class EqlNpcLootWikitext {
 			'edges' => [], 'scopes' => [], 'collectionRefs' => [], 'dynamicLists' => [] ];
 		$document = self::document( $source );
 		if ( $document === null ) { return $result + [ 'reason' => 'malformed-or-conflicting-source' ]; }
+		// A zone can have a raid section before its tables list any monsters.
+		// The outline masks templates, comments and protected examples.
+		$result['hasRaidHeader'] = (bool)preg_match(
+			"/^(={1,6})[ \\t]*((?:'{2,3})?)Raid[ _\\t]+(?:Instances?|Zones?)\\2[ \\t]*\\1[ \\t]*\\r?$/im",
+			$document['outline']
+		);
 		$active = self::active( $source );
 		preg_match_all( '/^[ \t]*(\{\|[^\r\n]*|\|\})[^\r\n]*\r?$/m', $active, $markers, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
 		$stack = [];

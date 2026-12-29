@@ -16,7 +16,7 @@ const previous = {
 const user = { wgUserId: 7, wgUserName: 'Example' };
 const tick = () => new Promise( resolve => setImmediate( resolve ) );
 
-async function page( { account = {}, provider, blocked = false, missingRoot = false } = {} ) {
+async function page( { account = {}, provider, blocked = false, missingRoot = false, preferences } = {} ) {
 	const { window } = new JSDOM( missingRoot ? '' : '<div id="eql-equipment-trio-builder"></div>', {
 		runScripts: 'outside-only', url: 'https://example.invalid/Equipment_By_Class'
 	} );
@@ -49,7 +49,19 @@ async function page( { account = {}, provider, blocked = false, missingRoot = fa
 		hook: name => name === 'eql.equipmentClassDefaults' ? hook : { add() {} },
 		util: { getUrl: title => '/' + title }
 	};
-	window.eval( builder );
+	if ( preferences ) {
+		const { preference, profiles, calls } = preferences;
+		if ( !account.wgUserId ) { storage.setItem( 'ils-classes-v1:fixture:anon', preference || '' ); }
+		window.mw.user = { options: { get: () => preference } };
+		window.mw.Api = class {
+			async get( params ) {
+				calls.push( params.action );
+				return { eqlplayers: { characters: profiles.map( p => ( { ...p,
+					equipment: Array.from( { length: 24 }, ( _, slot ) => ( { slot, title: null } ) ) } ) ) } };
+			}
+		};
+	}
+	window.eval( ( preferences ? read( 'extensions/ClassSlotEquip/equipment-comparison.js' ) : '' ) + '\n' + builder );
 	await tick();
 	const field = id => window.document.getElementById( 'eql-equipment-' + id );
 	return {
@@ -62,22 +74,6 @@ async function page( { account = {}, provider, blocked = false, missingRoot = fa
 		search: () => field( 'search-button' ).click(),
 		close: () => window.close()
 	};
-}
-
-function loadSlider( p, preference, profiles ) {
-	const lookups = [];
-	p.window.mw.user = { options: { get: name => name === 'userjs-eql-amp-classes-v1' ? preference : null } };
-	p.window.mw.Api = class {
-		async get( params ) {
-			lookups.push( params.action );
-			return { eqlplayers: { characters: profiles } };
-		}
-	};
-	p.config.wgEQLItemScalingRules = JSON.parse( read( 'extensions/ItemLevelSlider/item-scaling-rules.json' ) );
-	p.window.eval( read( 'resources/lib/jquery/jquery.js' ) );
-	p.window.eval( read( 'extensions/ItemLevelSlider/item-scaling-core.js' ) );
-	p.window.eval( read( 'extensions/ItemLevelSlider/itemlevelslider.js' ) );
-	return lookups;
 }
 
 async function main() {
@@ -164,11 +160,9 @@ async function main() {
 	assert.equal( calls, 0, 'no work outside the builder' );
 	p.close();
 
-	// Exercise the actual slider's code-to-name conversion and preference lookup.
-	p = await page();
-	p.storage.setItem( 'ils-classes-v1:fixture:anon', 'BRD,WAR,ENC' );
-	const guestRequests = loadSlider( p );
-	await tick();
+	// Exercise the same saved preferences with the account's single gear request.
+	const guestRequests = [];
+	p = await page( { preferences: { preference: 'BRD,WAR,ENC', profiles: [], calls: guestRequests } } );
 	assert.deepEqual( p.classes(), combo );
 	assert.deepEqual( guestRequests, [] );
 	p.close();
@@ -179,11 +173,11 @@ async function main() {
 		[ null, [ first ], [ 'Shadow Knight', '', '' ], [ 'eqlplayers' ] ],
 		[ second.id, [ first, second ], [ 'Magician', 'Necromancer', '' ], [ 'eqlplayers' ] ],
 		[ null, [ first, second ], [ 'Wizard', '', '' ], [ 'eqlplayers' ] ],
-		[ 'BRD,WAR,ENC', [ first ], combo, [] ],
-		[ 'any', [ first ], [ 'Wizard', '', '' ], [] ]
+		[ 'BRD,WAR,ENC', [ first ], combo, [ 'eqlplayers' ] ],
+		[ 'any', [ first ], [ 'Wizard', '', '' ], [ 'eqlplayers' ] ]
 	] ) {
-		p = await page( { account: user } );
-		const calls = loadSlider( p, preference, profiles );
+		const calls = [];
+		p = await page( { account: user, preferences: { preference, profiles, calls } } );
 		await tick();
 		assert.deepEqual( p.classes(), expected );
 		assert.deepEqual( calls, lookups );
