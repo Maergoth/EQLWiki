@@ -16,6 +16,13 @@ const fixture = ( items, slot = 'Head', stat = '' ) =>
 		'<div class="itemtopbg">' + name + '</div><div class="itembg"><div class="itemdata">' +
 		items[ name ] + '</div></div><div class="itembotbg"></div>' );
 
+const policy = ( factor, revisionId ) => {
+	const input = read( 'ops/stat-weights.wiki' ).replace( /(scope="row" \| Fire resist\r?\n\| )1 /, '$1' + factor + ' ' );
+	const program = 'require "extensions/EQLClientData/includes/StatWeights.php"; echo json_encode(EQLClientData\\StatWeights::parse(stream_get_contents(STDIN)));';
+	return { schemaVersion: 1, revisionId, weights: JSON.parse( execFileSync( 'php', [ '-r', program ], {
+		cwd: path.join( __dirname, '..' ), input, encoding: 'utf8'
+	} ) ) };
+};
 const head = n => 'Slot: HEAD<br>Class: ALL<br>HP: ' + n;
 const items = { Old: head( 100 ), Equal: head( 100 ), Slight: head( 101 ), Best: head( 102 ),
 	Tied: head( 102 ), Lower: head( 88 ), Restricted: head( 200 ) + '<br>Race: IKS',
@@ -41,7 +48,7 @@ async function context( { guest, noSheet, delayed, more, failed } = {} ) {
 	const profiles = noSheet ? [] : [ { ...sheet, equipment } ];
 	if ( more ) { profiles.push( { ...sheet, equipment, name: '<img onerror=x>', id: '1:0000000000000002', classes: [ 'WIZ' ] } ); }
 	const calls = [], months = Array( 12 ).fill( 'month' );
-	let response = html, finish, wornHP = 100;
+	let response = html, finish, wornHP = 100, weights = policy( 1, 7 );
 	window.mw = window.mediaWiki = {
 		config: { get: ( key, fallback = null ) => config[ key ] ?? fallback },
 		user: { options: { get: () => null } },
@@ -50,6 +57,10 @@ async function context( { guest, noSheet, delayed, more, failed } = {} ) {
 		Api: class {
 			async get( params ) {
 				calls.push( params.action );
+				if ( params.action === 'eqlstatweights' ) {
+					assert.deepEqual( Object.keys( params ).sort(), [ 'action', 'formatversion' ] );
+					return { eqlstatweights: weights };
+				}
 				assert.equal( params.mygear, 1 ); assert.equal( params.assertuser, 'Example' );
 				return { eqlplayers: { characters: profiles } };
 			}
@@ -80,7 +91,7 @@ async function context( { guest, noSheet, delayed, more, failed } = {} ) {
 	const cell = name => Array.from( window.document.querySelectorAll( '.eql-equipment-item-row' ) )
 		.find( tr => tr.cells[ 0 ].querySelector( '.itemtopbg' ).textContent === name ).cells[ 1 ];
 	return { window, engine, config, $, calls, cell, search, equipment,
-		worn: n => { wornHP = n; }, supply: s => { response = s; }, finish: () => finish(), close: () => window.close() };
+		weights: w => { weights = w; }, worn: n => { wornHP = n; }, supply: s => { response = s; }, finish: () => finish(), close: () => window.close() };
 }
 
 async function run() {
@@ -124,6 +135,22 @@ async function run() {
 	await p.search();
 	assert.equal( cell( 'Test' ).textContent, '+20%' );
 	assert.ok( cell( 'Test' ).classList.contains( 'eql-gear-significant' ) );
+	// A single community edit changes the complete Fire resist row across classes.
+	p.worn( 100 );
+	p.supply( fixture( { Fire: head( 100 ) + '<br>SV FIRE: +10', Health: head( 120 ) } ) );
+	await p.search();
+	const fire = Number( cell( 'Fire' ).dataset.sortValue );
+	assert.ok( fire > 0 && fire < 19 );
+	assert.match( window.document.getElementById( 'eql-gear-weights' ).title, /revision 7/ );
+	p.weights( policy( 2, 8 ) );
+	await p.search();
+	assert.ok( Math.abs( Number( cell( 'Fire' ).dataset.sortValue ) - 2 * fire ) < 1e-7 );
+	assert.ok( cell( 'Fire' ).classList.contains( 'eql-gear-best' ) );
+	assert.match( window.document.getElementById( 'eql-gear-weights' ).title, /revision 8/ );
+	p.weights( { schemaVersion: 1, revisionId: 9, weights: {} } );
+	await p.search();
+	assert.equal( Number( cell( 'Fire' ).dataset.sortValue ), fire );
+	assert.equal( window.document.getElementById( 'eql-gear-weights' ).textContent, 'Default weights' );
 	assert.equal( Object.keys( window.localStorage ).filter( k => k.startsWith( 'eql-equipment' ) ).length, 1 );
 	assert.doesNotMatch( JSON.stringify( window.localStorage ), /Example|Old|equipment":|00000001/ );
 	$( 'compare' ).value = ''; await p.search();

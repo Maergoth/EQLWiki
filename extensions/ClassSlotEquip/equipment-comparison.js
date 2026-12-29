@@ -20,7 +20,7 @@ var eqlEquipmentComparison = ( function () {
 
 	// The Wiki's Any filter searches all normal slots. Universal slots still
 	// contribute to worn haste and lore, but are not alternate destinations.
-	function rank( engine, profile, worn, records, classes, slotName ) {
+	function rank( engine, profile, worn, records, classes, slotName, policy ) {
 		var out = mw.config.get( 'wgEQLEraOutKeys', [] ) || [];
 		var excluded = new Set( out.map( function ( key ) { return String( key ).toLowerCase(); } ) );
 		var slotKind = slotName === 'Fingers' ? 'FINGER' : slotName.toUpperCase();
@@ -73,7 +73,7 @@ var eqlEquipmentComparison = ( function () {
 				equipped.set( slot.current.wikiTitle, slot );
 			}
 		} );
-		var ranking = engine.rankUpgrades( gear, { includeDowngrades: true } );
+		var ranking = engine.rankUpgrades( gear, { includeDowngrades: true, priorities: policy && policy.weights || undefined } );
 		ranking.rows.forEach( function ( row ) {
 			// A virtual skill category cannot establish a slot-wide winner.
 			if ( row.best && virtual ) { row.band = engine.upgradeBand( row.percent, false, row.open ); }
@@ -134,7 +134,13 @@ var eqlEquipmentComparison = ( function () {
 		var table = results.querySelector( 'table.eoTable' );
 		if ( !table || !table.rows.length || !data || !data.sameUser() ) { return; }
 		var records = JSON.parse( source );
-		var winners = rank( data.engine, data.profile, data.worn, records, data.classes, state.slot );
+		var winners = rank( data.engine, data.profile, data.worn, records, data.classes, state.slot, data.policy );
+		var link = document.getElementById( 'eql-gear-weights' );
+		if ( link ) {
+			link.textContent = data.policy ? 'Stat weights' : 'Default weights';
+			link.title = data.policy ? 'Using Stat weights revision ' + data.policy.revisionId :
+				'Community weights unavailable. Using the bundled class weights for this search.';
+		}
 		var header = document.createElement( 'th' );
 		header.textContent = 'Upgrade';
 		header.dataset.sortType = 'number';
@@ -216,6 +222,11 @@ var eqlEquipmentComparison = ( function () {
 			hint.title = 'The selected classes count equally. Effects and augments are excluded. The slider only changes the other columns.';
 			hint.hidden = !select.value;
 			select.addEventListener( 'change', function () { hint.hidden = !select.value; } );
+			var link = document.createElement( 'a' );
+			link.id = 'eql-gear-weights';
+			link.href = mw.util.getUrl( 'Stat_weights' );
+			link.textContent = 'Stat weights';
+			hint.append( ' · ', link );
 			env.actions.appendChild( hint );
 		} ).catch( function () { /* Preserve ordinary search if the sheet is unavailable. */ } );
 
@@ -233,9 +244,16 @@ var eqlEquipmentComparison = ( function () {
 					if ( !Array.isArray( items ) ) { throw new Error( 'Missing equipment' ); }
 					return items;
 				} ) : Promise.resolve( [] );
-				return Promise.all( [ request, mw.loader.using( moduleName ) ] ).then( function ( values ) {
+				// One read per search. Only the public policy is requested, and every
+				// candidate in the results uses the same validated revision.
+				var settings = Promise.resolve( api.get( { action: 'eqlstatweights', formatversion: 2 },
+					{ timeout: 3000, cache: false } ) ).then( function ( response ) {
+					return response && response.eqlstatweights;
+				} ).catch( function () { return null; } );
+				return Promise.all( [ request, mw.loader.using( moduleName ), settings ] ).then( function ( values ) {
 					if ( !env.sameUser() || select.value !== profile.id ) { return null; }
-					return { profile: profile, worn: values[ 0 ], engine: mw.loader.require( moduleName ), sameUser: env.sameUser,
+					var engine = mw.loader.require( moduleName );
+					return { profile: profile, worn: values[ 0 ], engine: engine, policy: engine.validateStatWeights( values[ 2 ] ), sameUser: env.sameUser,
 						classes: [ state.classA, state.classB, state.classC ].filter( Boolean ).map( code ) };
 				} );
 			} ).catch( function () { return null; } );

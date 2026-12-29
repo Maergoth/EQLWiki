@@ -532,7 +532,12 @@ falls back to parsing. No database tables, pack installation or scheduled job
 are required.
 
 The browser loads `ext.classSlotEquip.scores` on demand for signed-in comparisons.
-The shared model lives in Eye of Zomm. The [development guide](EQL_DEVELOPMENT.md#equipment-scoring)
+The shared model lives in Eye of Zomm.
+The signed-in community can edit the [Stat weights table](https://eqlwiki.com/Stat_weights)
+to tune individual class values or multiply a stat across all classes.
+EQLClientData validates edits to that title and exposes the public effective
+weights and revision through `action=eqlstatweights`. Use
+[the initial source](../ops/stat-weights.wiki) only to create a missing page. The [development guide](EQL_DEVELOPMENT.md#equipment-scoring)
 covers refreshing and checking the bundled source. Keep the ratio sorter, saved
 class preferences and list tier slider independent of the base comparison.
 

@@ -363,14 +363,19 @@ ResourceLoader module and require no database-template publication.
 The wiki bundles the browser-only ranking functions from a reviewed local
 Eye of Zomm checkout. The sync script uses that checkout's pinned esbuild.
 The PHP adapter already produces literal +0 values, so the bundle omits
-the tier slider and its rules. Keep the stat weights, eligibility rules and
-5% tolerances in the desktop source. Update the browser file by running
+the tier slider and its rules. Maintain fallback weights, eligibility
+rules and the 5% margins in the desktop source. The current weights come
+from the Stat weights article. Publish its reviewed seed once with a fresh
+backup and expected revision zero after deploying EQLClientData. Never
+replace the edited article during a software release. Check signed-in save
+validation, anonymous reads and the JSON revision against the article. Update the browser file by running
 the first command without `--check` and review the diff. Bump the local
 cache version in `EquipmentComparison.php` if the parser contract changes.
 
 ```sh
 node ops/sync-equipment-scores.cjs ../EQL-EOZ --check
 php ops/test-equipment-cache.php
+php ops/test-stat-weights.php
 php ops/test-player-list.php
 php ops/test-character-effects.php
 node ops/test-equipment-class-defaults.cjs

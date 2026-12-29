@@ -106,6 +106,12 @@ change. Grey means within 5% of your current score in either direction.
 Green starts above 5%, blue at 15% and purple at 35%. Orange takes priority.
 The score for these swaps is separate from the directory's provisional Gear Score.
 
+- `action=eqlstatweights&format=json&formatversion=2` reads one public
+  [Stat weights](https://eqlwiki.com/Stat_weights) revision. Signed-in
+  editors can adjust class columns and all-class multipliers. One search
+  applies a single validated revision, available in the link tooltip.
+  If the policy fails validation or cannot be fetched, the link identifies
+  the bundled fallback. Eye of Zomm retains its last good copy offline.
 - `action=eqlplayers&mygear=1` uses only the signed-in user's own root User
   page and current public dependencies. It returns unambiguous snapshots
   with name, server, class codes, level, race and all 24 slot titles. Only
