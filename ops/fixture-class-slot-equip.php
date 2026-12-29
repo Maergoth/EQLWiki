@@ -25,9 +25,12 @@ namespace MediaWiki {
 		public function getWikiPageFactory() { return $this; }
 		public function newFromTitle( $title ) {
 			return new class( self::$items[$title->getText()] ) {
-				public function __construct( private string $stats ) {}
+				public function __construct( private string|array $stats ) {}
 				public function getContent() { return $this; }
-				public function getText() { return '{{Itempage|statsblock=' . $this->stats . '}}'; }
+				public function getText() {
+					$stats = is_array( $this->stats ) ? $this->stats : [ 'block' => $this->stats ];
+					return ( $stats['prefix'] ?? '' ) . '{{Itempage|statsblock=' . $stats['block'] . '}}';
+				}
 			};
 		}
 	}

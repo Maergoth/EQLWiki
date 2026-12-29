@@ -23,6 +23,8 @@ var eqlEquipmentComparison = ( function () {
 	function rank( engine, profile, worn, records, classes, slotName, policy ) {
 		var out = mw.config.get( 'wgEQLEraOutKeys', [] ) || [];
 		var excluded = new Set( out.map( function ( key ) { return String( key ).toLowerCase(); } ) );
+		// The live PageEra setting and the older category key spell this differently.
+		if ( excluded.has( 'warrensfearhaterevamp' ) ) { excluded.add( 'warrensfearhatererevamp' ); }
 		var slotKind = slotName === 'Fingers' ? 'FINGER' : slotName.toUpperCase();
 		var virtual = [ 'One-Handed', 'Two-Handed', 'Bard Instrument' ].indexOf( slotName ) !== -1;
 		var byName = new Map(), byPosition = new Map(), candidates = new Set();

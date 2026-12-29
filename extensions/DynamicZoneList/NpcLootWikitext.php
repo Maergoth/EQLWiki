@@ -30,7 +30,14 @@ final class EqlNpcLootWikitext {
 		$card = null;
 		$eras = [];
 		foreach ( $document['templates'] as $root ) {
-			if ( ( $root['invocationKey'] ?? '' ) === 'Era' ) { $eras[] = $root['parts'][0] ?? ''; }
+			$marker = $root['invocationKey'] ?? '';
+			if ( $marker === 'Era' ) {
+				$eras[] = $root['parts'][0] ?? '';
+			} elseif ( preg_match( '/ Era$/iD', $marker ) ) {
+				// {{Velious Era}} and other standalone markers. EquipmentBase
+				// accepts only recognized names, as with direct categories.
+				$eras[] = $marker;
+			}
 			if ( !in_array( $root['name'], [ 'itempage', 'itembox' ], true ) ) { continue; }
 			if ( $card !== null || !in_array( $root['invocationKey'], [ 'Itempage', 'Itembox' ], true ) ) { return null; }
 			$card = $root;

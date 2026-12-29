@@ -128,6 +128,16 @@ namespace {
 		$tagged = EquipmentBase::fromPage( $card . "[[Category:$category|A]][[Category:$category]][[Category:Shoulders]]" );
 		$check( $tagged['eraKeys'] === [ $expected ], 'Explicit PageEra category maps to one known marker: ' . $category );
 	}
+	foreach ( [ 'Velious Era' => 'velious', 'Template:Luclin_Era' => 'luclin',
+		'Chardok Revamp Era' => 'chardokrevamp', 'Hole/VP Era' => 'holevp',
+		'Warrens/Fear/Hate Revamp Era' => 'warrensfearhatererevamp', 'Fear/Hate Revamp Era' => 'fearhaterevamp',
+	] as $name => $expected ) {
+		$tagged = EquipmentBase::fromPage( '{{' . $name . "}}\n<onlyinclude>$card</onlyinclude>" );
+		$check( $tagged['eraKeys'] === [ $expected ], 'Standalone era template recognized: ' . $name );
+	}
+	$inactive = "<!-- {{Velious Era}} -->\n<nowiki>{{Luclin Era}}</nowiki>\n{{Example Era}}\n" .
+		str_replace( '{{Era|Velious}}', '{{Velious Era}}', $card );
+	$check( EquipmentBase::fromPage( $inactive )['eraKeys'] === [], 'Ignore nested, quoted and unrelated markers.' );
 	$multi = EquipmentBase::fromPage( "{{Era|Temple}}\n$card\n[[Category:Hole/VP Era]][[Category:Chardok Revamp Era]]" );
 	$check( $multi['eraKeys'] === [ 'temple', 'holevp', 'chardokrevamp' ] && $multi['era'] === 'Kunark',
 		'Keep every individual acquisition gate as well as the pack expansion.' );

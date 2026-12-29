@@ -523,7 +523,9 @@ checks](CHARACTER_SHEETS.md); Git deployment does not publish the templates.
 
 `ext.classSlotEquip.builder` reads the named user's public character choices once.
 When comparing, `Special:ClassSlotEquip?eqlBuilder=1&compare=1` projects literal +0
-equipment from the same article reads used for the table. The response carries
+equipment from the same article reads used for the table. Standalone era
+templates, explicit Era parameters and direct categories identify gated items.
+The response carries
 only candidate facts. A numeric row ID joins them to the existing item rows.
 The server-local cache key includes the parser version, article source and stats
 block. A changed stat, era or availability note produces a fresh lookup on the
