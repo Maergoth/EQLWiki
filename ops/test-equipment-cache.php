@@ -1,5 +1,5 @@
 <?php
-/** Synthetic requests over the same cache. No MediaWiki setup, account, database or file writes. */
+/** Synthetic requests over the same cache. Only a disposable private SQLite test directory. */
 declare( strict_types = 1 );
 
 require_once __DIR__ . '/../extensions/ClassSlotEquip/EquipmentComparison.php';
@@ -11,35 +11,7 @@ function check( bool $condition, string $message ): void {
 	$checks++;
 }
 
-final class FixtureEquipmentCache {
-	public array $items = [];
-	public array $ttls = [];
-	public int $hits = 0;
-	public int $misses = 0;
-	public string $failure = '';
-
-	public function makeKey( string ...$parts ): string {
-		return implode( ':', $parts );
-	}
-
-	public function get( string $key ): array|false {
-		if ( $this->failure === 'read' ) { throw new RuntimeException( 'Synthetic read failure' ); }
-		if ( $this->failure !== 'offline' && isset( $this->items[$key] ) ) {
-			$this->hits++;
-			return $this->items[$key];
-		}
-		$this->misses++;
-		return false;
-	}
-
-	public function set( string $key, array $value, int $ttl ): bool {
-		if ( $this->failure === 'write' ) { throw new RuntimeException( 'Synthetic write failure' ); }
-		if ( $this->failure === 'offline' ) { return false; }
-		$this->ttls[] = $ttl;
-		$this->items[$key] = $value;
-		return true;
-	}
-}
+require_once __DIR__ . '/../extensions/ClassSlotEquip/EquipmentIndex.php';
 
 function records( EquipmentComparison $comparison ): array {
 	$document = new DOMDocument();
@@ -54,58 +26,60 @@ function article( string $block, string $notes = '', string $era = 'Classic' ): 
 	return '{{Era|' . $era . "}}\n{{Itempage\n|statsblock=" . $block . "\n|notes=" . $notes . "\n}}";
 }
 
-// Every invocation starts a new builder. The article title stays the same through every edit.
-function request( FixtureEquipmentCache $cache, string $block, string $source ): array {
-	$comparison = new EquipmentComparison( $cache );
-	check( $comparison->add( 'Fixture Helm', $block, $source ) === 0, 'Row IDs start at zero for each request.' );
-	$rows = records( $comparison );
-	check( count( $rows ) === 1 && $rows[0][0] === 'Fixture Helm', 'Results belong to the current request only.' );
-	return $rows[0][1];
+$dir = sys_get_temp_dir() . '/eql-equipment-' . bin2hex( random_bytes( 8 ) );
+mkdir( $dir, 0700 );
+mkdir( "$dir/web", 0700 );
+try {
+	$block = 'Slot: HEAD<br>Class: WAR CLR<br>Race: ALL<br>HP: ';
+	$articles = [
+		10 => article( $block . '20' ), 11 => article( $block . '80' ),
+		12 => article( $block . '80', 'GM event' ), 13 => article( $block . '80', '', 'Chardok Revamp' ),
+		14 => article( 'Slot: HEAD<br>Class: WAR CLR' ), 15 => article( $block . '80<br>Effect: Spark' ),
+		16 => article( $block . '80' . "\n|focus_effect = [[Shield]]" ),
+	];
+	$reads = [];
+	$load = static function ( $batch ) use ( $articles, &$reads ) {
+		$reads[] = $batch;
+		return array_map( static fn ( $rev ) => EquipmentBase::fromPage( $articles[$rev] ) ?? [], $batch );
+	};
+	$search = static fn ( $ids ) => ( new EquipmentIndex( $dir, "$dir/web", 'fixture' ) )->get( $ids, $load );
+	$both = [ 101 => 10, 102 => 11 ];
+	$first = $search( $both );
+	check( $first[101]['stats']['HP'] === 20 && $reads === [ $both ], 'Cold search batches all missing revisions.' );
+	check( $search( $both ) === $first && count( $reads ) === 1, 'Fresh request opens no unchanged item pages.' );
+	check( $search( [ 102 => 11 ] ) === [ 102 => $first[102] ] && count( $reads ) === 1, 'Other builds share page facts.' );
+	$second = $search( [ 101 => 11, 102 => 11 ] );
+	check( $second[101]['stats']['HP'] === 80 && $reads[1] === [ 101 => 11 ], 'Only the edited page is opened.' );
+	check( !empty( $search( [ 101 => 12 ] )[101]['unavailable'] ), 'Notes-only changes invalidate.' );
+	$era = $search( [ 101 => 13 ] )[101];
+	check( $era['eraKeys'] === [ 'chardokrevamp' ] && empty( $era['unavailable'] ), 'Changes to availability and era apply.' );
+	check( $search( [ 101 => 14 ] )[101] === [] && $search( [ 101 => 14 ] )[101] === [] &&
+		count( $reads ) === 5, 'Invalid revisions never reuse old values or repeat the lookup.' );
+	check( $search( [ 101 => 11 ] )[101] === $first[102], 'Repairing a card bypasses a negative result.' );
+	foreach ( [ 15, 16 ] as $revision ) {
+		check( !empty( $search( [ 101 => $revision ] )[101]['hasEffect'] ), 'Effects include separate focus fields.' );
+	}
+	$list = new EquipmentComparison();
+	$title = 'Élan & "Stone" </div><span>escaped</span>';
+	check( $list->render() === '', 'No comparison data on an empty result.' );
+	check( $list->addBase( $title, $first[102], [] ) === 0, 'IDs are request-local.' );
+	$list->addBase( 'Other Helm', $first[102], [ 'velious' ] );
+	check( records( $list )[0] === [ $title, $first[102] ] && $list->eraKeys( 1, [] ) === [ 'classic', 'velious' ],
+		'Markup-like titles are inert and category changes apply independently.' );
+	check( $search( [ 102 => 11 ] )[102] === $first[102], 'Merged categories were never stored.' );
+	$disabled = new EquipmentIndex( "$dir/web", "$dir/web", 'fixture' );
+	check( $disabled->get( $both, $load ) === $first && !glob( "$dir/web/*" ), 'Web-visible paths cannot hold the index.' );
+	$path = glob( "$dir/*.sqlite" )[0];
+	$db = new PDO( 'sqlite:' . $path );
+	check( $db->query( 'SELECT count(*) FROM items' )->fetchColumn() === 2, 'Only one version per page is retained.' );
+	$db->exec( "UPDATE items SET data = 'broken' WHERE page = 102" );
+	$db = null;
+	check( $search( [ 102 => 11 ] )[102] === $first[102], 'Bad JSON falls back to an article read.' );
+	file_put_contents( $path, 'invalid database' );
+	check( $search( $both ) === $first, 'Broken index still serves current results.' );
+} finally {
+	foreach ( glob( "$dir/*.sqlite*" ) as $path ) { unlink( $path ); }
+	rmdir( "$dir/web" );
+	rmdir( $dir );
 }
-
-$cache = new FixtureEquipmentCache();
-$original = 'Slot: HEAD<br>Class: WAR CLR<br>Race: ALL<br>HP: 20';
-$edited = str_replace( 'HP: 20', 'HP: 80', $original );
-$first = request( $cache, $original, article( $original ) );
-check( $first['stats']['HP'] === 20 && $cache->misses === 1 && !$cache->hits, 'Cold article parsed once.' );
-check( request( $cache, $original, article( $original ) ) === $first && $cache->hits === 1, 'Unchanged article reused.' );
-$second = request( $cache, $edited, article( $edited ) );
-check( $second['stats']['HP'] === 80 && $cache->misses === 2, 'An edited stat takes effect on the next request.' );
-$event = request( $cache, $edited, article( $edited, 'GM event' ) );
-check( !empty( $event['unavailable'] ) && $cache->misses === 3, 'A notes-only edit immediately removes availability.' );
-$era = request( $cache, $edited, article( $edited, 'GM event', 'Chardok Revamp' ) );
-check( $era['era'] === 'Kunark' && $era['eraKeys'] === [ 'chardokrevamp' ] && $cache->misses === 4,
-	'An era-only edit replaces the old expansion and sub-era.' );
-$available = request( $cache, $edited, article( $edited, 'Fixture note', 'Chardok Revamp' ) );
-check( empty( $available['unavailable'] ) && $available['stats']['HP'] === 80 && $cache->misses === 5,
-	'Removing the restriction restores availability without waiting for expiry.' );
-
-$invalid = 'Slot: HEAD<br>Class: WAR CLR';
-check( request( $cache, $invalid, article( $invalid ) ) === [] && $cache->misses === 6, 'Invalid cards never reuse old scores.' );
-check( request( $cache, $invalid, article( $invalid ) ) === [] && $cache->hits === 2, 'A negative result is reusable.' );
-check( request( $cache, $edited, article( $edited ) ) === $second && $cache->hits === 3, 'Repairing a card bypasses its cached negative result.' );
-
-$title = 'Élan & "Stone" </div><span>escaped</span>';
-$list = new EquipmentComparison( $cache );
-check( $list->render() === '', 'No placeholder data on an empty result.' );
-$list->add( $title, $edited, article( $edited ) );
-$list->add( 'Other Helm', $edited, article( $edited ) );
-check( records( $list ) === [ [ $title, $second ], [ 'Other Helm', $second ] ] && $cache->hits === 5,
-	'Identical public facts never substitute another row title or introduce HTML.' );
-check( count( $cache->ttls ) === 6 && min( $cache->ttls ) > 0 && max( $cache->ttls ) <= 86400,
-	'Only cache misses write data. Unreachable prior versions expire within one day.' );
-foreach ( $cache->items as $key => $base ) {
-	check( !array_diff( array_keys( $base ), [ 'slots', 'classes', 'stats', 'displayLines', 'eraKeys', 'era', 'unavailable' ] ) &&
-		!preg_match( '/Fixture|Other Helm|escaped|GM event|Itempage/', $key . json_encode( $base, JSON_THROW_ON_ERROR ) ),
-		'Shared entries contain only the public item model, without titles, raw source, player choices or scores.' );
-}
-
-$isolated = new FixtureEquipmentCache();
-check( request( $isolated, $original, '' )['stats']['HP'] === 20 && request( $isolated, $edited, '' )['stats']['HP'] === 80,
-	'Isolated blocks do not share stale results when no article source is available.' );
-foreach ( [ 'offline', 'read', 'write' ] as $failure ) {
-	$failed = new FixtureEquipmentCache();
-	$failed->failure = $failure;
-	check( request( $failed, $edited, article( $edited ) ) === $second, "Current item facts survive a cache failure ($failure)." );
-}
-echo "Equipment comparison cache passed $checks synthetic checks.\n";
+echo "Equipment index passed $checks synthetic checks.\n";

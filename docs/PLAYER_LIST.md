@@ -115,12 +115,24 @@ Each selected class has equal weight. Calculations use +0 bases independent
 of tier, augments and the slider. Hover a result for the slot, gear replaced
 and stat changes. The best eligible placement wins for paired slots. An empty
 slot displays points. An unknown or ineligible comparison shows a dash.
-Effects, stat caps and buffs are outside the estimate.
+With no uploaded characters, the builder links to the companion app's
+[sharing instructions](https://eqlwiki.com/Eye_of_Zomm_(Tool)#Share_a_character).
+
+Primary and Secondary compare the complete pair using the
+[Dual Wield calculator](https://eqlwiki.com/Skill_Dual_Wield) with capped skills
+at the character's level (50 if unknown), the selected hand and no optional
+AA bonuses. A two-hander replaces both items. For builds with Dual Wield or
+Double Attack progression, the rating uses the blended Damage / delay weight
+and other weapon stats earn a quarter of their normal points. Other builds
+apply the quarter weight to rating instead. Each item with a listed effect
+adds 5% of its own positive score once. Actual spell power, stat caps and
+buffs are outside the estimate.
 
 Orange marks every outcome at least 95% of the top slot score, including
 keeping the worn item. Required-stat and damage filters never promote an item.
 On Equipment By Class, **Out of Era Filter → Off** includes all eras.
-**On**, **Outline** and **Hide** show and rank only in-era items. Switching
+**On**, **Outline** and **Hide** show and rank only in-era items. One click
+switches between Off and the active style on this page. Switching
 modes recalculates the best-in-slot cutoff without changing the percentage for
 a given swap. The item’s categories and top-level markers such as
 `{{Velious Era}}` and `{{Era|Velious}}` determine the era. A linked spell or

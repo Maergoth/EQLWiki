@@ -12,9 +12,7 @@ const tick = () => new Promise( resolve => setImmediate( resolve ) );
 const waits = async () => { await tick(); await tick(); };
 const fixture = ( items, slot = 'Head', stat = '', mode = 'compare' ) =>
 	execFileSync( 'php', [ path.join( __dirname, 'fixture-class-slot-equip.php' ), mode, slot, stat ],
-		{ input: JSON.stringify( items ), encoding: 'utf8' } ).replace( /\{\{:([^}]+)\}\}/g, ( _, name ) =>
-		'<div class="itemtopbg">' + name + '</div><div class="itembg"><div class="itemdata">' +
-		( items[ name ].block || items[ name ] ) + '</div></div><div class="itembotbg"></div>' );
+		{ input: JSON.stringify( items ), encoding: 'utf8' } ).replace( /\[\[:([^\]]+)\]\]/g, '<a title="$1">$1</a>' );
 
 const policy = ( factor, revisionId ) => {
 	const input = read( 'ops/stat-weights.wiki' ).replace( /(scope="row" \| Fire resist\r?\n\| )1 /, '$1' + factor + ' ' );
@@ -99,7 +97,7 @@ async function context( { guest, noSheet, delayed, more, failed } = {} ) {
 	const $ = id => window.document.getElementById( 'eql-equipment-' + id );
 	const search = async () => { $( 'search-button' ).click(); await waits(); };
 	const row = name => Array.from( window.document.querySelectorAll( '.eql-equipment-item-row' ) )
-		.find( tr => tr.cells[ 0 ].querySelector( '.itemtopbg' ).textContent === name );
+		.find( tr => tr.cells[ 0 ].querySelector( '.ih a' ).textContent === name );
 	const cell = name => row( name ).cells[ 1 ];
 	return { window, engine, config, $, calls, row, cell, search, equipment,
 		weights: w => { weights = w; }, worn: n => { wornHP = n; }, supply: s => { response = s; }, finish: () => finish(), close: () => window.close() };
@@ -159,10 +157,23 @@ async function checkEraCycle( p, compare ) {
 	};
 	check( 'default' );
 	const click = await eraButton( p );
-	for ( const mode of [ 'outline', 'hide', 'off', 'on' ] ) {
+	for ( const mode of [ 'off', 'on' ] ) {
 		await click( mode );
 		check( mode );
 	}
+	for ( const mode of [ 'outline', 'hide' ] ) {
+		p.window.eqlEraFilter.setMode( mode );
+		await waits();
+		check( mode );
+		await click( 'off' ); check( 'off' );
+		await click( mode ); check( mode );
+	}
+	// A full browser store must not override the chosen mode after a refresh.
+	p.window.Storage.prototype.setItem = () => { throw Error( 'quota' ); };
+	await click( 'off' ); check( 'off' );
+	await click( 'hide' ); check( 'hide' );
+	p.window.eqlEraFilter.setMode( 'on' );
+	await waits();
 	assert.equal( calls.length, before, 'Changing era reuses the rendered items and comparison.' );
 }
 
@@ -175,7 +186,7 @@ async function checkEraSubset() {
 	assert.equal( p.row( 'Future' ).hidden, true );
 	assert.ok( p.cell( 'Best' ).classList.contains( 'eql-gear-best' ) );
 	const gain = p.cell( 'Best' ).dataset.sortValue;
-	for ( const mode of [ 'outline', 'hide', 'off' ] ) { await click( mode ); }
+	await click( 'off' );
 	assert.equal( p.row( 'Future' ).hidden, false );
 	// The best unfiltered item is in the slot pool, outside the STR results.
 	assert.equal( p.row( 'OutsideStat' ), undefined );
@@ -191,6 +202,9 @@ async function checkEraSubset() {
 async function run() {
 	let p = await context();
 	const { $, cell, window } = p;
+	assert.equal( window.document.querySelector( '#eql-gear-upload' ), null );
+	assert.equal( $( 'builder-status' ).textContent, '' );
+	assert.doesNotMatch( window.document.body.textContent, /Compared at|Within 5%/ );
 	assert.equal( $( 'class-a' ).value, 'Warrior' ); assert.equal( $( 'class-b' ).value, 'Cleric' );
 	assert.equal( $( 'compare' ).value, sheet.id );
 	$( 'slot' ).value = 'Head';
@@ -245,7 +259,7 @@ async function run() {
 	p.weights( { schemaVersion: 1, revisionId: 9, weights: {} } );
 	await p.search();
 	assert.equal( Number( cell( 'Fire' ).dataset.sortValue ), fire );
-	assert.equal( window.document.getElementById( 'eql-gear-weights' ).textContent, 'Default weights' );
+	assert.equal( window.document.getElementById( 'eql-gear-weights' ).textContent, 'Stat weights' );
 	assert.equal( Object.keys( window.localStorage ).filter( k => k.startsWith( 'eql-equipment' ) ).length, 1 );
 	assert.doesNotMatch( JSON.stringify( window.localStorage ), /Example|Old|equipment":|00000001/ );
 	$( 'compare' ).value = ''; await p.search();
@@ -256,6 +270,7 @@ async function run() {
 	for ( const options of [ { guest: true }, { noSheet: true } ] ) {
 		p = await context( options );
 		assert.equal( p.$( 'compare' ), null );
+		assert.match( p.window.document.querySelector( '#eql-gear-upload' ).href, /Eye_of_Zomm_\(Tool\)#Share_a_character$/ );
 		p.$( 'class-a' ).value = 'Wizard'; await p.search();
 		assert.doesNotMatch( p.calls.at( -1 ), /compare=/ );
 		assert.equal( p.calls.length, options.guest ? 1 : 2 );
@@ -266,7 +281,7 @@ async function run() {
 	const click = await eraButton( p );
 	p.$( 'slot' ).value = 'Head'; await p.search();
 	assert.equal( p.row( 'Future' ).hidden, true );
-	for ( const mode of [ 'outline', 'hide', 'off' ] ) { await click( mode ); }
+	await click( 'off' );
 	assert.equal( p.row( 'Future' ).hidden, false );
 	p.finish(); await waits();
 	assert.equal( p.cell( 'Future' ).textContent, '+1900%Best in slot' );
@@ -290,7 +305,8 @@ async function run() {
 		Maul: 'Slot: PRIMARY<br>Class: ALL<br>Skill: 2H Blunt Atk Delay: 30<br>DMG: 12'
 	}, 'Primary' ) );
 	p.$( 'slot' ).value = 'Primary'; await p.search();
-	assert.match( p.cell( 'Maul' ).textContent, /33.3%Best in slot/ );
+	assert.match( p.cell( 'Maul' ).title, /Combined rating/ );
+	assert.match( p.cell( 'Maul' ).textContent, /35\.6%Best in slot/ );
 	p.close();
 
 	p = await context( { more: true } );

@@ -1308,7 +1308,7 @@
 		}
 	}
 
-	function insertSlider( $itemtop, $itemdata, index ) {
+	function insertSlider( $itemtop, $itemdata, index, list ) {
 		var sliderId = 'ils-slider-' + index;
 		var labelId = 'ils-label-' + index;
 		var defaultIndex = getConfiguredDefaultIndex();
@@ -1329,22 +1329,21 @@
 			'</div>'
 		);
 
-		var $itembg = $itemtop.next( '.itembg' );
-		var $itembot = $itembg.next( '.itembotbg' );
-		var $wrapper = $( '<div class="ils-item-wrapper"></div>' );
-
-		$itemtop.before( $wrapper );
-		$wrapper
-			.append( $sliderWrap )
-			.append( $itemtop )
-			.append( $itembg )
-			.append( $itembot );
+		if ( list ) {
+			$sliderWrap.addClass( 'eql-equipment-list-level-master' ).appendTo( list.control );
+		} else {
+			var $itembg = $itemtop.next( '.itembg' );
+			var $itembot = $itembg.next( '.itembotbg' );
+			var $wrapper = $( '<div class="ils-item-wrapper"></div>' );
+			$itemtop.before( $wrapper );
+			$wrapper.append( $sliderWrap ).append( $itemtop ).append( $itembg ).append( $itembot );
+		}
 
 		var $slider = $sliderWrap.find( '.ils-slider' );
 		var $label = $sliderWrap.find( '#' + labelId );
 		var $pct = $sliderWrap.find( '.ils-level-pct' );
 		var $amplified = $sliderWrap.find( '.ils-amplified' );
-		var pick = donorPicker( $sliderWrap, $itemdata, function () { setSliderIndex( currentIndex, false ); } );
+		var pick = !list && donorPicker( $sliderWrap, $itemdata, function () { setSliderIndex( currentIndex, false ); } );
 
 		function updatePctDisplay( state ) {
 			var effective = getEffectiveLevel( state );
@@ -1372,8 +1371,12 @@
 			$pct.prop( 'hidden', atMax );
 			$label.text( formatLevelLabel( state ) );
 			updatePctDisplay( state );
-			var enabled = atMax && $amplified.prop( 'checked' );
-			applyLevel( $itemdata, state, enabled, pick && pick( enabled ) );
+			var amplified = atMax && $amplified.prop( 'checked' );
+			if ( list ) {
+				list.update( state, amplified );
+			} else {
+				applyLevel( $itemdata, state, amplified, pick && pick( amplified ) );
+			}
 
 			if ( persist ) {
 				saveState( state );
@@ -1407,6 +1410,58 @@
 
 		setSliderIndex( savedIndex, false );
 	}
+
+	// A search needs one rank control, even with thousands of results. Store
+	// only populated numeric cells. Item cards are fetched on hover or focus.
+	var listLevels = new WeakMap();
+	window.eqlEquipmentListSlider = function ( table, control ) {
+		if ( !table || !control || listLevels.has( table ) ) { return; }
+		var cells = [];
+		table.querySelectorAll( 'tr[data-eql-slots]' ).forEach( function ( row ) {
+			var slots = row.dataset.eqlSlots;
+			var damage = row.querySelector( '[data-eql-damage]' );
+			var weapon = scaling.weaponEligible( { DMG: damage ? Number( damage.dataset.eqlDamage ) : 0 }, slots );
+			var negative = row.dataset.ilsNeg === '1';
+			for ( var cell of row.cells ) {
+				var key = cell.dataset.eqlStat;
+				if ( !key ) { continue; }
+				var text = key === 'DMG' ? cell.dataset.eqlDamage : cell.textContent.trim();
+				if ( !text || !Number.isFinite( Number( text ) ) ) { continue; }
+				var delay = Number( cell.dataset.eqlDelay );
+				if ( key === 'DMG' && !( delay > 0 && Number( text ) > 0 ) ) { continue; }
+				cells.push( { cell: cell, key: key, base: Number( text ), sign: text[ 0 ], delay: delay,
+					slots: slots, weapon: weapon, negative: negative } );
+			}
+		} );
+		if ( !cells.length ) { return; }
+
+		function update( state, amplified ) {
+			listLevels.set( table, { state: state, amplified: amplified } );
+			cells.forEach( function ( value ) {
+				var cell = value.cell;
+				var scaled = scaling.scaleStat( value.key, value.base, state.full, {
+					fraction: state.fraction, weapon: value.weapon, amplifyNegatives: value.negative,
+					amplified: amplified, slots: value.slots
+				} );
+				var display = formatSignedValue( scaled, value.sign, value.key );
+				if ( value.key === 'DMG' ) {
+					var ratio = scaled / value.delay;
+					cell.dataset.sortValue = String( ratio );
+					$( cell ).data( 'sortValue', ratio );
+					var label = document.createElement( 'span' );
+					label.className = 'ddb';
+					label.textContent = '(' + trimNumber( ratio, 3 ) + ') ';
+					cell.replaceChildren( label, display + ' / ' + value.delay );
+				} else if ( cell.textContent.trim() !== display ) {
+					cell.textContent = display;
+				}
+				cell.classList.toggle( 'ils-modified', valuesDiffer( scaled, value.base ) );
+			} );
+		}
+		insertSlider( null, null, sliderCounter++, { control: control, update: update } );
+		control.hidden = false;
+		control.classList.add( 'eql-equipment-list-level-control-ready' );
+	};
 
 	function initItemLevelSliders( root ) {
 		var $root = root ? $( root ) : $( document );
@@ -1455,10 +1510,12 @@
 	if ( window.mw && mw.hook ) {
 		var classDefaults = mw.hook( 'eql.equipmentClassDefaults' );
 		if ( classDefaults.fire ) { classDefaults.fire( equipmentClassDefaults ); }
-		// Transient previews use the same layout at base rank, without controls.
-		mw.hook( 'eql.itemPreview' ).add( function ( $content ) {
+		// Equipment previews follow their list. Other transient previews stay at +0.
+		mw.hook( 'eql.itemPreview' ).add( function ( $content, link ) {
+			var preview = link && listLevels.get( link.closest( 'table' ) );
 			$content.find( '.itemdata' ).each( function () {
 				instrumentStats( $( this ) );
+				if ( preview ) { applyLevel( $( this ), preview.state, preview.amplified ); }
 			} );
 		} );
 

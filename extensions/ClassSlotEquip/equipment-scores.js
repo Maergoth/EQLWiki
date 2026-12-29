@@ -379,7 +379,8 @@ function baseGear(item) {
   if (stats.DMG > 0 !== stats.DELAY > 0) return null;
   const availability = /\bGM[ -]event\b/i.test(item.notes || "") && !/\bpossibly\b/i.test(item.notes) ? "event" : item.available === false || item.unavailable === true || /^(?:This item )?(?:no longer (?:obtainable|available|drops)|unobtainable)(?:[.!]|$)/i.test(item.notes || "") ? "legacy" : "";
   const wikiTitle = item.wikiTitle || name;
-  return { item, name, wikiTitle, key: key(wikiTitle), classes, slots, stats, skill, twoHanded, lore, raceRule, requiredLevel, availability };
+  const hasEffect = item.hasEffect === true || lines.some((line) => /^(?:[\w -]+ )?Effect\s*:\s*(?!none\b)\S/i.test(line)) || details.some((row) => /^(?:[\w -]+ )?Effect$/i.test((row == null ? void 0 : row.label) || "") && /^(?!none\b)\S/i.test(String(row.value || "").trim()));
+  return { item, name, wikiTitle, key: key(wikiTitle), classes, slots, stats, skill, twoHanded, lore, raceRule, requiredLevel, availability, hasEffect };
 }
 var cache = /* @__PURE__ */ new WeakMap();
 function indexFor(pack) {
@@ -1041,40 +1042,89 @@ function values(gear, weights, universal) {
   if (!universal && stats.DMG > 0 && stats.DELAY > 0 && weights.RATIO) result.RATIO = stats.DMG / stats.DELAY;
   return result;
 }
-function pieceScore(items, weights, retainedHaste, universal) {
-  const stats = {};
-  let bestHaste = retainedHaste;
-  for (const item of items) {
-    bestHaste = Math.max(bestHaste, haste(item));
-    for (const [key2, value] of Object.entries(values(item, weights, universal))) stats[key2] = (stats[key2] || 0) + value;
+var skills = {
+  // DW growth/cap at 50/final cap, double attack start/cap, triple attack
+  BRD: [5, 210, 210],
+  BST: [5, 210, 210],
+  MNK: [7, 252, 252, 15, 250, true],
+  WAR: [5, 210, 240, 15, 245, true],
+  ROG: [6, 210, 245, 16, 240, true],
+  RNG: [5, 210, 240, 20, 235, true],
+  BER: [0, 0, 0, 15, 250, true],
+  SHD: [0, 0, 0, 20, 235],
+  PAL: [0, 0, 0, 20, 235]
+};
+function combatModel(classes, level) {
+  const lvl = Math.min(80, Math.max(1, Math.floor(Number(level) || 50)));
+  let dual = 0, da = 0, triple = 0, melee = false;
+  for (const cls of classes) {
+    if (!Object.hasOwn(skills, cls)) continue;
+    melee = true;
+    const [growth, cap, max, start, limit, ta] = skills[cls];
+    dual = Math.max(dual, lvl <= 50 ? Math.min(growth * lvl + 5, cap) : Math.min(cap + (lvl - 50) * 5, max));
+    if (lvl >= start) da = Math.max(da, (lvl + Math.min(lvl * 5, limit)) / 500);
+    if (ta && lvl >= 46) triple = 100 / 900;
   }
-  if (bestHaste > retainedHaste && weights.HASTE) stats.HASTE = bestHaste - retainedHaste;
+  return { lvl, melee, primary: 1 + da + da * triple, secondary: (1 + da) * dual / 400 };
+}
+function handRating(model, gear, hand) {
+  const { DMG: d, DELAY: t } = gear.stats;
+  if (!(d > 0 && t > 0)) return 0;
+  if (hand === "secondary") return 2 * d / t * model.secondary;
+  const { lvl } = model;
+  const bonus = lvl < 28 ? 0 : (gear.twoHanded ? 1.1 : 0.8) * Math.max(lvl, d) * Math.min(t, 50) / 40 * lvl / 100;
+  return (2 * d + bonus) / t * model.primary;
+}
+function pieceScore(items, weights, retainedHaste, universal, hands) {
+  const stats = {}, points = {};
   let score = 0;
-  for (const [key2, value] of Object.entries(stats)) score += weights[key2] * value;
-  return { stats, score };
+  function add(key2, value, amount) {
+    stats[key2] = (stats[key2] || 0) + value;
+    points[key2] = (points[key2] || 0) + amount;
+    score += amount;
+  }
+  const bestHaste = items.reduce((best, item) => Math.max(best, haste(item)), retainedHaste);
+  const fastest = bestHaste > retainedHaste && items.find((item) => haste(item) === bestHaste);
+  for (const item of items) {
+    const start = score, weapon = hands && item.stats.DMG > 0 && item.stats.DELAY > 0;
+    const fields = values(item, weights, universal || weapon);
+    if (item === fastest && weights.HASTE) fields.HASTE = bestHaste - retainedHaste;
+    for (const [key2, value] of Object.entries(fields)) {
+      add(key2, value, weights[key2] * value * (weapon && hands.model.melee ? 0.25 : 1));
+    }
+    if (weapon && weights.RATIO) {
+      const rating = handRating(hands.model, item, item.slotId || hands.target);
+      add("HAND_RATING", rating, rating * weights.RATIO * (hands.model.melee ? 1 : 0.25));
+    }
+    if (item.hasEffect && score > start) {
+      const allowance = (score - start) * 0.05;
+      add("EFFECT", allowance, allowance);
+    }
+  }
+  return { stats, points, score };
 }
-function displaced(slot, option) {
-  return [slot.current, ...option.displaced || []].filter(Boolean);
-}
-function scoreSwap(slot, option, weights, worn) {
-  const replaced = displaced(slot, option);
-  const retained = worn.reduce((best, item) => replaced.includes(item) ? best : Math.max(best, haste(item)), 0);
-  const before = pieceScore(replaced, weights, retained, slot.universal);
-  const after = pieceScore([option], weights, retained, slot.universal);
+function scoreSwap(slot, option, weights, worn, model) {
+  const replaced = [slot.current, ...option.displaced || []].filter(Boolean);
+  const hands = slot.id === "primary" || slot.id === "secondary" ? { model, target: slot.id } : null;
+  const beforeItems = hands ? [.../* @__PURE__ */ new Set([...worn.filter((g) => g.slotId === "primary" || g.slotId === "secondary"), ...replaced])] : replaced;
+  const afterItems = hands ? [...beforeItems.filter((g) => !replaced.includes(g)), option] : [option];
+  const retained = worn.reduce((best, item) => beforeItems.includes(item) ? best : Math.max(best, haste(item)), 0);
+  const before = pieceScore(beforeItems, weights, retained, slot.universal, hands);
+  const after = pieceScore(afterItems, weights, retained, slot.universal, hands);
   const gain = after.score - before.score;
   return { before, after, gain, retained, replaced };
 }
-function upgradeChanges(row) {
-  const { before, after, weights } = row;
+function upgradeChanges({ before, after }) {
   return [.../* @__PURE__ */ new Set([...Object.keys(before.stats), ...Object.keys(after.stats)])].map((key2) => {
     const from = before.stats[key2] || 0, to = after.stats[key2] || 0;
-    return { key: key2, from, to, delta: to - from, points: (to - from) * weights[key2] };
-  }).filter((s) => s.delta !== 0).sort((a, b) => Math.abs(b.points) - Math.abs(a.points) || a.key.localeCompare(b.key));
+    return { key: key2, from, to, delta: to - from, points: (after.points[key2] || 0) - (before.points[key2] || 0) };
+  }).filter((s) => s.delta !== 0 || Math.abs(s.points) > epsilon).sort((a, b) => Math.abs(b.points) - Math.abs(a.points) || a.key.localeCompare(b.key));
 }
 var epsilon = 1e-7;
 function rankUpgrades(gear, { locks = [], includeDowngrades = false, priorities = UPGRADE_PRIORITIES } = {}) {
   var _a;
   const weights = blendedWeights(gear.classes, priorities);
+  const model = combatModel(gear.classes, gear.level);
   const worn = gear.slots.map((slot) => slot.current).filter(Boolean);
   const rows = [], skipped = [], bestWorn = /* @__PURE__ */ new Set();
   for (const slot of gear.slots) {
@@ -1086,10 +1136,10 @@ function rankUpgrades(gear, { locks = [], includeDowngrades = false, priorities 
     let best = 0, baseline = 0;
     for (const option of slot.options) {
       if ((_a = option.displacedSlots) == null ? void 0 : _a.some((id) => locks.includes(id))) continue;
-      const swap = scoreSwap(slot, option, weights, worn);
+      const swap = scoreSwap(slot, option, weights, worn, model);
       baseline = Math.max(baseline, swap.before.score);
       const open = !swap.replaced.length;
-      let percent = swap.before.score > epsilon ? 100 * (Math.abs(swap.gain) < epsilon ? 0 : swap.gain) / swap.before.score : null;
+      let percent = !open && swap.before.score > epsilon ? 100 * (Math.abs(swap.gain) < epsilon ? 0 : swap.gain) / swap.before.score : null;
       if (percent !== null && Math.abs(Math.abs(percent) - TOLERANCE) < epsilon) percent = Math.sign(percent) * TOLERANCE;
       if (!includeDowngrades && (swap.after.score <= 0 && swap.gain <= epsilon || swap.gain < -epsilon && (percent === null || percent < -TOLERANCE))) continue;
       const row = __spreadProps(__spreadValues({}, swap), { slot, option, open, weights, percent });

@@ -401,10 +401,15 @@ backup and expected revision zero after deploying EQLClientData. Never
 replace the edited article during a software release. Check signed-in save
 validation, anonymous reads and the JSON revision against the article. Update the browser file by running
 the first command without `--check` and review the diff. Bump the local
-cache version in `EquipmentComparison.php` if the parser contract changes.
+index filename version in `EquipmentIndex.php` when the projection changes.
+Only a writable cache directory outside the web root is eligible. Without
+PDO SQLite or during a cache failure the builder batches current article reads
+directly. Check cold and repeat searches on the same class set and slot.
+An edit must replace only the affected page on the next search. Check rank
+changes, focus previews, sorting and the shared calculator on both builds.
 
 Test the Immersive era toggle with a guest search and an uploaded character.
-Off should restore every era, including items hidden by the other modes.
+One click should restore every era, including items hidden by the other modes.
 On, Outline and Hide should share one eligible pool. Switching in place
 should leave the current slider and sort intact. Check that a superior
 out-of-era item changes orange badges only when the filter is Off.
