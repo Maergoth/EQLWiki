@@ -436,7 +436,7 @@ content; historical template fields and rendered structures are contracts.
 
 | Enabled component | Entry point / behavior | Development quirks |
 | --- | --- | --- |
-| [`ClassSlotEquip`](../extensions/ClassSlotEquip/) | `Special:ClassSlotEquip/Class/Slot`; builder on `Equipment By Class`; AJAX `eqlBuilder=1` or legacy `eqlTrio=1` with class/slot/stat/weapon parameters | Category intersections and Itempage fields supply stats, sources, and effects. Selected classes/virtual weapon slots form unions. Current category joins use `cl_target_id`/`linktarget`, not obsolete `cl_to`. `classslotequip-builder.js` reuses ItemLevelSlider output instead of implementing independent formulas. Browser state: `eql-equipment-builder-v2`. |
+| [`ClassSlotEquip`](../extensions/ClassSlotEquip/) | `Special:ClassSlotEquip/Class/Slot`; builder on `Equipment By Class`; AJAX `eqlBuilder=1` or legacy `eqlTrio=1` with class/slot/stat/weapon parameters | Category intersections and Itempage fields supply stats, sources, and effects. Selected classes/virtual weapon slots form unions. Current category joins use `cl_target_id`/`linktarget`, not obsolete `cl_to`. `classslotequip-builder.js` reuses ItemLevelSlider output instead of implementing independent formulas. Guest state uses `eql-equipment-builder-v2`. Named accounts have wiki and account scoped filter keys. The optional sortable Upgrade column uses [uploaded equipment](PLAYER_LIST.md#equipment-by-class-comparison) and the Eye of Zomm scorer on the client. |
 | [`AjaxHoverHelper`](../extensions/AjaxHoverHelper/) | `Special:AjaxHoverHelper/Page?type=item\|spell\|mob` returns bare tooltip HTML | Extracts balanced Itembox/Itempage, Spellpagesmart/Spellpage, or Namedmobpage/mobStatsBox output. The skin's item hover module consumes it; effect/merchant hovers use Action API parsing of SpellHoverLink/Module:SpellHover instead. Its bundled `eqlwiki.js` is not registered by the extension; avoid duplicate binding/container code. |
 | [`DynamicZoneList`](../extensions/DynamicZoneList/) | `{{Special:DynamicZoneList/Zone Name}}` creates zone tables; native NPC loot and item Drops From sections also resolve reciprocal sources | Legacy zone names remain supported; a new canonical public main-namespace page with its own active Category:Zones declaration and matching membership is also admitted, without inventing map IDs or raid filtering. Independent public lookups verify actual `Itempage.dropsfrom` and `Namedmobpage.known_loot/common_loot` fields, preserve native zone lists and instance scopes, analyze affected-field exact/broad/unsupported coverage, resolve finite public collections and canonical zone/NPC duplicates and purge affected caches after saves/link updates/moves/deletes. Generated NPC rows show item names only; items with more than five distinct authored monster sources default to Common Loot unless manually classified on the NPC. See [reciprocal drop links](NPC_RECORDED_LOOT.md) for bounds and parser limits. |
 | [`DynamicQuestItemList`](../extensions/DynamicQuestItemList/) | `{{Special:DynamicQuestItemList}}`, optional category subpage; `dqil_action=chunk` API-like endpoint | Renders a filter/table shell then sequentially fetches 500 rows per chunk. Completed HTML caches 12 hours in localStorage (sessionStorage fallback). `dqil:v8` key includes category/count/limit, **not item revisions**: unchanged membership can leave edited rows stale. Emits `wikipage.content`; preserves Notes/Lore without adding unwanted categories to the listing page. |
@@ -518,6 +518,28 @@ option after completing all keyset batches. No template write, private inventory
 read, objective-based completion inference or server pagination change occurs.
 See [the contract, separate guarded publication and
 checks](CHARACTER_SHEETS.md); Git deployment does not publish the templates.
+
+### Equipment comparison
+
+`ext.classSlotEquip.builder` reads the named user's public character choices once.
+When comparing, `Special:ClassSlotEquip?eqlBuilder=1&compare=1` projects literal +0
+equipment from the same article reads used for the table. The response carries
+only candidate facts. A numeric row ID joins them to the existing item rows.
+The server-local cache key includes the parser version, article source and stats
+block. A changed stat, era or availability note produces a fresh lookup on the
+next search. The one-day lifetime reclaims unused entries. A missing cache
+falls back to parsing. No database tables, pack installation or scheduled job
+are required.
+
+The browser loads `ext.classSlotEquip.scores` on demand for signed-in comparisons.
+The shared model lives in Eye of Zomm.
+The signed-in community can edit the [Stat weights table](https://eqlwiki.com/Stat_weights)
+to tune individual class values or multiply a stat across all classes.
+EQLClientData validates edits to that title and exposes the public effective
+weights and revision through `action=eqlstatweights`. Use
+[the initial source](../ops/stat-weights.wiki) only to create a missing page. The [development guide](EQL_DEVELOPMENT.md#equipment-scoring)
+covers refreshing and checking the bundled source. Keep the ratio sorter, saved
+class preferences and list tier slider independent of the base comparison.
 
 ## Item and spell levels
 
@@ -846,6 +868,17 @@ scope. Unknown/multiple zone fields remain unresolved rather than guessed.
 Explicit normal/raid zone anchors on a row take precedence over its section.
 See [`ops/test-eoz-raid-exporter.php`](../ops/test-eoz-raid-exporter.php).
 
+Eye of Zomm's Upgrade Suggestions uses `dropSources` and optional
+`acquisitionSources` on rich item records. The latter contains up to 100
+references from one literal Itempage on the matching public revision.
+The exporter reads seller and zone links from `soldby` ItemWhereRows,
+tradeskill links from `playercrafted`, zone links from `foraged` and quest
+links from `relatedquests`. Only explicit reward labels make a quest an
+acquisition method. Other quest links use `kind: related`. The `recipes`
+field lists uses of the item as an ingredient. None of these fields changes
+NPC loot counts or authorizes automatic article edits. Old datasets can
+omit these references. A fresh publication carries them to the desktop.
+
 The exporter reconciles NPC-template `known_loot` and `common_loot` with item `dropsfrom`, because
 editors maintain these lists independently. Leading item transclusions or direct
 item links join exact exported item page titles (preserving internal case after
@@ -945,7 +978,11 @@ remain usable independently. Unresolved Unique placement requires review.
 keyed by canonical public page title before rich stat filtering. Records retain
 the current public revision, entity kind, exact positive edges, affected field
 and normal/raid scopes, verified collection references, and independent
-`state`/`complete` capabilities. Broad, unsupported and variant capabilities
+`state`/`complete` capabilities. A parsed zone record also exposes the optional
+boolean `hasRaidHeader` for active Raid Instance or Raid Zone headings, even
+before any monsters are listed. EoZ uses that signal to decide whether to ask
+about an unmarked visit. An NPC's raid status alone cannot trigger the question.
+Broad, unsupported and variant capabilities
 apply to the affected field. Unrelated Various prose does not block an entire
 item, NPC or zone. Zone capabilities describe existing nested summary cells and
 exact DynamicZoneList category consumers; missing optional summaries do not

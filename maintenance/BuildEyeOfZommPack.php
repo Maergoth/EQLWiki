@@ -505,13 +505,16 @@ class BuildEyeOfZommPack extends Maintenance {
         $iconId = preg_match( '/\d+/', $iconText, $iconMatch ) ? (int)$iconMatch[0] : 0;
         $revision = $page->getRevisionRecord();
         $revisionId = $revision ? (int)$revision->getId() : 0;
-        $contributionCard = EqlNpcLootWikitext::itemContributionCard( $text, $displayLines );
+        $acquisitionSources = [];
+        $contributionCard = EqlNpcLootWikitext::itemContributionCard( $text, $displayLines, $acquisitionSources );
+        $publicItem = false;
         if ( isset( $this->lootCounts ) ) {
             try {
                 // Quiet-card proof must come from the same anonymous current
                 // revision as the exported fields, never a hidden/private slot.
-                $publicText = $this->publicLootText( $title, $page );
-                if ( $publicText === null || $publicText !== $text || $revisionId <= 0 ) { $contributionCard['complete'] = false; }
+                $publicText = $this->publicLootText( $title, $page, $publicRevisionId );
+                $publicItem = $publicText === $text && $revisionId > 0 && $publicRevisionId === $revisionId;
+                if ( !$publicItem ) { $contributionCard['complete'] = false; }
             } catch ( \Throwable $error ) { $contributionCard['complete'] = false; }
         }
         $dropSources = [];
@@ -558,6 +561,9 @@ class BuildEyeOfZommPack extends Maintenance {
             'dropSources' => $dropSources,
             'revisionId' => $revisionId,
         ];
+        if ( $publicItem && $acquisitionSources ) {
+            $record['acquisitionSources'] = $acquisitionSources;
+        }
         if ( EqlNpcLootWikitext::itemAmplifiesNegatives( $text ) ) {
             $record['amplifyNegatives'] = true;
         }

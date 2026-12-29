@@ -131,18 +131,30 @@
 		return [];
 	}
 
-	function readSavedState() {
+	function storageKey() {
+		var id = Number( mw.config.get( 'wgUserId' ) ) || 0;
+		var name = mw.config.get( 'wgUserName' );
+		if ( mw.config.get( 'wgUserIsTemp' ) ) {
+			return null;
+		}
+		// The existing unscoped builder key remains the guest's search history.
+		if ( !id && !name ) {
+			return STORAGE_KEY;
+		}
+		if ( id > 0 && name ) {
+			var wiki = mw.config.get( 'wgWikiID' ) || location.host + ( mw.config.get( 'wgScriptPath' ) || '' );
+			return STORAGE_KEY + ':' + encodeURIComponent( wiki ) + ':user:' + id;
+		}
+		return null;
+	}
+
+	function readSavedState( key ) {
 		try {
-			return JSON.parse( window.localStorage.getItem( STORAGE_KEY ) || '{}' );
+			var saved = key && JSON.parse( window.localStorage.getItem( key ) );
+			return saved && typeof saved === 'object' && !Array.isArray( saved ) ? saved : {};
 		} catch ( e ) {
 			return {};
 		}
-	}
-
-	function saveState( state ) {
-		try {
-			window.localStorage.setItem( STORAGE_KEY, JSON.stringify( state ) );
-		} catch ( e ) {}
 	}
 
 	function populateSelect( select, values, selected, labels ) {
@@ -290,7 +302,6 @@
 	function markFiltersChanged() {
 		var results = document.getElementById( 'eql-equipment-builder-results' );
 
-		saveState( getState() );
 		cancelActiveSearch();
 
 		if ( results ) {
@@ -380,12 +391,18 @@
 								source.textContent
 							);
 
-							if ( !isNaN( delay ) && delay > 0 && !isNaN( damage ) ) {
+							if ( Number.isFinite( delay ) && delay > 0 && Number.isFinite( damage ) ) {
+								var ratioValue = damage / delay;
 								var ratio = document.createElement( 'span' );
 								var values = document.createElement( 'span' );
 
+								cell.setAttribute( 'data-sort-value', ratioValue );
+								// MediaWiki tablesorter reads jQuery's cached value after the first sort.
+								if ( window.jQuery ) {
+									jQuery( cell ).data( 'sortValue', ratioValue );
+								}
 								ratio.className = 'ddb';
-								ratio.textContent = '(' + Number( ( damage / delay ).toFixed( 3 ) ) + ') ';
+								ratio.textContent = '(' + Number( ratioValue.toFixed( 3 ) ) + ') ';
 								values.textContent = source.textContent + ' / ' + delay;
 
 								cell.textContent = '';
@@ -547,7 +564,7 @@
 		}, 1200 );
 	}
 
-	function loadResults() {
+	function loadResults( comparison ) {
 		var state = getState();
 		var results = document.getElementById( 'eql-equipment-builder-results' );
 		var selectedClasses = getSelectedClasses( state );
@@ -596,7 +613,9 @@
 		results.dataset.eqlLoading = '1';
 		results.innerHTML = '<div class="eql-equipment-builder-loading">Loading...</div>';
 
-		fetch( buildQueryUrl( state ), fetchOptions )
+		var comparisonData = comparison && comparison.prepare( state );
+		if ( comparisonData ) { fetchOptions.cache = 'no-store'; }
+		fetch( buildQueryUrl( state ) + ( comparisonData ? '&compare=1' : '' ), fetchOptions )
 			.then( function ( response ) {
 				return response.text().then( function ( text ) {
 					if ( !response.ok ) {
@@ -615,11 +634,22 @@
 					return;
 				}
 
+				// Render the normal equipment immediately. Complete comparison before
+				// tablesorter reads the header and before the slider changes the DOM.
 				results.innerHTML = html;
 				results.classList.add( 'eql-equipment-builder-results-ready' );
 				delete results.dataset.eqlLoading;
 				setStatus( '', false );
-				scheduleEnhancements( results );
+				if ( !comparisonData ) { scheduleEnhancements( results ); return; }
+				return comparisonData.then( function ( data ) {
+					if ( requestId !== requestSequence ) { return; }
+					try {
+						eqlEquipmentComparison.decorate( results, data, state );
+					} catch ( e ) {
+						setStatus( 'Equipment loaded. Comparison unavailable.', true );
+					}
+					scheduleEnhancements( results );
+				} );
 			} )
 			.catch( function ( error ) {
 				if (
@@ -646,6 +676,9 @@
 
 	function initBuilder() {
 		var root = document.getElementById( 'eql-equipment-trio-builder' );
+		var key, userName;
+		var classesEdited = false;
+		var searched = false;
 		var saved;
 		var controls;
 		var classControls;
@@ -667,7 +700,9 @@
 
 		root.dataset.eqlReady = '1';
 
-		saved = readSavedState();
+		key = storageKey();
+		userName = mw.config.get( 'wgUserName' );
+		saved = readSavedState( key );
 
 		root.className = 'eql-equipment-builder';
 
@@ -773,17 +808,53 @@
 
 		syncWeaponTypeControl( saved.weaponType || '' );
 
+		function sameUser() {
+			return key && storageKey() === key && mw.config.get( 'wgUserName' ) === userName;
+		}
+
+		function saveFilters() {
+			if ( !sameUser() ) {
+				return;
+			}
+			var state = getState();
+			// Keep the last manual search as fallback. A character's classes stay
+			// tied to its live sheet even if the player changes a slot or stat.
+			if ( !classesEdited ) {
+				state.classA = saved.classA;
+				state.classB = saved.classB;
+				state.classC = saved.classC;
+			}
+			try {
+				window.localStorage.setItem( key, JSON.stringify( state ) );
+			} catch ( e ) {}
+		}
+
+		classControls.addEventListener( 'input', function () { classesEdited = true; } );
 		controls.addEventListener( 'change', function ( event ) {
+			if ( classControls.contains( event.target ) ) {
+				classesEdited = true;
+			}
 			if ( event.target && event.target.id === 'eql-equipment-slot' ) {
 				syncWeaponTypeControl();
 			}
 
+			saveFilters();
 			markFiltersChanged();
 		} );
 
+		var comparison = typeof eqlEquipmentComparison !== 'undefined' && eqlEquipmentComparison.attach( {
+			names: classes, makeSelect: makeSelect, sameUser: sameUser, actions: actions,
+			apply: function ( names, explicit ) {
+				if ( !sameUser() || !root.isConnected || ( !explicit && ( classesEdited || searched ) ) ) { return; }
+				classControls.querySelectorAll( 'select' ).forEach( function ( select, index ) {
+					select.value = names[ index ] || '';
+				} );
+			}
+		} );
 		searchButton.addEventListener( 'click', function () {
-			saveState( getState() );
-			loadResults();
+			searched = true;
+			saveFilters();
+			loadResults( comparison );
 		} );
 		// The guided example runs a read-only search, never a saved filter change.
 		root.addEventListener( 'eql-tutorial-search', function ( event ) {
@@ -801,6 +872,28 @@
 			}, { once: true } );
 		} );
 		setStatus( 'Choose your filters, then select Search.', false );
+
+		// The optional slider can load before or after this module. Its hook
+		// supplies only full class names, never a writable account preference.
+		// The gear lookup already resolves this account's saved classes.
+		if ( !comparison && mw.hook ) {
+			mw.hook( 'eql.equipmentClassDefaults' ).add( function ( getDefaults ) {
+				if ( typeof getDefaults !== 'function' || classesEdited || searched || !sameUser() ) {
+					return;
+				}
+				Promise.resolve().then( getDefaults ).then( function ( names ) {
+					if ( classesEdited || searched || !root.isConnected || !sameUser() ||
+						!Array.isArray( names ) || !names.length || names.length > 3 ||
+						new Set( names ).size !== names.length ||
+						!names.every( function ( name ) { return classes.indexOf( name ) > 0; } ) ) {
+						return;
+					}
+					classControls.querySelectorAll( 'select' ).forEach( function ( select, index ) {
+						select.value = names[ index ] || '';
+					} );
+				}, function () { /* Keep the available search filters if the profile lookup fails. */ } );
+			} );
+		}
 	}
 
 	if ( document.readyState === 'loading' ) {

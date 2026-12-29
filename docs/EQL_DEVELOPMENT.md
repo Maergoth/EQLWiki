@@ -358,6 +358,41 @@ confirm upgrade scaling for Backstab and Accuracy on melee/ranged weapons, but
 do not specify these formulas. These slider changes run in the filesystem
 ResourceLoader module and require no database-template publication.
 
+## Equipment scoring
+
+The wiki bundles the browser-only ranking functions from a reviewed local
+Eye of Zomm checkout. The sync script uses that checkout's pinned esbuild.
+The PHP adapter already produces literal +0 values, so the bundle omits
+the tier slider and its rules. Maintain fallback weights, eligibility
+rules and the 5% margins in the desktop source. The current weights come
+from the Stat weights article. Publish its reviewed seed once with a fresh
+backup and expected revision zero after deploying EQLClientData. Never
+replace the edited article during a software release. Check signed-in save
+validation, anonymous reads and the JSON revision against the article. Update the browser file by running
+the first command without `--check` and review the diff. Bump the local
+cache version in `EquipmentComparison.php` if the parser contract changes.
+
+```sh
+node ops/sync-equipment-scores.cjs ../EQL-EOZ --check
+php ops/test-equipment-cache.php
+php ops/test-stat-weights.php
+php ops/test-player-list.php
+php ops/test-character-effects.php
+node ops/test-equipment-class-defaults.cjs
+node ops/test-equipment-ratio-sort.cjs
+node ops/test-equipment-upgrades.cjs
+```
+
+The PHP fixtures model item edits and visibility using synthetic data.
+The jsdom checks cover account changes, numeric sorting, virtual filters,
+empty and paired positions, two-handed replacements and slider independence.
+For a staging check, try an account with several characters and an account
+without a sheet. Search twice after changing one item page. Check the current
+base on both sides of the swap. A comparison should use one sheet lookup on
+load and one bounded worn-item POST alongside each table search. No caller
+needs the Eye of Zomm database. Normal builds, guests and the tutorial
+must still work with the optional score module unavailable.
+
 ## Optional anonymous talk contributions
 
 [`EQLTalkContributions`](../extensions/EQLTalkContributions/README.md) is not yet
@@ -656,8 +691,21 @@ literal `/who` aliases, placeholders, conflicting claims and curated metadata.
 The versioned `wikiRelationshipCoverage` map records exact edges independently
 from broad/unsupported/variant field capabilities. Include unrelated prose,
 unknown wrappers, repeated affected fields, formatted nested zone tables and a
-missing optional Unique Items cell. A whole-page lexical opt-out is not this
+missing optional Unique Items cell. Run `php ops/test-eoz-relationship-coverage.php`
+to check zone `hasRaidHeader` against empty sections, formatting, prose and
+headings inside comments, templates or protected examples. Keep this optional
+flag independent of table completeness and NPC membership. Mirror the parser
+in the EoZ exporter and check the schema with `node scripts/check-exporter.mjs`.
+A whole-page lexical opt-out is not this
 contract; preserve the source research examples without deploying prototypes.
+Test optional item `acquisitionSources` with `php ops/test-eoz-raid-exporter.php`.
+The synthetic producer fixture checks anonymous same-revision access, nested
+seller rows, forage and crafting links, explicit quest rewards, ordinary quest
+references, and the 100-row cap. Keep role inference separate from NPC
+relationships. A recipe using the item or an unmarked related quest cannot
+prove where to get it. Check the matching EoZ schema, parser and display
+with `node scripts/check-exporter.mjs` and `node tests/upgrade-sources.mjs`.
+
 An approved source deployment and subsequent dataset rebuild/publication are
 separate release steps, described in [PROJECT.md](../PROJECT.md#existing-scheduled-jobs).
 Do not use a production export as a routine test or commit database snapshots,
