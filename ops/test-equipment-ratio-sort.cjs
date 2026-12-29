@@ -14,14 +14,12 @@ const items = {
 	Club: weapon( 10, 58 ), Axe: weapon( 10, 57 ), Greatsword: weapon( 48, 40 ),
 	Shield: 'Slot: SECONDARY<br>AC: 5', Broken: weapon( 12, 0 )
 };
-const tableHtml = execFileSync( 'php', [ path.join( __dirname, 'fixture-class-slot-equip.php' ) ], {
+const tableHtml = execFileSync( 'php', [ path.join( __dirname, 'fixture-class-slot-equip.php' ), 'guest', 'Any' ], {
 	input: JSON.stringify( items ), encoding: 'utf8'
-} ).replace( /\{\{:([^}]+)\}\}/g, ( _, name ) =>
-	'<div class="itemtopbg">' + name + '</div><div class="itembg"><div class="itemdata">' +
-	items[ name ] + '</div></div><div class="itembotbg"></div>' );
+} ).replace( /\[\[:([^\]]+)\]\]/g, '<a title="$1">$1</a>' );
 
 function order( table ) {
-	return Array.from( table.tBodies[ 0 ].rows, row => row.querySelector( '.itemtopbg' ).textContent );
+	return Array.from( table.tBodies[ 0 ].rows, row => row.querySelector( '.ih a' ).textContent );
 }
 
 async function test( window ) {
@@ -51,9 +49,13 @@ async function test( window ) {
 	await new Promise( resolve => setImmediate( resolve ) );
 
 	const table = document.querySelector( 'table.sortable' );
+	assert.ok( table.querySelectorAll( 'td:empty' ).length > 100 );
+	assert.equal( table.querySelectorAll( 'td[data-eql-stat]:empty' ).length, 0 );
+	assert.equal( document.querySelectorAll( '.ils-slider' ).length, 1 );
+	assert.equal( document.querySelectorAll( '.itemtopbg' ).length, 0 );
 	const header = table.tHead.rows[ 0 ].cells[ 1 ];
 	const damageCell = ( name, list = table ) => Array.from( list.tBodies[ 0 ].rows )
-		.find( row => row.querySelector( '.itemtopbg' ).textContent === name ).cells[ 1 ];
+		.find( row => row.querySelector( '.ih a' ).textContent === name ).cells[ 1 ];
 	assert.equal( damageCell( 'Hammer' ).textContent, '(0.067) 4 / 60' );
 	assert.equal( damageCell( 'Sword' ).textContent, '(0.65) 26 / 40' );
 	assert.equal( damageCell( 'Broken' ).textContent.trim(), '' );

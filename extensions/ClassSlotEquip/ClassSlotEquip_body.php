@@ -926,44 +926,33 @@ class ClassSlotEquip extends SpecialPage {
 		return '';
 	}
 
-	function parseStatsBlock(
-		$statsBlock,
-		$dropsFrom,
-		$playerCrafted,
-		$questOrigin,
-		$purchasedFrom,
-		$slot,
-		$effectsWikitext = '',
-		&$damageInfo = null
-	) {
-		$vals = array();
-		$damageInfo = null;
-
-		if ( $this->shouldShowDamageColumn( $slot ) ) {
-			$damage = preg_match( '/DMG:\s*(\d+)/i', $statsBlock, $match ) ? $match[1] : '';
-			$delay = preg_match( '/Atk Delay:\s*(\d+)/i', $statsBlock, $match ) ? $match[1] : '';
-			$ratio = $damage > 0 && $delay > 0 ? $damage / $delay : null;
-			$damageInfo = array( 'delay' => $delay, 'ratio' => $ratio );
-			$vals[] = $ratio === null ? '' :
-				"<span class='ddb'>(" . sprintf( "%4.2f", $ratio ) . ") </span> $damage / $delay";
+	/** Extract the public fields shared by every build, before search filters. */
+	private function projectItem( string $source ): array {
+		if ( !$this->pageLooksLikeItemPage( $source ) ) { return []; }
+		$fields = [];
+		foreach ( $this->parseTemplateParameters( $source ) as $parm ) {
+			$pair = explode( '=', $parm, 2 );
+			if ( count( $pair ) === 2 ) { $fields[strtolower( trim( $pair[0] ) )] = trim( $pair[1] ); }
 		}
-
-		$vals[] = $effectsWikitext;
-
-		$vals[] = $this->formatDropsFromValue(
-			$dropsFrom,
-			$playerCrafted,
-			$questOrigin,
-			$purchasedFrom
-		);
-
-		$statValues = $this->extractStatValues( $statsBlock );
-
-		foreach ( $this->statPatterns as $stat => $pattern ) {
-			$vals[] = $statValues[$stat];
-		}
-
-		return $vals;
+		$block = $fields['statsblock'] ?? '';
+		$base = EquipmentBase::fromBlock( $block, $source ) ?? [];
+		$damage = preg_match( '/\bDMG:\s*(\d+)/i', $block, $m ) ? $m[1] : '';
+		$delay = preg_match( '/Atk Delay:\s*(\d+)/i', $block, $m ) ? $m[1] : '';
+		return [
+			'base' => $base,
+			'values' => $this->extractStatValues( $block ),
+			'weapon' => $this->extractItemWeaponType( $block, $source ),
+			'damage' => $base['stats']['DMG'] ?? $damage,
+			'delay' => $base['stats']['DELAY'] ?? $delay,
+			'negative' => strcasecmp( $fields['neg'] ?? '', 'yes' ) === 0,
+			'effects' => $this->extractItemEffects( $block ),
+			'drop' => $this->formatDropsFromValue(
+				$fields['dropsfrom'] ?? $fields['drops_from'] ?? '',
+				preg_match( '/\|\s*playercrafted\b/i', $source ) ? 'Player Crafted' : '',
+				preg_match( '/\|\s*relatedquests\b/i', $source ) ? 'Quested' : '',
+				preg_match( '/\|\s*soldby\b/i', $source ) ? 'Purchased' : ''
+			)
+		];
 	}
 
 	function findTemplateStart( $templateText, $templateName ) {
@@ -1084,13 +1073,14 @@ class ClassSlotEquip extends SpecialPage {
 			->getDBLoadBalancer()
 			->getConnection( DB_REPLICA );
 
-		$aTables = array( 'page' );
-		$aFields = array( 'page_id', 'page_namespace', 'page_title' );
+		$aTables = array( 'page', 'revision' );
+		$aFields = array( 'page_id', 'page_namespace', 'page_title', 'page_latest' );
 		$aWhere = array(
 			'page_namespace' => NS_MAIN,
-			'page_is_redirect' => 0
+			'page_is_redirect' => 0,
+			'(rev_deleted & 1) = 0'
 		);
-		$aJoin = array();
+		$aJoin = [ 'revision' => [ 'INNER JOIN', [ 'rev_id = page_latest', 'rev_page = page_id' ] ] ];
 		$aOptions = array(
 			'ORDER BY' => 'page_title ASC'
 		);
@@ -1242,7 +1232,17 @@ class ClassSlotEquip extends SpecialPage {
 		}
 
 		$rows = array_values( $rowMap );
+		require_once __DIR__ . '/EquipmentBase.php';
 		$eras = $builder ? $this->equipmentEras( $rows ) : [];
+		$items = [];
+		if ( $builder && isset( $rows[0]->page_latest ) ) {
+			require_once __DIR__ . '/EquipmentIndex.php';
+			$services = \MediaWiki\MediaWikiServices::getInstance();
+			$revisions = array_map( 'intval', array_column( $rows, 'page_latest', 'page_id' ) );
+			$items = EquipmentIndex::forWiki( $services )->get( $revisions, fn ( $missing ) =>
+				EquipmentIndex::project( $services, $missing, fn ( $text ) => $this->projectItem( $text ) )
+			);
+		}
 
 		usort( $rows, function ( $a, $b ) {
 			return strcasecmp( $a->page_title, $b->page_title );
@@ -1253,82 +1253,29 @@ class ClassSlotEquip extends SpecialPage {
 		foreach ( $rows as $row ) {
 			$title = Title::makeTitle( $row->page_namespace, $row->page_title );
 			$titleText = $title->getText();
-			$templateText = $this->getPageTextByTitleText( $titleText );
-
-			if ( !$this->pageLooksLikeItemPage( $templateText ) ) {
-				continue;
-			}
-
-			$statsBlock = '';
-			$dropsFrom = '';
-			$playerCrafted = '';
-			$questOrigin = '';
-			$purchasedFrom = '';
-
-			$parms = $this->parseTemplateParameters( $templateText );
-
-			foreach ( $parms as $parm ) {
-				$ePos = strpos( $parm, '=' );
-
-				if ( $ePos === false ) {
-					continue;
-				}
-
-				$key = strtolower( trim( substr( $parm, 0, $ePos ) ) );
-				$value = trim( substr( $parm, $ePos + 1 ) );
-
-				if ( $key === 'statsblock' ) {
-					$statsBlock = $value;
-				} else if ( $key === 'dropsfrom' || $key === 'drops_from' ) {
-					$dropsFrom = $value;
-				}
-			}
-
-			if ( preg_match( '/\|\s*playercrafted\b/i', $templateText ) ) {
-				$playerCrafted = 'Player Crafted';
-			}
-
-			if ( preg_match( '/\|\s*relatedquests\b/i', $templateText ) ) {
-				$questOrigin = 'Quested';
-			}
-
-			if ( preg_match( '/\|\s*soldby\b/i', $templateText ) ) {
-				$purchasedFrom = 'Purchased';
-			}
+			$item = isset( $row->page_latest ) && $builder ? ( $items[$row->page_id] ?? [] ) :
+				$this->projectItem( $this->getPageTextByTitleText( $titleText ) );
+			if ( !$item ) { continue; }
 
 			// Rank the whole slot before narrowing the displayed list by stat or skill.
 			$keys = $eras[$row->page_id ?? 0] ?? [];
-			$itemId = $comparison ? $comparison->add( $titleText, $statsBlock, $templateText, $keys ) : null;
-			$statValues = $this->extractStatValues( $statsBlock );
-			$itemEffects = null;
-
-			if ( $stat === 'EFFECT' ) {
-				$itemEffects = $this->extractItemEffects( $statsBlock );
-
-				if ( count( $itemEffects ) === 0 ) {
-					continue;
-				}
-			} else if ( $stat !== '' && $statValues[$stat] === '' ) {
+			$itemId = $comparison ? $comparison->addBase( $titleText, $item['base'], $keys ) : null;
+			if ( $stat === 'EFFECT' ? !$item['effects'] : ( $stat !== '' && $item['values'][$stat] === '' ) ) {
 				continue;
 			}
+			if ( !$this->itemMatchesWeaponFilters( $slot, $weaponType, $item['weapon'] ) ) { continue; }
 
-			$itemWeaponType = $this->extractItemWeaponType( $statsBlock, $templateText );
-
-			if ( !$this->itemMatchesWeaponFilters( $slot, $weaponType, $itemWeaponType ) ) {
-				continue;
+			$effectValue = $this->formatItemEffects( '', $item['effects'] );
+			$rowVals = [ $effectValue['wikitext'], $item['drop'], ...array_values( $item['values'] ) ];
+			$damageInfo = null;
+			if ( $this->shouldShowDamageColumn( $slot ) ) {
+				$damage = $item['damage'];
+				$delay = $item['delay'];
+				$ratio = $damage > 0 && $delay > 0 ? $damage / $delay : null;
+				$damageInfo = [ 'delay' => $delay, 'ratio' => $ratio ];
+				array_unshift( $rowVals, $ratio === null ? '' :
+					"<span class='ddb'>(" . round( $ratio, 3 ) . ") </span> $damage / $delay" );
 			}
-
-			$effectValue = $this->formatItemEffects( $statsBlock, $itemEffects );
-			$rowVals = $this->parseStatsBlock(
-				$statsBlock,
-				$dropsFrom,
-				$playerCrafted,
-				$questOrigin,
-				$purchasedFrom,
-				$slot,
-				$effectValue['wikitext'],
-				$damageInfo
-			);
 
 			$columnKeys = array();
 
@@ -1346,15 +1293,31 @@ class ClassSlotEquip extends SpecialPage {
 			$rowId = $itemId === null ? '' : " data-eql-base-id='{$itemId}'";
 			if ( $builder || $comparison ) {
 				// Only normalized allowlisted era keys. Never infer an item's era from a linked effect.
-				$keys = $comparison ? $comparison->eraKeys( $itemId, $keys ) : $keys;
+				$keys = $comparison ? $comparison->eraKeys( $itemId, $keys ) :
+					array_unique( array_merge( $keys, $item['base']['eraKeys'] ?? [] ) );
 				$rowId .= " data-eql-equipment-eras='" . implode( ' ', $keys ) . "'";
 			}
+			if ( $builder ) {
+				// The existing item hover service expands exactly the card being viewed.
+				// Slots are allowlisted by EquipmentBase. Slider input stays numeric.
+				$rowId .= " data-eql-slots='" . implode( ' ', $item['base']['slots'] ?? [] ) . "'";
+				if ( $item['negative'] ) { $rowId .= " data-ils-neg='1'"; }
+				$name = "<span class='ih'>[[:$titleText]]</span>";
+			} else {
+				$name = '{{:' . $titleText . '}}';
+			}
 			$rowOutput = "\n<tr class='eql-equipment-item-row'{$rowId}>";
-			$rowOutput .= "<td class='eql-equipment-item-cell'>{{:" . $titleText . "}}\n</td>";
+			$rowOutput .= "<td class='eql-equipment-item-cell'>{$name}\n</td>";
 			$effectColumnIndex = $damageInfo !== null ? 1 : 0;
 
 			for ( $i = 0; $i < count( $rowVals ); $i++ ) {
 				$columnKey = $columnKeys[$i];
+				// Most of the grid is empty. Preserve its cells for sorting, but
+				// skip parsing thousands of unused scaling attributes.
+				if ( $builder && $columnKey !== '' && $rowVals[$i] === '' ) {
+					$rowOutput .= '<td></td>';
+					continue;
+				}
 				$attributes = '';
 				$cellClasses = array();
 
@@ -1373,7 +1336,7 @@ class ClassSlotEquip extends SpecialPage {
 				}
 
 				if ( $columnKey === 'DMG' && $damageInfo['delay'] !== '' ) {
-					$attributes .= " data-eql-delay='" . $damageInfo['delay'] . "'";
+					$attributes .= " data-eql-delay='" . $damageInfo['delay'] . "' data-eql-damage='" . $damage . "'";
 					if ( $damageInfo['ratio'] !== null ) {
 						// Preserve the same numeric value as the browser's damage / delay.
 						$attributes .= " data-sort-value='" . json_encode( $damageInfo['ratio'] ) . "'";
@@ -1493,9 +1456,7 @@ class ClassSlotEquip extends SpecialPage {
 		if ( $request->getBool( 'compare' ) && $this->getUser()->isNamed() ) {
 			header( 'Cache-Control: private, no-store' );
 			require_once __DIR__ . '/EquipmentComparison.php';
-			$comparison = new EquipmentComparison(
-				\MediaWiki\MediaWikiServices::getInstance()->getLocalServerObjectCache()
-			);
+			$comparison = new EquipmentComparison();
 		}
 		$wikitext = $this->buildEquipmentListWikitext( $classes, $slot, $stat, $weaponType, $comparison, true );
 		echo $this->parseWikitextToHtml( $wikitext );

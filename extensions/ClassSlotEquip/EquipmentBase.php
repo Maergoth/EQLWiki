@@ -32,7 +32,12 @@ final class EquipmentBase {
 
 	public static function fromPage( string $source ): ?array {
 		$card = EqlNpcLootWikitext::equipmentCard( $source );
-		return $card ? self::parse( $card['statsBlock'], $card['eras'], $card['unavailable'] ) : null;
+		if ( !$card ) { return null; }
+		$base = self::parse( $card['statsBlock'], $card['eras'], $card['unavailable'] );
+		// A focus effect may be separate from the main stat block.
+		if ( $base && empty( $base['hasEffect'] ) && str_contains( $source, 'focus_effect' ) &&
+			EqlNpcLootWikitext::itemEffects( $source ) ) { $base['hasEffect'] = true; }
+		return $base;
 	}
 
 	public static function fromBlock( string $statsBlock, string $templateText = '' ): ?array {
@@ -79,9 +84,14 @@ final class EquipmentBase {
 		$block = preg_replace( '/\[\[([^\[\]]+)\]\]/', '$1', $block );
 		$block = str_replace( "''", '', $block );
 		$stats = $fields = $lines = [];
+		$hasEffect = false;
 		foreach ( preg_split( '/<br\s*\/?\s*>|\R/i', $block ) as $raw ) {
 			$line = trim( preg_replace( '/[\s\p{Z}]+/u', ' ', html_entity_decode( $raw, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
-			if ( $line === '' || preg_match( '/^(?:[\w ]+ )?Effect\s*:/i', $line ) ) { continue; }
+			if ( $line === '' ) { continue; }
+			if ( preg_match( '/^(?:[\w -]+ )?Effect\s*:\s*(.*)$/i', $line, $effect ) ) {
+				if ( $effect[1] !== '' && !preg_match( '/^none\b/i', $effect[1] ) ) { $hasEffect = true; }
+				continue;
+			}
 			if ( strlen( $line ) > 512 || strpbrk( $line, '<>{}' ) !== false ) { return null; }
 			if ( preg_match( '/^(Slot|Class|Race|Skill)\s*:\s*(.*)$/i', $line, $field ) ) {
 				$key = strtolower( $field[1] );
@@ -164,6 +174,7 @@ final class EquipmentBase {
 				( $stats['DMG'] ?? 0 ) > 0 ) { $stats['BACKSTAB_DMG'] ??= $stats['DMG']; }
 		}
 		$record = [ 'slots' => $slots, 'classes' => $classes, 'stats' => $stats, 'displayLines' => array_values( $lines ) ];
+		if ( $hasEffect ) { $record['hasEffect'] = true; }
 		$record['eraKeys'] = self::eraKeys( $eras );
 		foreach ( self::ERAS as $era => $keys ) {
 			if ( array_intersect( $record['eraKeys'], $keys ) ) { $record['era'] = $era; break; }

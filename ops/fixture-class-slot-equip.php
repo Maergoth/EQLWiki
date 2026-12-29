@@ -84,12 +84,7 @@ namespace {
 		exit;
 	}
 	require __DIR__ . '/../extensions/ClassSlotEquip/EquipmentComparison.php';
-	$comparison = new EquipmentComparison( new class {
-		private array $data = [];
-		public function makeKey( ...$keys ) { return implode( ':', $keys ); }
-		public function get( $key ) { return $this->data[$key] ?? false; }
-		public function set( $key, $value, $ttl ) { $this->data[$key] = $value; }
-	} );
+	$comparison = new EquipmentComparison();
 	echo $render->invoke( new ClassSlotEquip(), [ 'Warrior' ], $argv[2] ?? 'Head', $argv[3] ?? '', '', $comparison, true );
 	echo $comparison->render();
 }

@@ -425,7 +425,10 @@ version 1.1.2 at the prior live audit; 1.2.0 source adds optional observations).
   Verification's configured skin module is loaded by this extension's hook.
 - `skins/EQLImmersive/resources/era-filter.js` supports Off, On, Outline, and Hide, defaults On,
   deduplicates requests, and uses revision-scoped browser caching plus the
-  configured 300-second TTL. Category queries remain a fallback.
+  configured 300-second TTL. Category queries remain a fallback. Equipment
+  By Class switches directly between Off and the last active style. Other
+  pages still cycle through all four styles. The current tab keeps the
+  selected mode even when browser storage cannot accept writes.
 - Era overlays must exclude editor controls, toolbar/history/watch links,
   edit-section links, footer, VisualEditor/OOUI overlays, and nonarticle URLs.
   [`ops/test-era-controls.cjs`](../ops/test-era-controls.cjs) protects these rules.
@@ -555,11 +558,14 @@ categories. Each row carries its own era keys even for guest searches. The
 Immersive control hides out-of-era equipment for On, Outline and Hide. Off
 restores the full list. The comparison reranks on the same switch. A numeric
 row ID joins the public candidate facts to the existing item rows.
-The server-local cache key includes the parser version, article source and stats
-block. A changed stat, era or availability note produces a fresh lookup on the
-next search. The one-day lifetime reclaims unused entries. A missing cache
-falls back to parsing. No database tables, pack installation or scheduled job
-are required.
+The builder checks current public revision IDs on every request. A private
+[disposable SQLite index](../extensions/ClassSlotEquip/EquipmentIndex.php)
+in the existing MediaWiki cache directory holds one derived record per page.
+Only misses and changes require reading item content. Current categories
+and spell classifications stay separate. The builder sends links and
+numeric cells. One list slider scales those cells, and the skin requests the
+real item card on hover or focus at the selected rank. No character choices,
+comparison results or rendered HTML enter the shared index.
 
 The browser loads `ext.classSlotEquip.scores` on demand for signed-in comparisons.
 The shared model lives in Eye of Zomm.
