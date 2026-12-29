@@ -14,7 +14,7 @@ const fixture = ( items, slot = 'Head', stat = '' ) =>
 	execFileSync( 'php', [ path.join( __dirname, 'fixture-class-slot-equip.php' ), 'compare', slot, stat ],
 		{ input: JSON.stringify( items ), encoding: 'utf8' } ).replace( /\{\{:([^}]+)\}\}/g, ( _, name ) =>
 		'<div class="itemtopbg">' + name + '</div><div class="itembg"><div class="itemdata">' +
-		items[ name ] + '</div></div><div class="itembotbg"></div>' );
+		( items[ name ].block || items[ name ] ) + '</div></div><div class="itembotbg"></div>' );
 
 const policy = ( factor, revisionId ) => {
 	const input = read( 'ops/stat-weights.wiki' ).replace( /(scope="row" \| Fire resist\r?\n\| )1 /, '$1' + factor + ' ' );
@@ -26,6 +26,8 @@ const policy = ( factor, revisionId ) => {
 const head = n => 'Slot: HEAD<br>Class: ALL<br>HP: ' + n;
 const items = { Old: head( 100 ), Equal: head( 100 ), Slight: head( 101 ), Best: head( 102 ),
 	Tied: head( 102 ), Lower: head( 88 ), Restricted: head( 200 ) + '<br>Race: IKS',
+	Future: { prefix: '{{Velious Era}}', block: head( 2000 ) },
+	Revamp: { prefix: '{{Warrens/Fear/Hate Revamp Era}}', block: head( 2000 ) },
 	Unknown: 'Unidentified', TooHigh: head( 500 ) + '<br>Required level of 61' };
 const html = fixture( items );
 const filtered = fixture( { Tiny: head( 99 ) + '<br>STR: +1', Huge: head( 350 ) }, 'Head', 'STR' );
@@ -41,7 +43,7 @@ async function context( { guest, noSheet, delayed, more, failed } = {} ) {
 	const engine = window.eval( '(function(module){' + script( 'equipment-scores' ) +
 		'\nreturn module.exports;}({exports:{}}))' );
 	const config = { wgWikiID: 'sample', wgUserId: guest ? 0 : 9, wgUserName: guest ? null : 'Example',
-		wgEQLEraOutKeys: [ 'velious', 'luclin', 'temple' ], wgPageViewLanguage: 'en', wgUserLanguage: 'en',
+		wgEQLEraOutKeys: [ 'velious', 'luclin', 'temple', 'warrensfearhaterevamp' ], wgPageViewLanguage: 'en', wgUserLanguage: 'en',
 		wgEQLItemScalingRules: JSON.parse( read( 'extensions/ItemLevelSlider/item-scaling-rules.json' ) ) };
 	const equipment = engine.CHARACTER_SLOTS.map( s => ( { slot: s.label.replace( 'Any slot ', 'Any ' ),
 		title: s.id === 'head' ? 'Old' : null } ) );
@@ -107,7 +109,7 @@ async function run() {
 	assert.equal( cell( 'Slight' ).textContent, '+1%Best in slot' );
 	assert.equal( cell( 'Equal' ).textContent, '0%Best in slot' );
 	assert.equal( cell( 'Lower' ).textContent, '-12%' );
-	for ( const name of [ 'Restricted', 'Unknown', 'TooHigh' ] ) { assert.equal( cell( name ).textContent, '—' ); }
+	for ( const name of [ 'Restricted', 'Unknown', 'TooHigh', 'Future', 'Revamp' ] ) { assert.equal( cell( name ).textContent, '—' ); }
 	const header = window.document.querySelector( 'table.sortable' ).tHead.rows[ 0 ].cells[ 1 ];
 	assert.equal( header.textContent, 'Upgrade' );
 	header.click(); header.click();
