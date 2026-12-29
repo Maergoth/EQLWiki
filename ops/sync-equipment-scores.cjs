@@ -16,7 +16,7 @@ async function sync() {
 		stdin: {
 			contents: `export { upgradeGear } from './app/upgrade-gear.js';
 				export { CHARACTER_SLOTS, characterStatLabel } from './app/character-model.js';
-				export { rankUpgrades, upgradeChanges, upgradeBand } from './app/upgrade-scores.js';`,
+				export { rankUpgrades, upgradeChanges, upgradeBand, validateStatWeights } from './app/upgrade-scores.js';`,
 			resolveDir: root
 		},
 		plugins: [ {

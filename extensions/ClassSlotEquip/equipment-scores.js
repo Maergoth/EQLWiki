@@ -42,7 +42,8 @@ __export(stdin_exports, {
   rankUpgrades: () => rankUpgrades,
   upgradeBand: () => upgradeBand,
   upgradeChanges: () => upgradeChanges,
-  upgradeGear: () => upgradeGear
+  upgradeGear: () => upgradeGear,
+  validateStatWeights: () => validateStatWeights
 });
 module.exports = __toCommonJS(stdin_exports);
 
@@ -991,10 +992,29 @@ var UPGRADE_PRIORITIES = Object.freeze({
 });
 
 // app/upgrade-scores.js
-function blendedWeights(classes) {
-  const selected = [...new Set(classes)].filter((c) => Object.hasOwn(UPGRADE_PRIORITIES, c));
+var record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var sameFields = (value, template) => record(value) && Object.keys(value).length === Object.keys(template).length && Object.keys(template).every((key2) => Object.hasOwn(value, key2));
+function validateStatWeights(raw) {
+  if (!sameFields(raw, { schemaVersion: 1, revisionId: 1, weights: null }) || raw.schemaVersion !== 1 || !Number.isSafeInteger(raw.revisionId) || raw.revisionId <= 0 || !sameFields(raw.weights, UPGRADE_PRIORITIES)) return null;
   const weights = {};
-  for (const cls of selected) for (const [key2, value] of Object.entries(UPGRADE_PRIORITIES[cls])) {
+  for (const [code, template] of Object.entries(UPGRADE_PRIORITIES)) {
+    const stats = raw.weights[code];
+    if (!sameFields(stats, template) || stats.ATTACK_SPEED !== stats.HASTE) return null;
+    const row = {};
+    for (const key2 of Object.keys(template)) {
+      const value = stats[key2];
+      if (!Number.isFinite(value) || value < 0 || value > 1e4) return null;
+      row[key2] = value;
+    }
+    if (!Object.values(row).some((value) => value > 0)) return null;
+    weights[code] = Object.freeze(row);
+  }
+  return Object.freeze({ revisionId: raw.revisionId, weights: Object.freeze(weights) });
+}
+function blendedWeights(classes, priorities = UPGRADE_PRIORITIES) {
+  const selected = [...new Set(classes)].filter((c) => Object.hasOwn(priorities, c));
+  const weights = {};
+  for (const cls of selected) for (const [key2, value] of Object.entries(priorities[cls])) {
     if (key2 !== "ATTACK_SPEED" && Number.isFinite(value)) weights[key2] = (weights[key2] || 0) + value / selected.length;
   }
   return weights;
@@ -1052,9 +1072,9 @@ function upgradeChanges(row) {
   }).filter((s) => s.delta !== 0).sort((a, b) => Math.abs(b.points) - Math.abs(a.points) || a.key.localeCompare(b.key));
 }
 var epsilon = 1e-7;
-function rankUpgrades(gear, { locks = [], includeDowngrades = false } = {}) {
+function rankUpgrades(gear, { locks = [], includeDowngrades = false, priorities = UPGRADE_PRIORITIES } = {}) {
   var _a;
-  const weights = blendedWeights(gear.classes);
+  const weights = blendedWeights(gear.classes, priorities);
   const worn = gear.slots.map((slot) => slot.current).filter(Boolean);
   const rows = [], skipped = [], bestWorn = /* @__PURE__ */ new Set();
   for (const slot of gear.slots) {

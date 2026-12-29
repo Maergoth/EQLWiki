@@ -74,6 +74,7 @@ jobs:
           php ops/test-player-list.php
           php ops/test-character-effects.php
           php ops/test-equipment-cache.php
+          php ops/test-stat-weights.php
           php ops/test-character-screenshot-ownership.php
           node ops/build-character-sheet-templates.cjs --check
           node --check skins/EQLImmersive/resources/player-list.js
