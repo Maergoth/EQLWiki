@@ -365,3 +365,7 @@ body.skin-eqlimmersive .eql-equipment-builder-actions {
 .eql-gear-extraordinary { --gain: #d49eff; }
 .eql-gear-best { --gain: #ffad5c; }
 .eql-gear-downgrade { --gain: #ba9996; }
+
+#eql-equipment-builder-results tr.eql-equipment-item-row[hidden] {
+	display: none !important;
+}
