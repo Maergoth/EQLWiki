@@ -49,6 +49,10 @@ async function test( window ) {
 	await new Promise( resolve => setImmediate( resolve ) );
 
 	const table = document.querySelector( 'table.sortable' );
+	assert.ok( table.querySelectorAll( 'td:empty' ).length > 100 );
+	assert.equal( table.querySelectorAll( 'td[data-eql-stat]:empty' ).length, 0 );
+	assert.equal( document.querySelectorAll( '.ils-slider' ).length, 1 );
+	assert.equal( document.querySelectorAll( '.itemtopbg' ).length, 0 );
 	const header = table.tHead.rows[ 0 ].cells[ 1 ];
 	const damageCell = ( name, list = table ) => Array.from( list.tBodies[ 0 ].rows )
 		.find( row => row.querySelector( '.ih a' ).textContent === name ).cells[ 1 ];
