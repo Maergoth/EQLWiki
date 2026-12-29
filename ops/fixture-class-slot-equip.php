@@ -45,5 +45,17 @@ namespace {
 	require __DIR__ . '/../extensions/ClassSlotEquip/ClassSlotEquip_body.php';
 	\MediaWiki\MediaWikiServices::$items = json_decode( stream_get_contents( STDIN ), true, 512, JSON_THROW_ON_ERROR );
 	$render = new ReflectionMethod( ClassSlotEquip::class, 'buildEquipmentListWikitext' );
-	echo $render->invoke( new ClassSlotEquip(), [ 'Warrior' ], 'Any' );
+	if ( ( $argv[1] ?? '' ) !== 'compare' ) {
+		echo $render->invoke( new ClassSlotEquip(), [ 'Warrior' ], 'Any' );
+		exit;
+	}
+	require __DIR__ . '/../extensions/ClassSlotEquip/EquipmentComparison.php';
+	$comparison = new EquipmentComparison( new class {
+		private array $data = [];
+		public function makeKey( ...$keys ) { return implode( ':', $keys ); }
+		public function get( $key ) { return $this->data[$key] ?? false; }
+		public function set( $key, $value, $ttl ) { $this->data[$key] = $value; }
+	} );
+	echo $render->invoke( new ClassSlotEquip(), [ 'Warrior' ], $argv[2] ?? 'Head', $argv[3] ?? '', '', $comparison );
+	echo $comparison->render();
 }

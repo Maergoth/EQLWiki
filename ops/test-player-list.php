@@ -233,10 +233,12 @@ namespace {
 	class FixtureDB {
 		public array $ids = [ 10, 20, 30, 40, 50, 60 ];
 		public int $max = 60;
+		public int $scans = 0;
 		public function selectField( $table, $field, $conditions, $caller ) {
 			check( $table === 'page' && $field === 'MAX(page_id)' && $conditions === [ 'page_namespace' => 2 ], 'Watermark is a public page-ID boundary, never an account-table scan.' ); return $this->max;
 		}
 		public function select( $tables, $fields, $where, $caller, $options, $joins ) {
+			$this->scans++;
 			check( $tables === [ 'page', 'tl' => 'templatelinks', 'lt' => 'linktarget' ] && $where['page_namespace'] === 2 && $where['page_is_redirect'] === 0 && $where['lt.lt_namespace'] === 10 && $where['lt.lt_title'] === 'Character_sheet', 'Candidates come only from native canonical template transclusions on User pages.' );
 			check( $options[0] === 'DISTINCT' && $options['ORDER BY'] === 'page_id ASC' && $options['LIMIT'] <= 26 && count( $joins ) === 2, 'Batches have stable keyset order and bounded native joins.' );
 			$after = (int)substr( $where[0], strlen( 'page_id > ' ) ); $until = (int)substr( $where[1], strlen( 'page_id <= ' ) );
@@ -436,6 +438,65 @@ namespace {
 		$pages->pages[$page->id] = new FixturePage( $page->id, 'Moved', 2, $page->latest );
 	};
 	check( $repo->getCharacterClasses( 'Fixture_40' ) === [], 'Do not return classes after a concurrent move.' );
+
+	// Equipment uses only one anonymous rendering of the signed-in account's
+	// public page. All valid characters share that pass, including alt servers.
+	[ $repo, $db, $pages, $lookup, $permissions, $parser ] = fixtures();
+	$main = new \MediaWiki\Api\ApiMain(); $api = new \EQLClientData\ApiPlayers( $main, 'eqlplayers', $repo );
+	$api->params = [ 'mygear' => true, 'limit' => 10 ];
+	foreach ( [ new \MediaWiki\User\User( '' ), new \MediaWiki\User\User( 'Fixture 10', true ), new \MediaWiki\User\User( 'Missing' ) ] as $user ) {
+		$api->user = $user; $api->execute();
+		check( $main->data['eqlplayers'] === [ 'characters' => [] ] && !$parser->calls, 'No account means no character gear lookup.' );
+	}
+	$api->user = new \MediaWiki\User\User( 'Fixture 10' );
+	foreach ( [ 'limit' => 10, 'continue' => 'cursor', 'detail' => 'id', 'snapshot' => 'token', 'myclasses' => true ] as $key => $value ) {
+		$main->supplied = [ $key => $value ]; $api->params[$key] = $value;
+		rejects( fn () => $api->execute(), 'badvalue' );
+		unset( $api->params[$key] );
+	}
+	$main->supplied = [ 'mygear' => '1' ];
+	$api->params = [ 'mygear' => true, 'limit' => 10 ];
+	$hero = str_replace( [ 'AAs · Human', 'Fixture Relic', '<span class="eql-character-tier">+9</span>' ],
+		[ 'AAs· Dark Elf', 'Relic &amp; Rune', '<a>Wrong Socket</a> HP: 1000' ],
+		sheet( [ 'level' => 60, 'tiers' => [ 0 => '11', 1 => 'missing' ] ] ) );
+	$conflict = sheet( [ 'name' => 'Tied' ] );
+	$parser->outputs[10]->html = $hero . $hero .
+		str_replace( ' · Human', '', sheet( [ 'server' => 'Other Realm', 'level' => '?', 'equipped' => 0 ] ) ) .
+		$conflict . str_replace( 'Fixture Relic', 'A different item', $conflict ) .
+		sheet( [ 'name' => 'Incomplete', 'omitSlot' => 7 ] ) .
+		str_replace( 'Left ear', 'Right ear', sheet( [ 'name' => 'Repeated Slot' ] ) ) .
+		str_replace( 'Fixture Relic', '', sheet( [ 'name' => 'Nameless' ] ) ) .
+		str_replace( 'Fixture Relic', 'Two</a><a>Names', sheet( [ 'name' => 'Ambiguous' ] ) ) .
+		str_replace( '<span class="eql-character-empty">Empty</span>', '', sheet( [ 'name' => 'Unreported' ] ) );
+	$api->execute();
+	$gear = $main->data['eqlplayers']['characters'];
+	check( !$db->scans && $parser->calls === 1 && count( $gear ) === 2, 'One pass, no directory scan. Conflicting, incomplete and malformed slots excluded.' );
+	check( array_keys( $gear[0] ) === [ 'id', 'name', 'server', 'classes', 'level', 'race', 'equipment' ] &&
+		$gear[0]['classes'] === [ 'WAR', 'CLR' ] && $gear[0]['level'] === 60 && $gear[0]['race'] === 'Dark Elf' &&
+		$gear[1]['id'] !== $gear[0]['id'] && $gear[1]['level'] === null && $gear[1]['race'] === null,
+		'Gear exposes only typed comparison metadata, including Kunark level and optional race.' );
+	foreach ( Snapshot::SLOT_LABELS as $index => $label ) {
+		check( $gear[0]['equipment'][$index] === [ 'slot' => $label, 'title' => $index < 2 ? 'Relic & Rune' : null ] &&
+			$gear[1]['equipment'][$index] === [ 'slot' => $label, 'title' => null ],
+			'Only the direct base article enters each slot regardless of tier or socket. Only explicit empties are null.' );
+	}
+	$api->execute();
+	check( $parser->calls === 1 && !$db->scans && $main->data['eqlplayers']['characters'] === $gear, 'Repeated gear lookup reuses bounded snapshot.' );
+	$classes = $repo->getCharacterClasses( 'Fixture_10' );
+	$directory = $repo->getBatch( null, 1 )['players'];
+	check( $classes[0]['id'] === $directory[0]['id'] && $gear[0]['id'] === $directory[0]['id'] && $directory[0]['level'] === null &&
+		!array_column( $classes, 'equipment' ) && !array_column( $directory, 'equipment' ) && !array_column( $directory, 'race' ),
+		'Identities match. The class lookup and public summary keep their original fields and level cutoff after the gear cache is populated.' );
+	$permissions->denied[] = 'User:Fixture 10'; $api->execute();
+	check( !$main->data['eqlplayers']['characters'], 'Gear cache requires current anonymous visibility.' );
+	$permissions->denied = []; $lookup->revisions[110]->public = false; $api->execute();
+	check( !$main->data['eqlplayers']['characters'], 'Suppression invalidates a cached equipment response.' );
+	$api->user = new \MediaWiki\User\User( 'Fixture 20' ); $api->execute();
+	check( $main->data['eqlplayers']['characters'][0]['equipment'][0]['title'] === 'Fixture Relic', 'Switching accounts reads only the new owner.' );
+	$parser->onParse = static function ( $page ) use ( $pages ) {
+		$pages->pages[$page->id] = new FixturePage( $page->id, 'Moved', 2, $page->latest );
+	};
+	check( !$repo->getCharacterClasses( 'Fixture_30', true ), 'A concurrent move invalidates the gear result.' );
 
 	// Lazy details use the same public boundary and exact identity, without a
 	// directory traversal, account lookup, arbitrary source or whole User HTML.

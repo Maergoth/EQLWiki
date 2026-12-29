@@ -41,7 +41,7 @@ final class CharacterSheetSnapshot {
 	];
 
 	/** @return list<array> Pure rendered-DOM parsing; no URLs or markup are returned. */
-	public static function extract( string $html, int $maxLevel = 50 ): array {
+	public static function extract( string $html, int $maxLevel = 50, bool $withGear = false ): array {
 		if ( strlen( $html ) > self::MAX_HTML_BYTES ) {
 			throw new RuntimeException( 'player-list-output-limit' );
 		}
@@ -76,7 +76,7 @@ final class CharacterSheetSnapshot {
 			}
 			// Parser-function trimming in the published template can render "AAs· race".
 			// Structural separators, rather than incidental adjacent spaces, delimit fields.
-			if ( !preg_match( '/^Level\s+(.+?)\s*·\s*(.+?)\s*·\s*(.+?)\s+AAs(?:\s*·\s*.*)?$/uD', self::text( $metadata ), $parts ) ) {
+			if ( !preg_match( '/^Level\s+(.+?)\s*·\s*(.+?)\s*·\s*(.+?)\s+AAs(?:\s*·\s*(.*))?$/uD', self::text( $metadata ), $parts ) ) {
 				continue;
 			}
 			$level = self::integer( trim( $parts[1] ), 1, $maxLevel );
@@ -103,19 +103,26 @@ final class CharacterSheetSnapshot {
 				}
 			}
 			$equipment = $layout ? self::one( $xpath, './div[' . self::hasClass( 'eql-character-equipment' ) . ']', $layout ) : null;
-			[ $totalTier, $equippedSlots, $tieredSlots ] = self::tiers( $xpath, $equipment );
+			[ $totalTier, $equippedSlots, $tieredSlots, $gear ] = self::tiers( $xpath, $equipment, $withGear );
 			$achievementCount = self::achievementCount( $xpath, $body );
 			$note = $body ? self::one( $xpath, './p[' . self::hasClass( 'eql-character-note' ) . ']', $body ) : null;
 			$updated = null;
 			if ( $note && preg_match( '/Updated: (.{1,100})$/uD', self::text( $note ), $match ) && !in_array( $match[1], [ '?', 'Unknown' ], true ) ) {
 				$updated = $match[1];
 			}
-			$rows[] = [
+			$row = [
 				'name' => $character, 'server' => $server, 'level' => $level, 'classes' => $classes, 'aa' => $aa,
 				'achievementCount' => $achievementCount,
 				'totalTier' => $totalTier, 'equippedSlots' => $equippedSlots, 'tieredSlots' => $tieredSlots,
 				'stats' => $stats, 'updated' => $updated
 			];
+			if ( $withGear ) {
+				// Include gear in duplicate comparison before collapsing identical sheets.
+				$race = trim( $parts[4] ?? '' );
+				$row['race'] = preg_match( '/^[A-Za-z][A-Za-z -]{0,39}$/D', $race ) && strcasecmp( $race, 'Unknown' ) !== 0 ? $race : null;
+				$row['equipment'] = $gear;
+			}
+			$rows[] = $row;
 		}
 		// A page can repeat a template. Identical repetitions are one snapshot; conflicting
 		// repetitions have no trustworthy order and must not manufacture leaderboard ranks.
@@ -146,11 +153,12 @@ final class CharacterSheetSnapshot {
 		return $complete !== null && $total !== null && $complete <= $total ? $complete : null;
 	}
 
-	private static function tiers( DOMXPath $xpath, ?DOMNode $equipment ): array {
+	private static function tiers( DOMXPath $xpath, ?DOMNode $equipment, bool $withGear ): array {
 		$equipped = 0;
 		$tiered = 0;
 		$total = 0;
 		$seen = [];
+		$titles = [];
 		$valid = $equipment !== null;
 		if ( $equipment ) {
 			foreach ( $xpath->query( './div[' . self::hasClass( 'eql-character-equipment-row' ) . ']/div[' . self::hasClass( 'eql-character-slot' ) . ']', $equipment ) as $slot ) {
@@ -164,6 +172,9 @@ final class CharacterSheetSnapshot {
 				$cards = $xpath->query( './div[' . self::hasClass( 'eql-character-item' ) . ']', $slot );
 				$empty = $xpath->query( './span[' . self::hasClass( 'eql-character-empty' ) . ']', $slot );
 				if ( $cards->length === 0 && $empty->length === 1 ) {
+					if ( $withGear ) {
+						$titles[$label] = null;
+					}
 					continue;
 				}
 				if ( $cards->length !== 1 || $empty->length ) {
@@ -171,6 +182,17 @@ final class CharacterSheetSnapshot {
 					continue;
 				}
 				$equipped++;
+				if ( $withGear ) {
+					// The direct item link names the base article. Ignore all tiered
+					// inspection lines and nested socket links, even at unknown tiers.
+					$name = self::one( $xpath, './span[' . self::hasClass( 'eql-character-item-name' ) . ']', $cards[0] );
+					$link = $name ? self::one( $xpath, './a', $name ) : null;
+					$title = $link ? self::text( $link ) : '';
+					if ( $title !== '' && strlen( $title ) <= 255 && $title === self::text( $name ) &&
+						!preg_match( '/[\x00-\x1f\x7f<>\[\]{}|]/', $title ) ) {
+						$titles[$label] = $title;
+					}
+				}
 				$tier = self::one( $xpath, './span[' . self::hasClass( 'eql-character-tier' ) . ']', $cards[0] );
 				$value = $tier && preg_match( '/^\+(0|[1-9]|10)$/D', self::text( $tier ), $match ) ? (int)$match[1] : null;
 				if ( $value !== null ) {
@@ -179,8 +201,12 @@ final class CharacterSheetSnapshot {
 				}
 			}
 		}
-		$valid = $valid && count( $seen ) === count( self::SLOT_LABELS ) && $equipped === $tiered;
-		return [ $valid ? $total : null, $equipped, $tiered ];
+		$valid = $valid && count( $seen ) === count( self::SLOT_LABELS );
+		$gear = null;
+		if ( $withGear && $valid && count( $titles ) === count( self::SLOT_LABELS ) ) {
+			$gear = array_map( static fn ( $label ) => [ 'slot' => $label, 'title' => $titles[$label] ], self::SLOT_LABELS );
+		}
+		return [ $valid && $equipped === $tiered ? $total : null, $equipped, $tiered, $gear ];
 	}
 
 	private static function number( string $value ): int|float|null {

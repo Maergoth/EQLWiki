@@ -22,16 +22,17 @@ final class ApiPlayers extends ApiBase {
 		$this->getMain()->setCacheMode( 'private' );
 		$this->getMain()->setCacheMaxAge( 0 );
 		$myClasses = !empty( $params['myclasses'] );
+		$myGear = !empty( $params['mygear'] );
 		// The normal directory has a default limit. Only reject an explicit one.
-		if ( $myClasses && ( isset( $params['detail'] ) || isset( $params['snapshot'] ) ||
-			isset( $params['continue'] ) || $this->getMain()->getCheck( 'limit' ) ) ) {
-			$this->dieWithError( 'apierror-eqlplayers-myclasses-invalid', 'badvalue' );
+		if ( ( $myClasses || $myGear ) && ( ( $myClasses && $myGear ) || isset( $params['detail'] ) ||
+			isset( $params['snapshot'] ) || isset( $params['continue'] ) || $this->getMain()->getCheck( 'limit' ) ) ) {
+			$this->dieWithError( $myGear ? 'apierror-eqlplayers-mygear-invalid' : 'apierror-eqlplayers-myclasses-invalid', 'badvalue' );
 		}
 		try {
-			if ( $myClasses ) {
+			if ( $myClasses || $myGear ) {
 				$user = $this->getUser();
 				$result = [ 'characters' => $user->isNamed()
-					? $this->repository->getCharacterClasses( $user->getUserPage()->getDBkey() )
+					? $this->repository->getCharacterClasses( $user->getUserPage()->getDBkey(), $myGear )
 					: [] ];
 			} elseif ( isset( $params['detail'] ) ) {
 				if ( !isset( $params['snapshot'] ) || isset( $params['continue'] ) ) { throw new InvalidArgumentException( 'badvalue' ); }
@@ -55,6 +56,7 @@ final class ApiPlayers extends ApiBase {
 	public function getAllowedParams(): array {
 		return [
 			'myclasses' => [ ParamValidator::PARAM_TYPE => 'boolean', ParamValidator::PARAM_DEFAULT => false ],
+			'mygear' => [ ParamValidator::PARAM_TYPE => 'boolean', ParamValidator::PARAM_DEFAULT => false ],
 			'detail' => [ ParamValidator::PARAM_TYPE => 'string' ],
 			'snapshot' => [ ParamValidator::PARAM_TYPE => 'string' ],
 			'continue' => [ ParamValidator::PARAM_TYPE => 'string' ],

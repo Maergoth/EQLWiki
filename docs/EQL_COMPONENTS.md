@@ -456,7 +456,7 @@ content; historical template fields and rendered structures are contracts.
 
 | Enabled component | Entry point / behavior | Development quirks |
 | --- | --- | --- |
-| [`ClassSlotEquip`](../extensions/ClassSlotEquip/) | `Special:ClassSlotEquip/Class/Slot`; builder on `Equipment By Class`; AJAX `eqlBuilder=1` or legacy `eqlTrio=1` with class/slot/stat/weapon parameters | Category intersections and Itempage fields supply stats, sources, and effects. Selected classes/virtual weapon slots form unions. Current category joins use `cl_target_id`/`linktarget`. The builder reuses ItemLevelSlider output and reads the saved combination via `eql.equipmentClassDefaults`. Manual filters stay separate in `eql-equipment-builder-v2` for guests or that key with a wiki and user ID suffix for signed-in accounts. |
+| [`ClassSlotEquip`](../extensions/ClassSlotEquip/) | `Special:ClassSlotEquip/Class/Slot`; builder on `Equipment By Class`; AJAX `eqlBuilder=1` or legacy `eqlTrio=1` with class/slot/stat/weapon parameters | Category intersections and Itempage fields supply stats, sources, and effects. Selected classes/virtual weapon slots form unions. Current category joins use `cl_target_id`/`linktarget`, not obsolete `cl_to`. `classslotequip-builder.js` reuses ItemLevelSlider output instead of implementing independent formulas. Guest state uses `eql-equipment-builder-v2`. Named accounts have wiki and account scoped filter keys. The optional sortable Upgrade column uses [uploaded equipment](PLAYER_LIST.md#equipment-by-class-comparison) and the Eye of Zomm scorer on the client. |
 | [`AjaxHoverHelper`](../extensions/AjaxHoverHelper/) | `Special:AjaxHoverHelper/Page?type=item\|spell\|mob` returns bare tooltip HTML | Extracts balanced Itembox/Itempage, Spellpagesmart/Spellpage, or Namedmobpage/mobStatsBox output. The skin's item hover module consumes it; effect/merchant hovers use Action API parsing of SpellHoverLink/Module:SpellHover instead. Its bundled `eqlwiki.js` is not registered by the extension; avoid duplicate binding/container code. |
 | [`DynamicZoneList`](../extensions/DynamicZoneList/) | `{{Special:DynamicZoneList/Zone Name}}` creates zone tables; native NPC loot and item Drops From sections also resolve reciprocal sources | Legacy zone names remain supported; a new canonical public main-namespace page with its own active Category:Zones declaration and matching membership is also admitted, without inventing map IDs or raid filtering. Independent public lookups verify actual `Itempage.dropsfrom` and `Namedmobpage.known_loot/common_loot` fields, preserve native zone lists and instance scopes, analyze affected-field exact/broad/unsupported coverage, resolve finite public collections and canonical zone/NPC duplicates and purge affected caches after saves/link updates/moves/deletes. Generated NPC rows show item names only; items with more than five distinct authored monster sources default to Common Loot unless manually classified on the NPC. See [reciprocal drop links](NPC_RECORDED_LOOT.md) for bounds and parser limits. |
 | [`DynamicQuestItemList`](../extensions/DynamicQuestItemList/) | `{{Special:DynamicQuestItemList}}`, optional category subpage; `dqil_action=chunk` API-like endpoint | Renders a filter/table shell then sequentially fetches 500 rows per chunk. Completed HTML caches 12 hours in localStorage (sessionStorage fallback). `dqil:v8` key includes category/count/limit, **not item revisions**: unchanged membership can leave edited rows stale. Emits `wikipage.content`; preserves Notes/Lore without adding unwanted categories to the listing page. |
@@ -543,6 +543,23 @@ option after completing all keyset batches. No template write, private inventory
 read, objective-based completion inference or server pagination change occurs.
 See [the contract, separate guarded publication and
 checks](CHARACTER_SHEETS.md); Git deployment does not publish the templates.
+
+### Equipment comparison
+
+`ext.classSlotEquip.builder` reads the named user's public character choices once.
+When comparing, `Special:ClassSlotEquip?eqlBuilder=1&compare=1` projects literal +0
+equipment from the same article reads used for the table. The response carries
+only candidate facts. A numeric row ID joins them to the existing item rows.
+The server-local cache key includes the parser version, article source and stats
+block. A changed stat, era or availability note produces a fresh lookup on the
+next search. The one-day lifetime reclaims unused entries. A missing cache
+falls back to parsing. No database tables, pack installation or scheduled job
+are required.
+
+The browser loads `ext.classSlotEquip.scores` on demand for signed-in comparisons.
+The shared model lives in Eye of Zomm. The [development guide](EQL_DEVELOPMENT.md#equipment-scoring)
+covers refreshing and checking the bundled source. Keep the ratio sorter, saved
+class preferences and list tier slider independent of the base comparison.
 
 ## Item and spell levels
 

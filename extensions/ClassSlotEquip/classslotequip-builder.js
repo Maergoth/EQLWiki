@@ -564,7 +564,7 @@
 		}, 1200 );
 	}
 
-	function loadResults() {
+	function loadResults( comparison ) {
 		var state = getState();
 		var results = document.getElementById( 'eql-equipment-builder-results' );
 		var selectedClasses = getSelectedClasses( state );
@@ -613,7 +613,9 @@
 		results.dataset.eqlLoading = '1';
 		results.innerHTML = '<div class="eql-equipment-builder-loading">Loading...</div>';
 
-		fetch( buildQueryUrl( state ), fetchOptions )
+		var comparisonData = comparison && comparison.prepare( state );
+		if ( comparisonData ) { fetchOptions.cache = 'no-store'; }
+		fetch( buildQueryUrl( state ) + ( comparisonData ? '&compare=1' : '' ), fetchOptions )
 			.then( function ( response ) {
 				return response.text().then( function ( text ) {
 					if ( !response.ok ) {
@@ -632,11 +634,22 @@
 					return;
 				}
 
+				// Render the normal equipment immediately. Complete comparison before
+				// tablesorter reads the header and before the slider changes the DOM.
 				results.innerHTML = html;
 				results.classList.add( 'eql-equipment-builder-results-ready' );
 				delete results.dataset.eqlLoading;
 				setStatus( '', false );
-				scheduleEnhancements( results );
+				if ( !comparisonData ) { scheduleEnhancements( results ); return; }
+				return comparisonData.then( function ( data ) {
+					if ( requestId !== requestSequence ) { return; }
+					try {
+						eqlEquipmentComparison.decorate( results, data, state );
+					} catch ( e ) {
+						setStatus( 'Equipment loaded. Comparison unavailable.', true );
+					}
+					scheduleEnhancements( results );
+				} );
 			} )
 			.catch( function ( error ) {
 				if (
@@ -829,10 +842,19 @@
 			markFiltersChanged();
 		} );
 
+		var comparison = typeof eqlEquipmentComparison !== 'undefined' && eqlEquipmentComparison.attach( {
+			names: classes, makeSelect: makeSelect, sameUser: sameUser, actions: actions,
+			apply: function ( names, explicit ) {
+				if ( !sameUser() || !root.isConnected || ( !explicit && ( classesEdited || searched ) ) ) { return; }
+				classControls.querySelectorAll( 'select' ).forEach( function ( select, index ) {
+					select.value = names[ index ] || '';
+				} );
+			}
+		} );
 		searchButton.addEventListener( 'click', function () {
 			searched = true;
 			saveFilters();
-			loadResults();
+			loadResults( comparison );
 		} );
 		// The guided example runs a read-only search, never a saved filter change.
 		root.addEventListener( 'eql-tutorial-search', function ( event ) {
@@ -853,7 +875,8 @@
 
 		// The optional slider can load before or after this module. Its hook
 		// supplies only full class names, never a writable account preference.
-		if ( mw.hook ) {
+		// The gear lookup already resolves this account's saved classes.
+		if ( !comparison && mw.hook ) {
 			mw.hook( 'eql.equipmentClassDefaults' ).add( function ( getDefaults ) {
 				if ( typeof getDefaults !== 'function' || classesEdited || searched || !sameUser() ) {
 					return;
