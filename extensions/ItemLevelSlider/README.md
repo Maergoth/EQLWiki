@@ -9,7 +9,10 @@ adapter files retain their existing licenses.
 Legacy registration in `ItemLevelSlider.php` loads the engine before the DOM
 adapter and injects the same JSON as `wgEQLItemScalingRules`. Template parsing,
 layout, green modified values, saved slider state and dynamic-card refresh stay
-in `itemlevelslider.js`. ClassSlotEquip continues to consume the same module.
+in `itemlevelslider.js`. ClassSlotEquip uses one list control to update the
+populated numeric cells with this module. The Equipment By Class hover link
+passes its source table to the preview hook so the card follows the list
+level. Other transient previews remain at +0.
 The engine and rules ship as files. The optional `Neg` flag also requires the
 [database template updates](../../PROJECT.md#item-mote-penalties).
 
