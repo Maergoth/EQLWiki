@@ -13,7 +13,7 @@ final class EquipmentComparison {
 		// Reads only from pages the builder already opened. Share a base between
 		// all builds, slots and filters, invalidated as soon as the text changes.
 		try {
-			$key = $this->cache->makeKey( 'eql-equipment-base', 'v2', sha1( $source . "\0" . $block ) );
+			$key = $this->cache->makeKey( 'eql-equipment-base', 'v3', sha1( $source . "\0" . $block ) );
 			$base = $this->cache->get( $key );
 		} catch ( Throwable $error ) {
 			$key = null;
