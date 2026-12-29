@@ -637,6 +637,9 @@
 				// Render the normal equipment immediately. Complete comparison before
 				// tablesorter reads the header and before the slider changes the DOM.
 				results.innerHTML = html;
+				if ( typeof eqlEquipmentComparison !== 'undefined' ) {
+					eqlEquipmentComparison.filterRows( results );
+				}
 				results.classList.add( 'eql-equipment-builder-results-ready' );
 				delete results.dataset.eqlLoading;
 				setStatus( '', false );

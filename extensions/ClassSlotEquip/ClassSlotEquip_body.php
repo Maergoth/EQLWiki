@@ -1085,7 +1085,7 @@ class ClassSlotEquip extends SpecialPage {
 			->getConnection( DB_REPLICA );
 
 		$aTables = array( 'page' );
-		$aFields = array( 'page_namespace', 'page_title' );
+		$aFields = array( 'page_id', 'page_namespace', 'page_title' );
 		$aWhere = array(
 			'page_namespace' => NS_MAIN,
 			'page_is_redirect' => 0
@@ -1175,7 +1175,32 @@ class ClassSlotEquip extends SpecialPage {
 		);
 	}
 
-	private function buildEquipmentListWikitext( $classes, $slot, $stat = '', $weaponType = '', $comparison = null ) {
+	/** Use actual item categories, including those set by templates, for guests and comparisons alike. */
+	private function equipmentEras( array $rows ): array {
+		$ids = array_column( $rows, 'page_id' );
+		if ( !$ids ) { return []; }
+		require_once __DIR__ . '/EquipmentBase.php';
+		$db = \MediaWiki\MediaWikiServices::getInstance()->getConnectionProvider()->getReplicaDatabase();
+		$eras = [];
+		foreach ( array_chunk( $ids, 1500 ) as $batch ) {
+			$links = $db->newSelectQueryBuilder()
+				->select( [ 'cl_from', 'lt_title' ] )
+				->from( 'categorylinks' )
+				->join( 'linktarget', null, 'cl_target_id = lt_id' )
+				->where( [ 'cl_from' => $batch, 'lt_namespace' => NS_CATEGORY ] )
+				->caller( __METHOD__ )->fetchResultSet();
+			$categories = [];
+			foreach ( $links as $link ) {
+				$categories[$link->cl_from][] = $link->lt_title;
+			}
+			foreach ( $categories as $id => $markers ) {
+				$eras[$id] = EquipmentBase::eraKeys( $markers );
+			}
+		}
+		return $eras;
+	}
+
+	private function buildEquipmentListWikitext( $classes, $slot, $stat = '', $weaponType = '', $comparison = null, $builder = false ) {
 		/*
 		 * Equipment builder behavior:
 		 * - Slot is always required.
@@ -1217,6 +1242,7 @@ class ClassSlotEquip extends SpecialPage {
 		}
 
 		$rows = array_values( $rowMap );
+		$eras = $builder ? $this->equipmentEras( $rows ) : [];
 
 		usort( $rows, function ( $a, $b ) {
 			return strcasecmp( $a->page_title, $b->page_title );
@@ -1271,7 +1297,8 @@ class ClassSlotEquip extends SpecialPage {
 			}
 
 			// Rank the whole slot before narrowing the displayed list by stat or skill.
-			$itemId = $comparison ? $comparison->add( $titleText, $statsBlock, $templateText ) : null;
+			$keys = $eras[$row->page_id ?? 0] ?? [];
+			$itemId = $comparison ? $comparison->add( $titleText, $statsBlock, $templateText, $keys ) : null;
 			$statValues = $this->extractStatValues( $statsBlock );
 			$itemEffects = null;
 
@@ -1317,6 +1344,11 @@ class ClassSlotEquip extends SpecialPage {
 			}
 
 			$rowId = $itemId === null ? '' : " data-eql-base-id='{$itemId}'";
+			if ( $builder || $comparison ) {
+				// Only normalized allowlisted era keys. Never infer an item's era from a linked effect.
+				$keys = $comparison ? $comparison->eraKeys( $itemId, $keys ) : $keys;
+				$rowId .= " data-eql-equipment-eras='" . implode( ' ', $keys ) . "'";
+			}
 			$rowOutput = "\n<tr class='eql-equipment-item-row'{$rowId}>";
 			$rowOutput .= "<td class='eql-equipment-item-cell'>{{:" . $titleText . "}}\n</td>";
 			$effectColumnIndex = $damageInfo !== null ? 1 : 0;
@@ -1465,7 +1497,7 @@ class ClassSlotEquip extends SpecialPage {
 				\MediaWiki\MediaWikiServices::getInstance()->getLocalServerObjectCache()
 			);
 		}
-		$wikitext = $this->buildEquipmentListWikitext( $classes, $slot, $stat, $weaponType, $comparison );
+		$wikitext = $this->buildEquipmentListWikitext( $classes, $slot, $stat, $weaponType, $comparison, true );
 		echo $this->parseWikitextToHtml( $wikitext );
 		if ( $comparison && $wikitext !== 'No items found.' ) {
 			echo $comparison->render();

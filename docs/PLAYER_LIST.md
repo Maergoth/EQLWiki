@@ -119,9 +119,12 @@ Effects, stat caps and buffs are outside the estimate.
 
 Orange marks every outcome at least 95% of the top slot score, including
 keeping the worn item. Required-stat and damage filters never promote an item.
-An item outside the current era cannot earn an upgrade or best-in-slot label.
-The comparison reads top-level markers such as `{{Velious Era}}` and
-`{{Era|Velious}}` as well as direct categories.
+On Equipment By Class, **Out of Era Filter → Off** includes all eras.
+**On**, **Outline** and **Hide** show and rank only in-era items. Switching
+modes recalculates the best-in-slot cutoff without changing the percentage for
+a given swap. The item’s categories and top-level markers such as
+`{{Velious Era}}` and `{{Era|Velious}}` determine the era. A linked spell or
+drop source has no effect on the item’s eligibility.
 A virtual weapon grouping cannot prove a slot-wide best and only shows the
 change. Grey means within 5% of your current score in either direction.
 Green starts above 5%, blue at 15% and purple at 35%. Orange takes priority.

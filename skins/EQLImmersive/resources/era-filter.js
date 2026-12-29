@@ -332,6 +332,13 @@
 			var j;
 			var target;
 
+			// The builder filters on the item itself in every active mode.
+			// An out-of-era linked spell or source must not hide another item.
+			if ( row.hasAttribute( 'data-eql-equipment-eras' ) &&
+				row.closest( '#eql-equipment-builder-results' ) ) {
+				return false;
+			}
+
 			if ( !table || isOuterCollapsibleWrapperRow( row, table ) ) {
 				return false;
 			}
