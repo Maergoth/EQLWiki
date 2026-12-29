@@ -9,7 +9,7 @@ final class EquipmentComparison {
 
 	public function __construct( private $cache ) {}
 
-	public function add( string $title, string $block, string $source ): int {
+	public function add( string $title, string $block, string $source, array $categoryKeys = [] ): int {
 		// Reads only from pages the builder already opened. Share a base between
 		// all builds, slots and filters, invalidated as soon as the text changes.
 		try {
@@ -29,9 +29,18 @@ final class EquipmentComparison {
 				}
 			}
 		}
+		// Categories can change through templates without editing the item.
+		// Merge them after the source cache read and never cache the merged result.
+		if ( $base && $categoryKeys ) {
+			$base['eraKeys'] = array_values( array_unique( array_merge( $base['eraKeys'], $categoryKeys ) ) );
+		}
 		$id = count( $this->items );
 		$this->items[] = [ $title, $base ];
 		return $id;
+	}
+
+	public function eraKeys( int $id, array $fallback ): array {
+		return $this->items[$id][1]['eraKeys'] ?? $fallback;
 	}
 
 	/** Outside the wikitext parser. No transclusions or user-supplied markup. */

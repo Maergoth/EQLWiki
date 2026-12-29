@@ -10,8 +10,8 @@ const read = file => fs.readFileSync( path.join( __dirname, '..', file ), 'utf8'
 const script = file => read( 'extensions/ClassSlotEquip/' + file + '.js' );
 const tick = () => new Promise( resolve => setImmediate( resolve ) );
 const waits = async () => { await tick(); await tick(); };
-const fixture = ( items, slot = 'Head', stat = '' ) =>
-	execFileSync( 'php', [ path.join( __dirname, 'fixture-class-slot-equip.php' ), 'compare', slot, stat ],
+const fixture = ( items, slot = 'Head', stat = '', mode = 'compare' ) =>
+	execFileSync( 'php', [ path.join( __dirname, 'fixture-class-slot-equip.php' ), mode, slot, stat ],
 		{ input: JSON.stringify( items ), encoding: 'utf8' } ).replace( /\{\{:([^}]+)\}\}/g, ( _, name ) =>
 		'<div class="itemtopbg">' + name + '</div><div class="itembg"><div class="itemdata">' +
 		( items[ name ].block || items[ name ] ) + '</div></div><div class="itembotbg"></div>' );
@@ -28,9 +28,14 @@ const items = { Old: head( 100 ), Equal: head( 100 ), Slight: head( 101 ), Best:
 	Tied: head( 102 ), Lower: head( 88 ), Restricted: head( 200 ) + '<br>Race: IKS',
 	Future: { prefix: '{{Velious Era}}', block: head( 2000 ) },
 	Revamp: { prefix: '{{Warrens/Fear/Hate Revamp Era}}', block: head( 2000 ) },
+	CategoryOnly: { category: 'Velious Era', block: head( 2000 ) },
 	Unknown: 'Unidentified', TooHigh: head( 500 ) + '<br>Required level of 61' };
 const html = fixture( items );
+const ordinary = fixture( items, 'Head', '', 'guest' );
 const filtered = fixture( { Tiny: head( 99 ) + '<br>STR: +1', Huge: head( 350 ) }, 'Head', 'STR' );
+const eraSubset = fixture( { Best: head( 100 ) + '<br>STR: +1',
+	Future: { category: 'Velious Era', block: head( 2000 ) + '<br>STR: +1' },
+	OutsideStat: { category: 'Velious Era', block: head( 4000 ) } }, 'Head', 'STR' );
 const sheet = { id: '1:0000000000000001', name: 'Example', server: 'Test', classes: [ 'WAR', 'CLR' ],
 	level: 60, race: 'Human' };
 const base = ( hp, slot = 'HEAD' ) => ( { slots: [ slot ], classes: [ 'ALL' ], stats: { HP: hp } } );
@@ -67,6 +72,9 @@ async function context( { guest, noSheet, delayed, more, failed } = {} ) {
 				return { eqlplayers: { characters: profiles } };
 			}
 			async post( params ) {
+				if ( params.action === 'eqlmetadata' ) {
+					return { eqlmetadata: { pages: params.titles.split( '|' ).map( title => ( { title, outOfEra: false } ) ) } };
+				}
 				calls.push( params.action );
 				assert.equal( params.basegear, 1 ); assert.equal( params.titles, 'Old' );
 				if ( failed ) { throw new Error( 'offline' ); }
@@ -80,7 +88,7 @@ async function context( { guest, noSheet, delayed, more, failed } = {} ) {
 	};
 	window.fetch = async url => {
 		calls.push( url );
-		return { ok: true, text: async () => url.includes( '&compare=1' ) ? response : '<p>No comparisons</p>' };
+		return { ok: true, text: async () => url.includes( '&compare=1' ) ? response : ordinary };
 	};
 	window.eval( read( 'resources/lib/jquery/jquery.js' ) );
 	window.eval( read( 'resources/src/jquery.tablesorter/jquery.tablesorter.js' ) );
@@ -90,10 +98,89 @@ async function context( { guest, noSheet, delayed, more, failed } = {} ) {
 	await waits();
 	const $ = id => window.document.getElementById( 'eql-equipment-' + id );
 	const search = async () => { $( 'search-button' ).click(); await waits(); };
-	const cell = name => Array.from( window.document.querySelectorAll( '.eql-equipment-item-row' ) )
-		.find( tr => tr.cells[ 0 ].querySelector( '.itemtopbg' ).textContent === name ).cells[ 1 ];
-	return { window, engine, config, $, calls, cell, search, equipment,
+	const row = name => Array.from( window.document.querySelectorAll( '.eql-equipment-item-row' ) )
+		.find( tr => tr.cells[ 0 ].querySelector( '.itemtopbg' ).textContent === name );
+	const cell = name => row( name ).cells[ 1 ];
+	return { window, engine, config, $, calls, row, cell, search, equipment,
 		weights: w => { weights = w; }, worn: n => { wornHP = n; }, supply: s => { response = s; }, finish: () => finish(), close: () => window.close() };
+}
+
+// Load the real Immersive toggle after the table so both module orders matter.
+async function eraButton( { window } ) {
+	const { document } = window;
+	document.body.classList.add( 'skin-eqlimmersive' );
+	document.body.insertAdjacentHTML( 'afterbegin', '<div class="vector-header-end"></div>' );
+	window.eval( read( 'skins/EQLImmersive/resources/era-filter.js' ) );
+	await new Promise( resolve => window.requestAnimationFrame( resolve ) );
+	const button = document.getElementById( 'eql-era-filter-toggle' );
+	assert.ok( button );
+	return async mode => {
+		button.click();
+		await new Promise( resolve => window.requestAnimationFrame( resolve ) );
+		await waits();
+		assert.equal( window.eqlEraFilter.getMode(), mode );
+		assert.ok( document.body.classList.contains( 'eql-era-filter-' + mode ) );
+	};
+}
+
+async function checkEraCycle( p, compare ) {
+	const { row, cell, calls } = p;
+	const table = row( 'Best' ).closest( 'table' );
+	const before = calls.length;
+	// The skin's normal Hide mode hides an entire row for a marked link. An
+	// equipment row must follow its own era even if a linked effect is later.
+	row( 'Best' ).lastElementChild.insertAdjacentHTML( 'beforeend',
+		'<a class="eql-era-out-link">Future spell</a>' );
+	const check = mode => {
+		const active = mode !== 'off';
+		assert.equal( row( 'Best' ).closest( 'table' ), table );
+		assert.equal( row( 'Best' ).hidden, false );
+		assert.ok( !row( 'Best' ).classList.contains( 'eql-era-hidden-row' ) );
+		for ( const name of [ 'Future', 'Revamp', 'CategoryOnly' ] ) {
+			assert.equal( row( name ).hidden, active, name + ' in ' + mode );
+			if ( compare && !active ) {
+				assert.equal( cell( name ).textContent, '+1900%Best in slot' );
+				assert.ok( cell( name ).classList.contains( 'eql-gear-best' ) );
+			}
+		}
+		if ( compare ) {
+			assert.equal( cell( 'Best' ).textContent, active ? '+2%Best in slot' : '+2%' );
+			assert.equal( cell( 'Best' ).classList.contains( 'eql-gear-best' ), active );
+			assert.equal( table.querySelectorAll( 'th' ).length, row( 'Best' ).cells.length );
+		} else {
+			assert.equal( table.querySelector( '.eql-gear-gain' ), null );
+			assert.equal( row( 'Future' ).dataset.eqlEquipmentEras, 'velious' );
+		}
+	};
+	check( 'default' );
+	const click = await eraButton( p );
+	for ( const mode of [ 'outline', 'hide', 'off', 'on' ] ) {
+		await click( mode );
+		check( mode );
+	}
+	assert.equal( calls.length, before, 'Changing era reuses the rendered items and comparison.' );
+}
+
+async function checkEraSubset() {
+	const p = await context();
+	const click = await eraButton( p );
+	p.supply( eraSubset ); p.$( 'slot' ).value = 'Head'; p.$( 'stat' ).value = 'STR';
+	await p.search();
+	assert.equal( p.row( 'OutsideStat' ), undefined );
+	assert.equal( p.row( 'Future' ).hidden, true );
+	assert.ok( p.cell( 'Best' ).classList.contains( 'eql-gear-best' ) );
+	const gain = p.cell( 'Best' ).dataset.sortValue;
+	for ( const mode of [ 'outline', 'hide', 'off' ] ) { await click( mode ); }
+	assert.equal( p.row( 'Future' ).hidden, false );
+	// The best unfiltered item is in the slot pool, outside the STR results.
+	assert.equal( p.row( 'OutsideStat' ), undefined );
+	assert.ok( !p.cell( 'Future' ).classList.contains( 'eql-gear-best' ) );
+	assert.ok( !p.cell( 'Best' ).classList.contains( 'eql-gear-best' ) );
+	assert.equal( p.cell( 'Best' ).dataset.sortValue, gain );
+	await click( 'on' );
+	assert.ok( p.cell( 'Best' ).classList.contains( 'eql-gear-best' ) );
+	assert.equal( p.cell( 'Best' ).dataset.sortValue, gain );
+	p.close();
 }
 
 async function run() {
@@ -118,6 +205,7 @@ async function run() {
 	slider.value = slider.max; slider.dispatchEvent( new window.Event( 'input', { bubbles: true } ) );
 	await new Promise( resolve => window.requestAnimationFrame( resolve ) );
 	assert.equal( cell( 'Best' ).textContent, '+2%Best in slot' );
+	await checkEraCycle( p, true );
 	p.supply( filtered ); $( 'stat' ).value = 'STR'; await p.search();
 	assert.match( cell( 'Tiny' ).textContent, /%$/ );
 	assert.equal( p.calls.filter( x => x === 'eqlcharactereffects' ).length, 2 );
@@ -159,14 +247,29 @@ async function run() {
 	assert.doesNotMatch( p.calls.at( -1 ), /compare=/ );
 	p.close();
 
+	await checkEraSubset();
 	for ( const options of [ { guest: true }, { noSheet: true } ] ) {
 		p = await context( options );
 		assert.equal( p.$( 'compare' ), null );
 		p.$( 'class-a' ).value = 'Wizard'; await p.search();
 		assert.doesNotMatch( p.calls.at( -1 ), /compare=/ );
 		assert.equal( p.calls.length, options.guest ? 1 : 2 );
+		await checkEraCycle( p, false );
 		p.close();
 	}
+	p = await context( { delayed: true } );
+	const click = await eraButton( p );
+	p.$( 'slot' ).value = 'Head'; await p.search();
+	assert.equal( p.row( 'Future' ).hidden, true );
+	for ( const mode of [ 'outline', 'hide', 'off' ] ) { await click( mode ); }
+	assert.equal( p.row( 'Future' ).hidden, false );
+	p.finish(); await waits();
+	assert.equal( p.cell( 'Future' ).textContent, '+1900%Best in slot' );
+	assert.equal( p.cell( 'Best' ).textContent, '+2%' );
+	await click( 'on' );
+	assert.equal( p.row( 'Future' ).hidden, true );
+	assert.equal( p.cell( 'Best' ).textContent, '+2%Best in slot' );
+	p.close();
 	p = await context();
 	const finger = p.equipment.find( e => e.slot === 'Left finger' );
 	p.equipment.find( e => e.slot === 'Head' ).title = null;
@@ -197,6 +300,6 @@ async function run() {
 		assert.ok( p.window.document.querySelector( '.eql-equipment-item-row' ) );
 		p.close();
 	}
-	console.log( 'Equipment comparison passed: server projection, profiles, ranking, filters, sort, tier independence, fallback and account isolation.' );
+	console.log( 'Equipment comparison passed: server projection, profiles, ranking, Immersive era toggles, filters, sort, tier independence, fallback and account isolation.' );
 }
 run().catch( error => { console.error( error ); process.exitCode = 1; } );

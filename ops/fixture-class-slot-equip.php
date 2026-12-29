@@ -18,9 +18,35 @@ namespace MediaWiki {
 		public function getConnection( $role ) { return $this; }
 		public function addQuotes( $value ) { return "'$value'"; }
 		public function select() {
+			$id = 0;
 			foreach ( self::$items as $name => $stats ) {
-				yield (object)[ 'page_namespace' => NS_MAIN, 'page_title' => $name ];
+				yield (object)[ 'page_id' => ++$id, 'page_namespace' => NS_MAIN, 'page_title' => $name ];
 			}
+		}
+		public function getConnectionProvider() { return $this; }
+		public function getReplicaDatabase() { return $this; }
+		public function newSelectQueryBuilder() {
+			return new class {
+				private array $ids;
+				public function select( $columns ) { return $this; }
+				public function from( $table ) { return $this; }
+				public function join( $table, $alias, $condition ) { return $this; }
+				public function where( $conditions ) { $this->ids = $conditions['cl_from']; return $this; }
+				public function caller( $name ) { return $this; }
+				public function fetchResultSet() {
+					$items = array_values( MediaWikiServices::$items );
+					foreach ( $this->ids as $id ) {
+						$stats = $items[$id - 1];
+						$category = $stats['category'] ?? null;
+						if ( !$category && preg_match( '/^\{\{([^{}]+ Era)\}\}$/', $stats['prefix'] ?? '', $m ) ) {
+							$category = $m[1];
+						}
+						if ( $category ) {
+							yield (object)[ 'cl_from' => $id, 'lt_title' => str_replace( ' ', '_', $category ) ];
+						}
+					}
+				}
+			};
 		}
 		public function getWikiPageFactory() { return $this; }
 		public function newFromTitle( $title ) {
@@ -42,12 +68,17 @@ namespace {
 	}
 	const DB_REPLICA = 1;
 	const NS_MAIN = 0;
+	const NS_CATEGORY = 14;
 	class SpecialPage {
 		public function __construct( $name ) {}
 	}
 	require __DIR__ . '/../extensions/ClassSlotEquip/ClassSlotEquip_body.php';
 	\MediaWiki\MediaWikiServices::$items = json_decode( stream_get_contents( STDIN ), true, 512, JSON_THROW_ON_ERROR );
 	$render = new ReflectionMethod( ClassSlotEquip::class, 'buildEquipmentListWikitext' );
+	if ( ( $argv[1] ?? '' ) === 'guest' ) {
+		echo $render->invoke( new ClassSlotEquip(), [ 'Warrior' ], $argv[2] ?? 'Head', $argv[3] ?? '', '', null, true );
+		exit;
+	}
 	if ( ( $argv[1] ?? '' ) !== 'compare' ) {
 		echo $render->invoke( new ClassSlotEquip(), [ 'Warrior' ], 'Any' );
 		exit;
@@ -59,6 +90,6 @@ namespace {
 		public function get( $key ) { return $this->data[$key] ?? false; }
 		public function set( $key, $value, $ttl ) { $this->data[$key] = $value; }
 	} );
-	echo $render->invoke( new ClassSlotEquip(), [ 'Warrior' ], $argv[2] ?? 'Head', $argv[3] ?? '', '', $comparison );
+	echo $render->invoke( new ClassSlotEquip(), [ 'Warrior' ], $argv[2] ?? 'Head', $argv[3] ?? '', '', $comparison, true );
 	echo $comparison->render();
 }
