@@ -550,8 +550,11 @@ checks](CHARACTER_SHEETS.md); Git deployment does not publish the templates.
 When comparing, `Special:ClassSlotEquip?eqlBuilder=1&compare=1` projects literal +0
 equipment from the same article reads used for the table. Standalone era
 templates, explicit Era parameters and direct categories identify gated items.
-The response carries
-only candidate facts. A numeric row ID joins them to the existing item rows.
+The builder also reads the item pages' categories in batches, including template
+categories. Each row carries its own era keys even for guest searches. The
+Immersive control hides out-of-era equipment for On, Outline and Hide. Off
+restores the full list. The comparison reranks on the same switch. A numeric
+row ID joins the public candidate facts to the existing item rows.
 The server-local cache key includes the parser version, article source and stats
 block. A changed stat, era or availability note produces a fresh lookup on the
 next search. The one-day lifetime reclaims unused entries. A missing cache

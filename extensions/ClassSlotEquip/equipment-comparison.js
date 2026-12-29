@@ -18,13 +18,73 @@ var eqlEquipmentComparison = ( function () {
 		return Object.assign( {}, base, { name: title, wikiTitle: title } );
 	}
 
-	// The Wiki's Any filter searches all normal slots. Universal slots still
-	// contribute to worn haste and lore, but are not alternate destinations.
-	function rank( engine, profile, worn, records, classes, slotName, policy ) {
+	var tables = new WeakMap(), observer;
+
+	function filtering() {
+		var classes = document.body.classList;
+		if ( classes.contains( 'eql-era-filter-off' ) ) { return false; }
+		if ( [ 'on', 'outline', 'hide' ].some( function ( mode ) {
+			return classes.contains( 'eql-era-filter-' + mode );
+		} ) ) { return true; }
+		if ( window.eqlEraFilter && window.eqlEraFilter.getMode ) {
+			return window.eqlEraFilter.getMode() !== 'off';
+		}
+		// Immersive defaults to On. Other skins without the control show all eras.
+		return classes.contains( 'skin-eqlimmersive' ) || !mw.config.get( 'skin' );
+	}
+
+	function excludedKeys() {
 		var out = mw.config.get( 'wgEQLEraOutKeys', [] ) || [];
 		var excluded = new Set( out.map( function ( key ) { return String( key ).toLowerCase(); } ) );
 		// The live PageEra setting and the older category key spell this differently.
 		if ( excluded.has( 'warrensfearhaterevamp' ) ) { excluded.add( 'warrensfearhatererevamp' ); }
+		return excluded;
+	}
+
+	// Body classes reflect the live skin control even when preferences cannot
+	// be stored. Keep no reference to replaced tables or their character data.
+	function filterRows( results ) {
+		var table = results.querySelector( 'table.eoTable' );
+		if ( !table ) { return null; }
+		if ( tables.has( table ) ) { return tables.get( table ); }
+		var view = { active: null, excluded: excludedKeys() };
+		var rows = table.querySelectorAll( 'tr[data-eql-equipment-eras]' );
+		var future = Array.from( rows ).filter( function ( row ) {
+			return row.dataset.eqlEquipmentEras.split( ' ' ).some( function ( key ) { return view.excluded.has( key ); } );
+		} );
+		var empty;
+		if ( rows.length && rows.length === future.length ) {
+			empty = document.createElement( 'p' );
+			empty.setAttribute( 'role', 'status' );
+			empty.textContent = 'No matching items in the current era.';
+			table.before( empty );
+		}
+		view.update = function () {
+			var active = filtering();
+			if ( active === view.active ) { return; }
+			view.active = active;
+			if ( empty ) { empty.hidden = !active; table.hidden = active; }
+			future.forEach( function ( row ) { row.hidden = active; } );
+			if ( view.rerank ) { view.rerank(); }
+		};
+		tables.set( table, view );
+		table.dataset.eqlEraTable = '1';
+		view.update();
+		if ( !observer ) {
+			observer = new MutationObserver( function () {
+				document.querySelectorAll( 'table[data-eql-era-table]' ).forEach( function ( current ) {
+					var entry = tables.get( current );
+					if ( entry ) { entry.update(); }
+				} );
+			} );
+			observer.observe( document.body, { attributes: true, attributeFilter: [ 'class' ] } );
+		}
+		return view;
+	}
+
+	// The Wiki's Any filter searches all normal slots. Universal slots still
+	// contribute to worn haste and lore, but are not alternate destinations.
+	function rank( engine, profile, worn, records, classes, slotName, policy, excluded ) {
 		var slotKind = slotName === 'Fingers' ? 'FINGER' : slotName.toUpperCase();
 		var virtual = [ 'One-Handed', 'Two-Handed', 'Bard Instrument' ].indexOf( slotName ) !== -1;
 		var byName = new Map(), byPosition = new Map(), candidates = new Set();
@@ -34,6 +94,9 @@ var eqlEquipmentComparison = ( function () {
 				if ( ( item.eraKeys || [] ).some( function ( key ) { return excluded.has( key ); } ) ) {
 					item.unavailable = true;
 				}
+				// PageEra controls each gate independently. A desktop expansion
+				// ceiling could reject an open sub-era or Unknown with the filter Off.
+				if ( !excluded.size || ( item.eraKeys || [] ).length ) { delete item.era; }
 				byName.set( pair[ 0 ], item );
 				candidates.add( pair[ 0 ] );
 			}
@@ -136,7 +199,12 @@ var eqlEquipmentComparison = ( function () {
 		var table = results.querySelector( 'table.eoTable' );
 		if ( !table || !table.rows.length || !data || !data.sameUser() ) { return; }
 		var records = JSON.parse( source );
-		var winners = rank( data.engine, data.profile, data.worn, records, data.classes, state.slot, data.policy );
+		var view = filterRows( results );
+		function winnersForView() {
+			return rank( data.engine, data.profile, data.worn, records, data.classes, state.slot, data.policy,
+				view.active ? view.excluded : new Set() );
+		}
+		var winners = winnersForView();
 		var link = document.getElementById( 'eql-gear-weights' );
 		if ( link ) {
 			link.textContent = data.policy ? 'Stat weights' : 'Default weights';
@@ -149,13 +217,30 @@ var eqlEquipmentComparison = ( function () {
 		header.scope = 'col';
 		header.title = 'Estimated change at +0 vs ' + data.profile.name + '. Orange is within 5% of the best slot score before filters. Grey is within 5% of your gear.';
 		table.rows[ 0 ].cells[ 0 ].after( header );
+		var cells = [];
 		table.querySelectorAll( 'tr.eql-equipment-item-row[data-eql-base-id]' ).forEach( function ( tr ) {
 			var pair = records[ Number( tr.dataset.eqlBaseId ) ];
 			var cell = document.createElement( 'td' );
+			var name = pair && pair[ 0 ];
 			cell.className = 'eql-gear-gain';
-			showGain( cell, pair && winners.get( pair[ 0 ] ), data.engine );
+			showGain( cell, winners.get( name ), data.engine );
 			tr.cells[ 0 ].after( cell );
+			cells.push( { cell: cell, name: name } );
 		} );
+		view.rerank = function () {
+			if ( !data.sameUser() || !table.isConnected ) { return; }
+			var next = winnersForView();
+			cells.forEach( function ( entry ) {
+				var previous = winners.get( entry.name ), row = next.get( entry.name );
+				if ( ( previous && previous.band ) === ( row && row.band ) ) { return; }
+				entry.cell.replaceChildren();
+				entry.cell.className = 'eql-gear-gain';
+				showGain( entry.cell, row, data.engine );
+			} );
+			winners = next;
+			var sorter = window.jQuery && window.jQuery( table ).data( 'tablesorter' );
+			if ( sorter && sorter.sort && table.querySelector( 'th.headerSortUp, th.headerSortDown' ) ) { sorter.sort(); }
+		};
 	}
 
 	function attach( env ) {
@@ -264,5 +349,5 @@ var eqlEquipmentComparison = ( function () {
 		ready.then( function () { pending = false; } );
 		return { prepare: prepare };
 	}
-	return { attach: attach, decorate: decorate };
+	return { attach: attach, decorate: decorate, filterRows: filterRows };
 }() );

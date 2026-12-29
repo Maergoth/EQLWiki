@@ -57,7 +57,7 @@ final class EquipmentBase {
 		'Unknown' => [ 'unknown' ], 'Classic' => [ 'classic' ],
 	];
 
-	private static function eraKeys( array $markers ): array {
+	public static function eraKeys( array $markers ): array {
 		$known = array_merge( [ 'temple', 'fearhaterevamp' ], ...array_values( self::ERAS ) );
 		$keys = [];
 		foreach ( $markers as $value ) {

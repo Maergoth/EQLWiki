@@ -403,6 +403,12 @@ validation, anonymous reads and the JSON revision against the article. Update th
 the first command without `--check` and review the diff. Bump the local
 cache version in `EquipmentComparison.php` if the parser contract changes.
 
+Test the Immersive era toggle with a guest search and an uploaded character.
+Off should restore every era, including items hidden by the other modes.
+On, Outline and Hide should share one eligible pool. Switching in place
+should leave the current slider and sort intact. Check that a superior
+out-of-era item changes orange badges only when the filter is Off.
+
 ```sh
 node ops/sync-equipment-scores.cjs ../EQL-EOZ --check
 php ops/test-equipment-cache.php
