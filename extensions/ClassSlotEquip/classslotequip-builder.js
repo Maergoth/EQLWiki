@@ -274,6 +274,7 @@
 		}
 
 		status.textContent = text || '';
+		status.hidden = !text;
 		status.classList.toggle( 'eql-equipment-builder-status-error', !!isError );
 	}
 
@@ -343,225 +344,22 @@
 
 	function resetListLevelControl() {
 		var control = document.getElementById( 'eql-equipment-list-level-control' );
-		var results = document.getElementById( 'eql-equipment-builder-results' );
-
 		if ( control ) {
 			control.innerHTML = '';
 			control.hidden = true;
 		}
-
-		if ( results ) {
-			delete results.dataset.eqlListSliderReady;
-		}
-	}
-
-	function copyScaledStatsToTable( results ) {
-		if ( !results ) {
-			return;
-		}
-
-		Array.prototype.forEach.call(
-			results.querySelectorAll( '.eql-equipment-item-row' ),
-			function ( row ) {
-				var itemCell = row.querySelector( '.eql-equipment-item-cell' );
-
-				if ( !itemCell ) {
-					return;
-				}
-
-				Array.prototype.forEach.call(
-					row.querySelectorAll( '.eql-equipment-scaled-cell[data-eql-stat]' ),
-					function ( cell ) {
-						var statKey = cell.getAttribute( 'data-eql-stat' );
-						var source = itemCell.querySelector(
-							'.ils-stat[data-ils-stat="' + statKey + '"]'
-						);
-						var modified;
-
-						if ( !source ) {
-							return;
-						}
-
-						modified = source.classList.contains( 'ils-modified' );
-
-						if ( statKey === 'DMG' ) {
-							var delay = parseFloat( cell.getAttribute( 'data-eql-delay' ) );
-							var damage = parseFloat(
-								source.getAttribute( 'data-ils-current-value' ) ||
-								source.textContent
-							);
-
-							if ( Number.isFinite( delay ) && delay > 0 && Number.isFinite( damage ) ) {
-								var ratioValue = damage / delay;
-								var ratio = document.createElement( 'span' );
-								var values = document.createElement( 'span' );
-
-								cell.setAttribute( 'data-sort-value', ratioValue );
-								// MediaWiki tablesorter reads jQuery's cached value after the first sort.
-								if ( window.jQuery ) {
-									jQuery( cell ).data( 'sortValue', ratioValue );
-								}
-								ratio.className = 'ddb';
-								ratio.textContent = '(' + Number( ratioValue.toFixed( 3 ) ) + ') ';
-								values.textContent = source.textContent + ' / ' + delay;
-
-								cell.textContent = '';
-								cell.appendChild( ratio );
-								cell.appendChild( values );
-							}
-						} else {
-							cell.textContent = source.querySelector( '.ils-amp-bonus' ) ?
-								source.getAttribute( 'data-ils-current-value' ) : source.textContent;
-						}
-
-						cell.classList.toggle( 'ils-modified', modified );
-					}
-				);
-			}
-		);
-	}
-
-	function setupListLevelSlider( results ) {
-		var control = document.getElementById( 'eql-equipment-list-level-control' );
-		var sliderContainers;
-		var masterContainer;
-		var masterSlider;
-		var framePending = false;
-
-		if ( !results || !control ) {
-			return;
-		}
-
-		if ( results.dataset.eqlListSliderReady === '1' ) {
-			copyScaledStatsToTable( results );
-			return;
-		}
-
-		sliderContainers = results.querySelectorAll(
-			'.eql-equipment-item-cell .ils-slider-container'
-		);
-
-		if ( sliderContainers.length === 0 ) {
-			return;
-		}
-
-		masterContainer = sliderContainers[0];
-		masterSlider = masterContainer.querySelector( '.ils-slider' );
-
-		if ( !masterSlider ) {
-			return;
-		}
-
-		control.innerHTML = '';
-		control.appendChild( masterContainer );
-		control.hidden = false;
-		control.classList.add( 'eql-equipment-list-level-control-ready' );
-		masterContainer.classList.add( 'eql-equipment-list-level-master' );
-		results.dataset.eqlListSliderReady = '1';
-
-		function syncSlidersAndTable() {
-			var masterValue = masterSlider.value;
-
-			Array.prototype.forEach.call(
-				results.querySelectorAll( '.ils-slider-container .ils-slider' ),
-				function ( slider ) {
-					if ( slider.value !== masterValue ) {
-						slider.value = masterValue;
-					}
-
-					slider.dispatchEvent( new Event( 'input', { bubbles: true } ) );
-				}
-			);
-
-			copyScaledStatsToTable( results );
-			framePending = false;
-		}
-
-		function scheduleSync() {
-			if ( framePending ) {
-				return;
-			}
-
-			framePending = true;
-
-			if ( window.requestAnimationFrame ) {
-				window.requestAnimationFrame( syncSlidersAndTable );
-			} else {
-				window.setTimeout( syncSlidersAndTable, 0 );
-			}
-		}
-
-		masterSlider.addEventListener( 'input', scheduleSync );
-		var masterAmplified = masterContainer.querySelector( '.ils-amplified' );
-		if ( masterAmplified ) {
-			masterAmplified.addEventListener( 'change', function () {
-				Array.prototype.forEach.call( results.querySelectorAll( '.ils-amplified' ), function ( checkbox ) {
-					checkbox.checked = masterAmplified.checked;
-				} );
-				scheduleSync();
-			} );
-		}
-
-		Array.prototype.forEach.call(
-			masterContainer.querySelectorAll( '.ils-step-button' ),
-			function ( button ) {
-				button.addEventListener( 'click', scheduleSync );
-			}
-		);
-
-		copyScaledStatsToTable( results );
-	}
-
-	function refreshDynamicEnhancements( results ) {
-		if ( !results ) {
-			return;
-		}
-
-		/*
-		 * Tell MediaWiki that AJAX-loaded page content was inserted.
-		 * This is what many MW scripts use to re-process new content.
-		 */
-		if ( window.mw && mw.hook && window.jQuery ) {
-			mw.hook( 'wikipage.content' ).fire( jQuery( results ) );
-		}
-
-		/*
-		 * Direct optional EQL refresh calls.
-		 * These are intentionally guarded so this builder does not hard-depend
-		 * on either script.
-		 */
-		if ( window.eqlItemLevelSliderRefresh ) {
-			window.eqlItemLevelSliderRefresh( results );
-		}
-
-		if ( window.eqlEraFilterRefresh ) {
-			window.eqlEraFilterRefresh( results );
-		}
-
-		initSortableTables( results );
-		setupListLevelSlider( results );
 	}
 
 	function scheduleEnhancements( results ) {
-		refreshDynamicEnhancements( results );
-
-		/*
-		 * Script/module order can vary. These retries catch:
-		 * - Era filter loading just after the builder result renders
-		 * - ItemLevelSlider loading after the AJAX insert
-		 * - sortable module becoming available late
-		 */
-		window.setTimeout( function () {
-			refreshDynamicEnhancements( results );
-		}, 150 );
-
-		window.setTimeout( function () {
-			refreshDynamicEnhancements( results );
-		}, 500 );
-
-		window.setTimeout( function () {
-			refreshDynamicEnhancements( results );
-		}, 1200 );
+		// One pass per response. The slider is loaded with this module.
+		if ( window.eqlEquipmentListSlider ) {
+			window.eqlEquipmentListSlider( results.querySelector( 'table.eoTable' ),
+				document.getElementById( 'eql-equipment-list-level-control' ) );
+		}
+		if ( window.mw && mw.hook && window.jQuery ) {
+			mw.hook( 'wikipage.content' ).fire( jQuery( results ) );
+		}
+		initSortableTables( results );
 	}
 
 	function loadResults( comparison ) {
@@ -874,7 +672,7 @@
 				setStatus( message, false );
 			}, { once: true } );
 		} );
-		setStatus( 'Choose your filters, then select Search.', false );
+		setStatus( '', false );
 
 		// The optional slider can load before or after this module. Its hook
 		// supplies only full class names, never a writable account preference.

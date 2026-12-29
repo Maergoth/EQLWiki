@@ -177,6 +177,10 @@ var eqlEquipmentComparison = ( function () {
 			description += '\n' + ( row.replaced.map( function ( g ) { return g.name; } ).join( ' + ' ) || 'Empty' ) +
 				' → ' + row.option.name + '\n' + signed( row.gain ) + ' points';
 			var changes = engine.upgradeChanges( row ).map( function ( stat ) {
+				if ( stat.key === 'HAND_RATING' ) {
+					return 'Combined rating ' + stat.from.toFixed( 4 ) + ' → ' + stat.to.toFixed( 4 );
+				}
+				if ( stat.key === 'EFFECT' ) { return signed( stat.points ) + ' effect bonus points'; }
 				return signed( stat.delta ) + ' ' + ( stat.key === 'RATIO' ? 'damage / delay' : engine.characterStatLabel( stat.key ) );
 			} );
 			if ( changes.length ) { description += '\n' + changes.join( ' · ' ); }
@@ -207,7 +211,6 @@ var eqlEquipmentComparison = ( function () {
 		var winners = winnersForView();
 		var link = document.getElementById( 'eql-gear-weights' );
 		if ( link ) {
-			link.textContent = data.policy ? 'Stat weights' : 'Default weights';
 			link.title = data.policy ? 'Using Stat weights revision ' + data.policy.revisionId :
 				'Community weights unavailable. Using the bundled class weights for this search.';
 		}
@@ -251,6 +254,18 @@ var eqlEquipmentComparison = ( function () {
 		var name = mw.config.get( 'wgUserName' );
 		var account = name && Number( mw.config.get( 'wgUserId' ) ) > 0 && env.sameUser();
 		var saved, select, api, profiles = [];
+		function guideLink( id, title, label ) {
+			var link = document.createElement( 'a' );
+			link.id = id;
+			link.className = 'eql-gear-hint';
+			link.href = mw.util.getUrl( title );
+			link.textContent = label;
+			env.actions.appendChild( link );
+		}
+		guideLink( 'eql-gear-weights', 'Stat_weights', 'Stat weights' );
+		function uploadLink() {
+			guideLink( 'eql-gear-upload', 'Eye_of_Zomm_(Tool)#Share_a_character', 'Upload your character with Eye of Zomm' );
+		}
 		function code( full ) { return codes[ env.names.indexOf( full ) ]; }
 		function fullNames( list ) {
 			return list.map( function ( id ) { return env.names[ codes.indexOf( id ) ]; } );
@@ -269,7 +284,10 @@ var eqlEquipmentComparison = ( function () {
 		} catch ( e ) { /* Account defaults remain optional. */ }
 		var manual = typeof saved === 'string' ? saved.split( ',' ) : [];
 		if ( valid( manual ) ) { env.apply( fullNames( manual ) ); }
-		if ( !account || !mw.Api ) { return null; }
+		if ( !account || !mw.Api ) {
+			if ( !name ) { uploadLink(); }
+			return null;
+		}
 		api = new mw.Api();
 		var identity = { assert: 'user', assertuser: name, formatversion: 2 };
 		var ready = Promise.resolve( api.get( Object.assign( { action: 'eqlplayers', mygear: 1 }, identity ),
@@ -281,7 +299,10 @@ var eqlEquipmentComparison = ( function () {
 					typeof p.name === 'string' && typeof p.server === 'string' && Array.isArray( p.equipment ) &&
 					p.equipment.length === 24 && new Set( p.equipment.map( function ( v ) { return v.slot; } ) ).size === 24;
 			} );
-			if ( !profiles.length ) { return; }
+			if ( !profiles.length ) {
+				if ( !rows.length ) { uploadLink(); }
+				return;
+			}
 			var chosen = profiles.find( function ( p ) { return p.id === saved; } );
 			if ( !chosen && profiles.length === 1 && !/^\d+:[a-f0-9]{16}$/.test( saved ) ) { chosen = profiles[ 0 ]; }
 			if ( !chosen && valid( manual ) ) {
@@ -307,18 +328,6 @@ var eqlEquipmentComparison = ( function () {
 				if ( chosen && env.sameUser() ) { env.apply( fullNames( chosen.classes ), true ); }
 			} );
 			env.actions.prepend( field );
-			var hint = document.createElement( 'span' );
-			hint.className = 'eql-gear-hint';
-			hint.textContent = 'Compared at +0 · Within 5% counts as a tie';
-			hint.title = 'The selected classes count equally. Effects and augments are excluded. The slider only changes the other columns.';
-			hint.hidden = !select.value;
-			select.addEventListener( 'change', function () { hint.hidden = !select.value; } );
-			var link = document.createElement( 'a' );
-			link.id = 'eql-gear-weights';
-			link.href = mw.util.getUrl( 'Stat_weights' );
-			link.textContent = 'Stat weights';
-			hint.append( ' · ', link );
-			env.actions.appendChild( hint );
 		} ).catch( function () { /* Preserve ordinary search if the sheet is unavailable. */ } );
 
 		function prepare( state ) {

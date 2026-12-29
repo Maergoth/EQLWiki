@@ -170,7 +170,14 @@
 		return isExcludedTitle( title ) ? null : title;
 	}
 
+	// A quota error or a blocked store must not undo the active choice on refresh.
+	var currentMode, lastEnabled;
 	function getFilterMode() {
+		if ( !currentMode ) { currentMode = readFilterMode(); }
+		return currentMode;
+	}
+
+	function readFilterMode() {
 		var stored;
 		var normalized;
 		var legacy;
@@ -267,9 +274,18 @@
 		button.setAttribute( 'aria-label', 'Out of Era Filter: ' + label );
 	}
 
-	function setFilterMode( mode ) {
+	function setFilterMode( mode, fromOtherTab ) {
 		mode = normalizeMode( mode ) || MODE_ON;
+		if ( getFilterMode() !== MODE_OFF ) { lastEnabled = currentMode; }
+		currentMode = mode;
+		if ( !fromOtherTab ) { saveFilterMode( mode ); }
+		applyModeClasses( mode );
+		updateEraToggleButton( mode );
+		updateHiddenRows( mode );
+		if ( mode !== MODE_OFF ) { queueRefresh( document ); }
+	}
 
+	function saveFilterMode( mode ) {
 		try {
 			window.localStorage.setItem( MODE_STORAGE_KEY, mode );
 			window.localStorage.setItem(
@@ -278,14 +294,6 @@
 			);
 		} catch ( error ) {
 			/* Ignore storage failures. */
-		}
-
-		applyModeClasses( mode );
-		updateEraToggleButton( mode );
-		updateHiddenRows( mode );
-
-		if ( mode !== MODE_OFF ) {
-			queueRefresh( document );
 		}
 	}
 
@@ -366,6 +374,7 @@
 		}
 
 		for ( i = 0; i < rows.length; i++ ) {
+			if ( rows[ i ].hasAttribute( 'data-eql-equipment-eras' ) ) { continue; }
 			if ( mode === MODE_HIDE && rowOwnsOutOfEraTarget( rows[ i ] ) ) {
 				rows[ i ].classList.add( 'eql-era-hidden-row' );
 			} else {
@@ -375,6 +384,11 @@
 	}
 
 	function cycleFilterMode() {
+		// On this page every enabled display style has the same meaning.
+		if ( document.getElementById( 'eql-equipment-builder-results' ) ) {
+			setFilterMode( getFilterMode() === MODE_OFF ? lastEnabled || MODE_ON : MODE_OFF );
+			return;
+		}
 		setFilterMode( modeToNextMode( getFilterMode() ) );
 	}
 
@@ -830,6 +844,8 @@
 		links.forEach( function ( link ) {
 			var title;
 
+			// The server supplies authoritative per-item era keys on these rows.
+			if ( link.closest( '#eql-equipment-builder-results tr[data-eql-equipment-eras] .eql-equipment-item-cell' ) ) { return; }
 			if ( isControlLink( link ) ) {
 				clearOutOfEraMark( link );
 				return;
@@ -931,6 +947,11 @@
 	}
 
 	mw.loader.using( [ 'mediawiki.api' ] ).then( function () {
+		window.addEventListener( 'storage', function ( event ) {
+			if ( event.key === MODE_STORAGE_KEY || event.key === null ) {
+				setFilterMode( readFilterMode(), true );
+			}
+		} );
 		scheduleLocalCacheMaintenance();
 		window.eqlEraFilterRefresh = queueRefresh;
 		window.eqlEraFilter = {

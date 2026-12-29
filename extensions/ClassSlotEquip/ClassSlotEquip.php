@@ -53,7 +53,8 @@ $wgResourceModules['ext.classSlotEquip.builder'] = array(
 	'dependencies' => array(
 		'mediawiki.util',
 		'mediawiki.api',
-		'mediawiki.user'
+		'mediawiki.user',
+		'ext.itemLevelSlider'
 	),
 );
 

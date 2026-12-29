@@ -53,7 +53,7 @@ $( function () {
 			return;
 		}
 		content.empty().append( card.clone() );
-		mw.hook( 'eql.itemPreview' ).fire( content );
+		mw.hook( 'eql.itemPreview' ).fire( content, hover.link );
 		hover.visible = true;
 		container.addClass( 'eql-item-preview' ).show();
 		position();

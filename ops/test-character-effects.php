@@ -158,7 +158,7 @@ namespace {
 		!isset( EquipmentBase::fromBlock( str_replace( 'except BST WAR', 'except ROG', $block ) )['stats']['BACKSTAB_DMG'] ),
 		'Explicit zero backstab and rogue class exclusions override the baseline.' );
 	$check( EquipmentBase::fromBlock( "Slot: FINGERS<br>Class: ALL<br>HP: 5<br>Effect: Mana: 300" ) === [
-		'slots' => [ 'FINGER' ], 'classes' => [ 'ALL' ], 'stats' => [ 'HP' => 5 ], 'displayLines' => [], 'eraKeys' => [],
+		'slots' => [ 'FINGER' ], 'classes' => [ 'ALL' ], 'stats' => [ 'HP' => 5 ], 'displayLines' => [], 'hasEffect' => true, 'eraKeys' => [],
 	], 'Isolated blocks supply no invented race, level or era.' );
 	foreach ( [ "<nowiki>$card</nowiki>", "<!--$card-->", $card . $card, "{{Wrapper|$card}}",
 		str_replace( '|notes=', '|statsblock=AC: 300|notes=', $card ), str_replace( 'DMG: 12', 'Cold DMG: 12', $card ),
