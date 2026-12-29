@@ -1,0 +1,103 @@
+[[Equipment By Class]] and Eye of Zomm use these weights to estimate gear upgrades at '''+0'''. Each number gives the points earned by one unit of a stat. If you choose more than one class, each class counts equally.
+
+A change from 80 to 100 points is a '''25% upgrade''' for the equipment you replace. The score leaves out augments, buffs, procs and other effects. Only the highest worn haste counts. Weapon damage divided by delay is scored per full point of ratio.
+
+Orange means the item's score is within 5% of the best eligible result for the slot. An item can qualify even when it offers only a small gain over your current gear.
+
+== Adjusting the weights ==
+Sign in and use '''Edit source''' to change the table. Each saved change affects everyone's future comparisons.
+* To double fire resistance for every class, change the '''Fire resist''' multiplier from 1 to 2. For example, a Warrior would earn 2.838 points per fire resist instead of 1.419.
+* To adjust one class, change its cell in that row. A zero gives that stat no points for that class.
+* Keep the headings and all 26 rows. Use nonnegative decimals with up to six decimal places. After multiplication each weight must be between 0 and 10,000, and every class needs at least one positive weight.
+* Use '''Show preview''' to check the table before saving. Describe your reason in the edit summary so other players can review it.
+
+== Class weights ==
+<div style="overflow-x:auto">
+{| class="wikitable" id="eql-stat-weights"
+! Stat !! Multiplier !! WAR !! PAL !! SHD !! RNG !! BRD !! ROG !! MNK !! BER !! BST !! CLR !! DRU !! SHM !! NEC !! WIZ !! MAG !! ENC
+|-
+! scope="row" | Hit points
+| 1 || 1 || 1 || 1 || 1 || 1 || 1 || 1 || 1 || 1 || 1 || 1 || 1 || 1 || 1 || 1 || 1
+|-
+! scope="row" | Armor class
+| 1 || 5.148 || 4.71 || 4.722 || 3.38 || 3.367 || 3.068 || 3.471 || 3.188 || 3.27 || 3.611 || 2.664 || 3.075 || 2.458 || 2.349 || 2.467 || 2.675
+|-
+! scope="row" | Mana
+| 1 || 0 || 0.496 || 0.501 || 0.394 || 0.198 || 0 || 0 || 0 || 0.602 || 0.987 || 0.893 || 0.782 || 0.777 || 1.022 || 0.891 || 0.912
+|-
+! scope="row" | Endurance
+| 1 || 0.694 || 0.494 || 0.485 || 0.593 || 0.489 || 0.694 || 0.713 || 0.821 || 0.49 || 0.108 || 0.107 || 0.21 || 0.108 || 0.107 || 0.108 || 0.11
+|-
+! scope="row" | Strength
+| 1 || 1.749 || 1.412 || 1.641 || 1.74 || 1.184 || 2.263 || 2.048 || 2.396 || 1.524 || 0.431 || 0.429 || 0.656 || 0.324 || 0.323 || 0.329 || 0.329
+|-
+! scope="row" | Stamina
+| 1 || 2.465 || 2.194 || 2.138 || 1.771 || 1.806 || 1.645 || 1.776 || 1.871 || 1.662 || 1.656 || 1.46 || 1.837 || 1.653 || 1.468 || 1.45 || 1.55
+|-
+! scope="row" | Agility
+| 1 || 1.659 || 1.517 || 1.529 || 1.404 || 1.399 || 1.613 || 1.911 || 1.291 || 1.63 || 0.864 || 0.871 || 0.976 || 0.772 || 0.756 || 0.769 || 0.87
+|-
+! scope="row" | Dexterity
+| 1 || 1.521 || 1.169 || 1.194 || 2.264 || 1.922 || 2.043 || 1.812 || 1.931 || 1.711 || 0.311 || 0.319 || 0.547 || 0.214 || 0.209 || 0.217 || 0.318
+|-
+! scope="row" | Wisdom
+| 1 || 0 || 0.999 || 0 || 0.881 || 0 || 0 || 0 || 0 || 1.118 || 1.571 || 1.447 || 1.324 || 0 || 0 || 0 || 0
+|-
+! scope="row" | Intelligence
+| 1 || 0 || 0 || 0.964 || 0 || 0.317 || 0 || 0 || 0 || 0 || 0 || 0 || 0 || 1.257 || 1.632 || 1.397 || 1.283
+|-
+! scope="row" | Charisma
+| 1 || 0.114 || 0.22 || 0.112 || 0.111 || 1.108 || 0.11 || 0.11 || 0.108 || 0.111 || 0.228 || 0.333 || 0.226 || 0.224 || 0.113 || 0.114 || 1.323
+|-
+! scope="row" | Haste
+| 1 || 3.213 || 2.648 || 2.871 || 3.507 || 2.727 || 3.921 || 3.728 || 3.973 || 3 || 0.496 || 0.409 || 0.824 || 0.31 || 0.198 || 0.297 || 0.304
+|-
+! scope="row" | Damage / delay
+| 1 || 309.968 || 251.932 || 267.128 || 352.815 || 256.59 || 397.769 || 390.994 || 418.694 || 295.782 || 50.955 || 40.531 || 86.962 || 35.686 || 25.473 || 30.472 || 30.637
+|-
+! scope="row" | HP regeneration
+| 1 || 11.921 || 10.891 || 10.906 || 8.935 || 9.928 || 8.951 || 8.932 || 9.956 || 9.971 || 8.939 || 8.953 || 15.906 || 14.886 || 7.946 || 7.958 || 8.954
+|-
+! scope="row" | Mana regeneration
+| 1 || 0 || 12.807 || 12.592 || 10.363 || 4.225 || 0 || 0 || 0 || 14.902 || 24.112 || 20.711 || 18.994 || 17.629 || 24.905 || 21.978 || 22.27
+|-
+! scope="row" | Attack
+| 1 || 1.7 || 1.3 || 1.4 || 2 || 1.2 || 2.3 || 2.1 || 2.3 || 1.7 || 0.3 || 0.2 || 0.5 || 0.2 || 0.1 || 0.2 || 0.2
+|-
+! scope="row" | Accuracy
+| 1 || 2 || 1.7 || 1.8 || 2.6 || 1.6 || 2.7 || 2.5 || 2.6 || 2 || 0.4 || 0.3 || 0.6 || 0.3 || 0.2 || 0.3 || 0.3
+|-
+! scope="row" | Avoidance
+| 1 || 3.5 || 3.2 || 3.2 || 2.2 || 2.4 || 2 || 2.7 || 2 || 2.2 || 1.8 || 1.6 || 1.9 || 1.6 || 1.5 || 1.5 || 1.8
+|-
+! scope="row" | Magic resist
+| 1 || 1.7 || 1.706 || 1.719 || 1.72 || 1.694 || 1.644 || 1.66 || 1.684 || 1.678 || 1.673 || 1.68 || 1.7 || 1.694 || 1.671 || 1.695 || 1.699
+|-
+! scope="row" | Fire resist
+| 1 || 1.419 || 1.37 || 1.389 || 1.369 || 1.37 || 1.391 || 1.382 || 1.39 || 1.353 || 1.389 || 1.41 || 1.392 || 1.403 || 1.393 || 1.374 || 1.351
+|-
+! scope="row" | Cold resist
+| 1 || 1.384 || 1.375 || 1.346 || 1.363 || 1.381 || 1.363 || 1.343 || 1.364 || 1.329 || 1.367 || 1.385 || 1.349 || 1.386 || 1.371 || 1.339 || 1.36
+|-
+! scope="row" | Disease resist
+| 1 || 1.136 || 1.139 || 1.149 || 1.124 || 1.139 || 1.102 || 1.121 || 1.148 || 1.097 || 1.15 || 1.108 || 1.118 || 1.113 || 1.121 || 1.115 || 1.128
+|-
+! scope="row" | Poison resist
+| 1 || 1.154 || 1.148 || 1.173 || 1.162 || 1.149 || 1.135 || 1.145 || 1.169 || 1.124 || 1.161 || 1.154 || 1.141 || 1.159 || 1.146 || 1.134 || 1.139
+|-
+! scope="row" | Void resist
+| 1 || 1.453 || 1.409 || 1.406 || 1.421 || 1.41 || 1.411 || 1.407 || 1.414 || 1.416 || 1.432 || 1.424 || 1.419 || 1.422 || 1.414 || 1.453 || 1.409
+|-
+! scope="row" | Backstab damage
+| 1 || 0 || 0 || 0 || 0 || 0 || 8.347 || 0 || 0 || 0 || 0 || 0 || 0 || 0 || 0 || 0 || 0
+|-
+! scope="row" | Endurance regeneration
+| 1 || 6.794 || 4.68 || 4.653 || 5.623 || 4.631 || 6.743 || 6.779 || 7.922 || 4.676 || 1.045 || 1.024 || 2.051 || 1.025 || 1.026 || 1.045 || 1.052
+|}
+</div>
+
+== How the numbers were chosen ==
+The starting values combined class roles with 490 comparable pieces of gear from 25 public [[Player List]] profiles. All 25 characters had three classes, so one class's preferences are hard to separate from its partners'. Treat the scores as estimates.
+
+== For app developers ==
+[https://eqlwiki.com/api.php?action=eqlstatweights&format=json&formatversion=2 Read the current weights as JSON]. The <code>eqlstatweights</code> response includes the schema version, the revision ID and each class's effective weights. Multipliers are already applied. <code>ATTACK_SPEED</code> mirrors <code>HASTE</code> and counts only once. See [[API Documentation]] for access requirements.
