@@ -145,6 +145,11 @@ async function checkEraCycle( p, compare ) {
 		}
 		if ( compare ) {
 			assert.equal( cell( 'Best' ).textContent, active ? '+2%Best in slot' : '+2%' );
+			if ( table.querySelector( 'th.headerSortDown' ) ) {
+				const visible = Array.from( table.tBodies[ 0 ].rows ).filter( tr => !tr.hidden );
+				assert.equal( visible[ 0 ].cells[ 1 ].dataset.sortValue, active ? '2' : '1900',
+					'The largest visible upgrade stays first after switching to ' + mode );
+			}
 			assert.equal( cell( 'Best' ).classList.contains( 'eql-gear-best' ), active );
 			assert.equal( table.querySelectorAll( 'th' ).length, row( 'Best' ).cells.length );
 		} else {
