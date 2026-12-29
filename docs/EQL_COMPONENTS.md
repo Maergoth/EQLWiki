@@ -846,6 +846,17 @@ scope. Unknown/multiple zone fields remain unresolved rather than guessed.
 Explicit normal/raid zone anchors on a row take precedence over its section.
 See [`ops/test-eoz-raid-exporter.php`](../ops/test-eoz-raid-exporter.php).
 
+Eye of Zomm's Upgrade Suggestions uses `dropSources` and optional
+`acquisitionSources` on rich item records. The latter contains up to 100
+references from one literal Itempage on the matching public revision.
+The exporter reads seller and zone links from `soldby` ItemWhereRows,
+tradeskill links from `playercrafted`, zone links from `foraged` and quest
+links from `relatedquests`. Only explicit reward labels make a quest an
+acquisition method. Other quest links use `kind: related`. The `recipes`
+field lists uses of the item as an ingredient. None of these fields changes
+NPC loot counts or authorizes automatic article edits. Old datasets can
+omit these references. A fresh publication carries them to the desktop.
+
 The exporter reconciles NPC-template `known_loot` and `common_loot` with item `dropsfrom`, because
 editors maintain these lists independently. Leading item transclusions or direct
 item links join exact exported item page titles (preserving internal case after

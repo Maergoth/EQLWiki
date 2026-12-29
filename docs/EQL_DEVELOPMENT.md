@@ -663,6 +663,14 @@ flag independent of table completeness and NPC membership. Mirror the parser
 in the EoZ exporter and check the schema with `node scripts/check-exporter.mjs`.
 A whole-page lexical opt-out is not this
 contract; preserve the source research examples without deploying prototypes.
+Test optional item `acquisitionSources` with `php ops/test-eoz-raid-exporter.php`.
+The synthetic producer fixture checks anonymous same-revision access, nested
+seller rows, forage and crafting links, explicit quest rewards, ordinary quest
+references, and the 100-row cap. Keep role inference separate from NPC
+relationships. A recipe using the item or an unmarked related quest cannot
+prove where to get it. Check the matching EoZ schema, parser and display
+with `node scripts/check-exporter.mjs` and `node tests/upgrade-sources.mjs`.
+
 An approved source deployment and subsequent dataset rebuild/publication are
 separate release steps, described in [PROJECT.md](../PROJECT.md#existing-scheduled-jobs).
 Do not use a production export as a routine test or commit database snapshots,
