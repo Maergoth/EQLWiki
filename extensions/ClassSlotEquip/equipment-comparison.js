@@ -236,6 +236,10 @@ var eqlEquipmentComparison = ( function () {
 				entry.cell.replaceChildren();
 				entry.cell.className = 'eql-gear-gain';
 				showGain( entry.cell, row, data.engine );
+				// MediaWiki reads its cached jQuery value after the first sort.
+				if ( window.jQuery ) {
+					window.jQuery( entry.cell ).data( 'sortValue', entry.cell.dataset.sortValue );
+				}
 			} );
 			winners = next;
 			var sorter = window.jQuery && window.jQuery( table ).data( 'tablesorter' );
