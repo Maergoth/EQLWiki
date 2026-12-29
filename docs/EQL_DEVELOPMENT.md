@@ -358,6 +358,36 @@ confirm upgrade scaling for Backstab and Accuracy on melee/ranged weapons, but
 do not specify these formulas. These slider changes run in the filesystem
 ResourceLoader module and require no database-template publication.
 
+## Equipment scoring
+
+The wiki bundles the browser-only ranking functions from a reviewed local
+Eye of Zomm checkout. The sync script uses that checkout's pinned esbuild.
+The PHP adapter already produces literal +0 values, so the bundle omits
+the tier slider and its rules. Keep the stat weights, eligibility rules and
+5% tolerances in the desktop source. Update the browser file by running
+the first command without `--check` and review the diff. Bump the local
+cache version in `EquipmentComparison.php` if the parser contract changes.
+
+```sh
+node ops/sync-equipment-scores.cjs ../EQL-EOZ --check
+php ops/test-equipment-cache.php
+php ops/test-player-list.php
+php ops/test-character-effects.php
+node ops/test-equipment-class-defaults.cjs
+node ops/test-equipment-ratio-sort.cjs
+node ops/test-equipment-upgrades.cjs
+```
+
+The PHP fixtures model item edits and visibility using synthetic data.
+The jsdom checks cover account changes, numeric sorting, virtual filters,
+empty and paired positions, two-handed replacements and slider independence.
+For a staging check, try an account with several characters and an account
+without a sheet. Search twice after changing one item page. Check the current
+base on both sides of the swap. A comparison should use one sheet lookup on
+load and one bounded worn-item POST alongside each table search. No caller
+needs the Eye of Zomm database. Normal builds, guests and the tutorial
+must still work with the optional score module unavailable.
+
 ## Optional anonymous talk contributions
 
 [`EQLTalkContributions`](../extensions/EQLTalkContributions/README.md) is not yet

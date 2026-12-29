@@ -326,3 +326,42 @@ body.skin-eqlimmersive .eql-equipment-builder-results a:not(.new):hover {
 		max-width: 100%;
 	}
 }
+
+/* A comparison always uses base values, independent of the list's tier slider. */
+body.skin-eqlimmersive .eql-equipment-builder-actions {
+	gap: 1rem;
+	align-items: flex-end;
+	flex-wrap: wrap;
+}
+
+.eql-equipment-builder-actions .eql-equipment-builder-field {
+	max-width: 100%;
+	min-width: min(16rem, 100%);
+}
+
+.eql-gear-hint {
+	align-self: flex-end;
+	color: var(--eql-text-muted);
+	font-size: .9em;
+	padding-bottom: .55rem;
+}
+
+.eql-gear-gain {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.eql-gear-gain span,
+.eql-gear-gain small {
+	display: block;
+	color: var(--gain, #b6bfce);
+	font-weight: 700;
+}
+
+.eql-gear-gain small { font-size: .77em; }
+.eql-gear-upgrade, .eql-gear-open { --gain: #70dea3; }
+.eql-gear-significant { --gain: #7fbaff; }
+.eql-gear-extraordinary { --gain: #d49eff; }
+.eql-gear-best { --gain: #ffad5c; }
+.eql-gear-downgrade { --gain: #ba9996; }

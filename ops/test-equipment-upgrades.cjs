@@ -1,0 +1,173 @@
+'use strict';
+// Run the actual builder, header sorter, PHP row renderer and lazy scoring
+// module together. Character sheets and item pages are synthetic.
+const assert = require( 'node:assert/strict' );
+const fs = require( 'node:fs' );
+const path = require( 'node:path' );
+const { execFileSync } = require( 'node:child_process' );
+const { JSDOM } = require( 'jsdom' );
+const read = file => fs.readFileSync( path.join( __dirname, '..', file ), 'utf8' );
+const script = file => read( 'extensions/ClassSlotEquip/' + file + '.js' );
+const tick = () => new Promise( resolve => setImmediate( resolve ) );
+const waits = async () => { await tick(); await tick(); };
+const fixture = ( items, slot = 'Head', stat = '' ) =>
+	execFileSync( 'php', [ path.join( __dirname, 'fixture-class-slot-equip.php' ), 'compare', slot, stat ],
+		{ input: JSON.stringify( items ), encoding: 'utf8' } ).replace( /\{\{:([^}]+)\}\}/g, ( _, name ) =>
+		'<div class="itemtopbg">' + name + '</div><div class="itembg"><div class="itemdata">' +
+		items[ name ] + '</div></div><div class="itembotbg"></div>' );
+
+const head = n => 'Slot: HEAD<br>Class: ALL<br>HP: ' + n;
+const items = { Old: head( 100 ), Equal: head( 100 ), Slight: head( 101 ), Best: head( 102 ),
+	Tied: head( 102 ), Lower: head( 88 ), Restricted: head( 200 ) + '<br>Race: IKS',
+	Unknown: 'Unidentified', TooHigh: head( 500 ) + '<br>Required level of 61' };
+const html = fixture( items );
+const filtered = fixture( { Tiny: head( 99 ) + '<br>STR: +1', Huge: head( 350 ) }, 'Head', 'STR' );
+const sheet = { id: '1:0000000000000001', name: 'Example', server: 'Test', classes: [ 'WAR', 'CLR' ],
+	level: 60, race: 'Human' };
+const base = ( hp, slot = 'HEAD' ) => ( { slots: [ slot ], classes: [ 'ALL' ], stats: { HP: hp } } );
+
+async function context( { guest, noSheet, delayed, more, failed } = {} ) {
+	const dom = new JSDOM( '<div id="eql-equipment-trio-builder"></div>', {
+		url: 'https://example.invalid/Equipment_By_Class', runScripts: 'outside-only', pretendToBeVisual: true
+	} );
+	const { window } = dom;
+	const engine = window.eval( '(function(module){' + script( 'equipment-scores' ) +
+		'\nreturn module.exports;}({exports:{}}))' );
+	const config = { wgWikiID: 'sample', wgUserId: guest ? 0 : 9, wgUserName: guest ? null : 'Example',
+		wgEQLEraOutKeys: [ 'velious', 'luclin', 'temple' ], wgPageViewLanguage: 'en', wgUserLanguage: 'en',
+		wgEQLItemScalingRules: JSON.parse( read( 'extensions/ItemLevelSlider/item-scaling-rules.json' ) ) };
+	const equipment = engine.CHARACTER_SLOTS.map( s => ( { slot: s.label.replace( 'Any slot ', 'Any ' ),
+		title: s.id === 'head' ? 'Old' : null } ) );
+	const profiles = noSheet ? [] : [ { ...sheet, equipment } ];
+	if ( more ) { profiles.push( { ...sheet, equipment, name: '<img onerror=x>', id: '1:0000000000000002', classes: [ 'WIZ' ] } ); }
+	const calls = [], months = Array( 12 ).fill( 'month' );
+	let response = html, finish, wornHP = 100;
+	window.mw = window.mediaWiki = {
+		config: { get: ( key, fallback = null ) => config[ key ] ?? fallback },
+		user: { options: { get: () => null } },
+		util: { escapeRegExp: text => text, getUrl: title => '/' + title },
+		language: { months: { names: months, genitive: months, abbrev: months } }, msg: key => key,
+		Api: class {
+			async get( params ) {
+				calls.push( params.action );
+				assert.equal( params.mygear, 1 ); assert.equal( params.assertuser, 'Example' );
+				return { eqlplayers: { characters: profiles } };
+			}
+			async post( params ) {
+				calls.push( params.action );
+				assert.equal( params.basegear, 1 ); assert.equal( params.titles, 'Old' );
+				if ( failed ) { throw new Error( 'offline' ); }
+				if ( delayed ) { await new Promise( resolve => { finish = resolve; } ); }
+				return { eqlcharactereffects: { items: [ { title: 'Old', base: base( wornHP ) } ] } };
+			}
+		},
+		loader: { using: async () => {}, require: name => {
+			assert.equal( name, 'ext.classSlotEquip.scores' ); return engine;
+		} }
+	};
+	window.fetch = async url => {
+		calls.push( url );
+		return { ok: true, text: async () => url.includes( '&compare=1' ) ? response : '<p>No comparisons</p>' };
+	};
+	window.eval( read( 'resources/lib/jquery/jquery.js' ) );
+	window.eval( read( 'resources/src/jquery.tablesorter/jquery.tablesorter.js' ) );
+	window.eval( read( 'extensions/ItemLevelSlider/item-scaling-core.js' ) );
+	window.eval( read( 'extensions/ItemLevelSlider/itemlevelslider.js' ) );
+	window.eval( script( 'equipment-comparison' ) + '\n' + script( 'classslotequip-builder' ) );
+	await waits();
+	const $ = id => window.document.getElementById( 'eql-equipment-' + id );
+	const search = async () => { $( 'search-button' ).click(); await waits(); };
+	const cell = name => Array.from( window.document.querySelectorAll( '.eql-equipment-item-row' ) )
+		.find( tr => tr.cells[ 0 ].querySelector( '.itemtopbg' ).textContent === name ).cells[ 1 ];
+	return { window, engine, config, $, calls, cell, search, equipment,
+		worn: n => { wornHP = n; }, supply: s => { response = s; }, finish: () => finish(), close: () => window.close() };
+}
+
+async function run() {
+	let p = await context();
+	const { $, cell, window } = p;
+	assert.equal( $( 'class-a' ).value, 'Warrior' ); assert.equal( $( 'class-b' ).value, 'Cleric' );
+	assert.equal( $( 'compare' ).value, sheet.id );
+	$( 'slot' ).value = 'Head';
+	await p.search();
+	assert.equal( cell( 'Best' ).textContent, '+2%Best in slot' );
+	assert.equal( cell( 'Tied' ).textContent, '+2%Best in slot' );
+	assert.equal( cell( 'Old' ).textContent, 'EquippedBest in slot' );
+	assert.equal( cell( 'Slight' ).textContent, '+1%Best in slot' );
+	assert.equal( cell( 'Equal' ).textContent, '0%Best in slot' );
+	assert.equal( cell( 'Lower' ).textContent, '-12%' );
+	for ( const name of [ 'Restricted', 'Unknown', 'TooHigh' ] ) { assert.equal( cell( name ).textContent, '—' ); }
+	const header = window.document.querySelector( 'table.sortable' ).tHead.rows[ 0 ].cells[ 1 ];
+	assert.equal( header.textContent, 'Upgrade' );
+	header.click(); header.click();
+	assert.equal( window.document.querySelector( 'table.sortable' ).tBodies[ 0 ].rows[ 0 ].cells[ 1 ].textContent, '+2%Best in slot' );
+	const slider = $( 'list-level-control' ).querySelector( '.ils-slider' );
+	slider.value = slider.max; slider.dispatchEvent( new window.Event( 'input', { bubbles: true } ) );
+	await new Promise( resolve => window.requestAnimationFrame( resolve ) );
+	assert.equal( cell( 'Best' ).textContent, '+2%Best in slot' );
+	p.supply( filtered ); $( 'stat' ).value = 'STR'; await p.search();
+	assert.match( cell( 'Tiny' ).textContent, /%$/ );
+	assert.equal( p.calls.filter( x => x === 'eqlcharactereffects' ).length, 2 );
+	assert.equal( p.calls.filter( x => x === 'eqlplayers' ).length, 1 );
+	// Worn and candidate articles can both be edited while this tab stays open.
+	p.supply( fixture( { Test: head( 105 ), Top: head( 200 ), Almost: head( 190 ), Purple: head( 189 ) } ) );
+	$( 'stat' ).value = '';
+	await p.search();
+	assert.equal( cell( 'Test' ).textContent, '+5%' );
+	assert.ok( cell( 'Test' ).classList.contains( 'eql-gear-sidegrade' ) );
+	assert.ok( cell( 'Almost' ).classList.contains( 'eql-gear-best' ) );
+	assert.ok( cell( 'Purple' ).classList.contains( 'eql-gear-extraordinary' ) );
+	p.worn( 150 );
+	await p.search();
+	assert.equal( cell( 'Test' ).textContent, '-30%' );
+	p.supply( fixture( { Test: head( 180 ), Top: head( 200 ) } ) );
+	await p.search();
+	assert.equal( cell( 'Test' ).textContent, '+20%' );
+	assert.ok( cell( 'Test' ).classList.contains( 'eql-gear-significant' ) );
+	assert.equal( Object.keys( window.localStorage ).filter( k => k.startsWith( 'eql-equipment' ) ).length, 1 );
+	assert.doesNotMatch( JSON.stringify( window.localStorage ), /Example|Old|equipment":|00000001/ );
+	$( 'compare' ).value = ''; await p.search();
+	assert.doesNotMatch( p.calls.at( -1 ), /compare=/ );
+	p.close();
+
+	for ( const options of [ { guest: true }, { noSheet: true } ] ) {
+		p = await context( options );
+		assert.equal( p.$( 'compare' ), null );
+		p.$( 'class-a' ).value = 'Wizard'; await p.search();
+		assert.doesNotMatch( p.calls.at( -1 ), /compare=/ );
+		assert.equal( p.calls.length, options.guest ? 1 : 2 );
+		p.close();
+	}
+	p = await context();
+	const finger = p.equipment.find( e => e.slot === 'Left finger' );
+	p.equipment.find( e => e.slot === 'Head' ).title = null;
+	finger.title = 'Old';
+	p.supply( fixture( { Old: 'LORE<br>Slot: FINGER<br>Class: WAR<br>HP: 100',
+		Ring: 'Slot: FINGER<br>Class: WAR<br>HP: 90' }, 'Fingers' ) );
+	p.$( 'slot' ).value = 'Fingers'; await p.search();
+	assert.match( p.cell( 'Ring' ).title, /Right finger/ );
+	assert.match( p.cell( 'Ring' ).textContent, /90 ptsBest in slot/ );
+	finger.title = null; p.equipment.find( e => e.slot === 'Primary' ).title = 'Old';
+	p.supply( fixture( {
+		Old: 'Slot: PRIMARY<br>Class: ALL<br>Skill: 1H Blunt Atk Delay: 30<br>DMG: 9',
+		Maul: 'Slot: PRIMARY<br>Class: ALL<br>Skill: 2H Blunt Atk Delay: 30<br>DMG: 12'
+	}, 'Primary' ) );
+	p.$( 'slot' ).value = 'Primary'; await p.search();
+	assert.match( p.cell( 'Maul' ).textContent, /33.3%Best in slot/ );
+	p.close();
+
+	p = await context( { more: true } );
+	assert.equal( p.$( 'compare' ).value, '' ); assert.equal( p.window.document.querySelector( 'img' ), null );
+	p.$( 'compare' ).selectedIndex = 2;
+	p.$( 'compare' ).dispatchEvent( new p.window.Event( 'change', { bubbles: true } ) );
+	assert.equal( p.$( 'class-a' ).value, 'Wizard' ); p.close();
+	for ( const options of [ { delayed: true }, { failed: true } ] ) {
+		p = await context( options ); p.$( 'slot' ).value = 'Head'; await p.search();
+		if ( options.delayed ) { p.config.wgUserId = 10; p.finish(); await waits(); }
+		assert.equal( p.window.document.querySelector( '.eql-gear-gain' ), null );
+		assert.ok( p.window.document.querySelector( '.eql-equipment-item-row' ) );
+		p.close();
+	}
+	console.log( 'Equipment comparison passed: server projection, profiles, ranking, filters, sort, tier independence, fallback and account isolation.' );
+}
+run().catch( error => { console.error( error ); process.exitCode = 1; } );

@@ -80,7 +80,7 @@ final class PlayerListRepository {
 			}
 			$title = $this->titleFactory->newFromPageIdentity( $current );
 			foreach ( $snapshot['rows'] as $row ) {
-				$players[] = [ 'id' => $id . ':' . substr( hash( 'sha256', $row['name'] . "\0" . $row['server'] ), 0, 16 ) ] + $row + [
+				$players[] = [ 'id' => self::characterId( $id, $row ) ] + $row + [
 					'pageTitle' => $title->getPrefixedText(), 'pageUrl' => $title->getLocalURL(),
 					'pageRevision' => $page->getLatest(), 'snapshotToken' => $snapshot['snapshotToken']
 				];
@@ -91,6 +91,50 @@ final class PlayerListRepository {
 			$result['continue'] = self::encodeContinue( $after, $until );
 		}
 		return $result;
+	}
+
+	private static function characterId( int $pageId, array $row ): string {
+		return $pageId . ':' . substr( hash( 'sha256', $row['name'] . "\0" . $row['server'] ), 0, 16 );
+	}
+
+	/** One server-resolved root User page. Reuse the public directory's visibility and conflict checks. */
+	public function getCharacterClasses( string $userPageKey, bool $withGear = false ): array {
+		$page = $this->pageStore->getPageByName( NS_USER, $userPageKey, IDBAccessObject::READ_LATEST );
+		if ( !$this->isRootUserPage( $page ) || $page->getDBkey() !== $userPageKey ) {
+			return [];
+		}
+		$maxLevel = max( 1, min( 1000, (int)$this->config->get( 'EQLClientDataPlayerMaxLevel' ) ) );
+		// Kunark equipment can require levels beyond the directory's original
+		// Classic cutoff. Do not change leaderboard eligibility or rankings.
+		if ( $withGear ) {
+			$maxLevel = max( 60, $maxLevel );
+		}
+		$snapshot = $this->snapshots( $page, $maxLevel, withGear: $withGear );
+		if ( !$snapshot['rows'] ) {
+			return [];
+		}
+		$current = $this->pageStore->getPageById( $page->getId(), IDBAccessObject::READ_LATEST );
+		if ( !$this->isRootUserPage( $current ) || !$this->samePageVersion( $page, $current ) ||
+			!$this->publicRevision( $current ) || !$this->dependenciesCurrent( $snapshot['dependencies'] ) ) {
+			return [];
+		}
+		$characters = [];
+		foreach ( $snapshot['rows'] as $row ) {
+			if ( !$row['classes'] || !empty( $row['snapshotConflict'] ) || ( $withGear && !isset( $row['equipment'] ) ) ) {
+				continue;
+			}
+			$character = [
+				'id' => self::characterId( $page->getId(), $row ),
+				'name' => $row['name'], 'server' => $row['server'], 'classes' => $row['classes']
+			];
+			if ( $withGear ) {
+				$character += [
+					'level' => $row['level'], 'race' => $row['race'], 'equipment' => $row['equipment']
+				];
+			}
+			$characters[] = $character;
+		}
+		return $characters;
 	}
 
 	/** Direct lookup only: never traverse the directory or parse caller-supplied source. */
@@ -104,7 +148,7 @@ final class PlayerListRepository {
 		$maxLevel = max( 1, min( 1000, (int)$this->config->get( 'EQLClientDataPlayerMaxLevel' ) ) );
 		$snapshot = $this->snapshots( $page, $maxLevel );
 		if ( !hash_equals( $snapshot['snapshotToken'], $token ) ) { throw new RuntimeException( 'eqlplayers-detail-stale' ); }
-		$rows = array_values( array_filter( $snapshot['rows'], static fn ( $row ) => substr( hash( 'sha256', $row['name'] . "\0" . $row['server'] ), 0, 16 ) === $match[2] ) );
+		$rows = array_values( array_filter( $snapshot['rows'], static fn ( $row ) => self::characterId( $page->getId(), $row ) === $id ) );
 		if ( count( $rows ) !== 1 ) { throw new RuntimeException( 'eqlplayers-detail-unavailable' ); }
 		if ( !empty( $rows[0]['snapshotConflict'] ) ) { throw new RuntimeException( 'eqlplayers-detail-conflict' ); }
 		$key = $this->cache->makeKey( 'eqlplayerdetail', 'schema1-v2', $id, $token );
@@ -128,12 +172,15 @@ final class PlayerListRepository {
 		return $detail;
 	}
 
-	private function snapshots( PageRecord $page, int $maxLevel, bool $withHtml = false ): array {
+	private function snapshots( PageRecord $page, int $maxLevel, bool $withHtml = false, bool $withGear = false ): array {
 		$revision = $this->publicRevision( $page );
 		if ( !$revision ) {
 			return [ 'rows' => [], 'dependencies' => [], 'snapshotToken' => '' ];
 		}
-		$key = $this->cache->makeKey( 'eqlplayers', 'schema1-v3', $page->getId(), $page->getLatest(), $page->getTouched(), $maxLevel );
+		// Only the account-scoped gear request projects slot labels and titles.
+		// Never serve its rows from the directory cache or the reverse.
+		$schema = $withGear ? 'schema1-gear-v1' : 'schema1-v3';
+		$key = $this->cache->makeKey( 'eqlplayers', $schema, $page->getId(), $page->getLatest(), $page->getTouched(), $maxLevel );
 		$cached = $this->cache->get( $key );
 		if ( !$withHtml && is_array( $cached ) && isset( $cached['rows'], $cached['dependencies'], $cached['snapshotToken'] ) &&
 			$this->dependenciesCurrent( $cached['dependencies'] ) ) {
@@ -169,7 +216,7 @@ final class PlayerListRepository {
 				continue;
 			}
 			$html = $output->getContentHolderText();
-			$rows = $hasSheetTemplate ? CharacterSheetSnapshot::extract( $html, $maxLevel ) : [];
+			$rows = $hasSheetTemplate ? CharacterSheetSnapshot::extract( $html, $maxLevel, $withGear ) : [];
 			usort( $dependencies, static fn ( $first, $second ) => [ $first['namespace'], $first['title'], $first['id'], $first['revision'] ] <=> [ $second['namespace'], $second['title'], $second['id'], $second['revision'] ] );
 			$token = hash( 'sha256', json_encode( [ $page->getId(), $page->getDBkey(), $page->getLatest(), $page->getTouched(), $maxLevel, $dependencies, hash( 'sha256', $html ) ], JSON_THROW_ON_ERROR ) );
 			$value = [ 'rows' => $rows, 'dependencies' => $dependencies, 'snapshotToken' => $token ];

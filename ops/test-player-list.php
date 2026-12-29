@@ -112,6 +112,14 @@ namespace MediaWiki\Permissions {
 }
 namespace MediaWiki\User {
 	class UserFactory { public function newAnonymous() { return (object)[ 'anonymous' => true ]; } }
+	class User {
+		public function __construct( private string $name, private bool $temporary = false ) {}
+		public function isNamed(): bool { return $this->name !== '' && !$this->temporary; }
+		public function getUserPage() {
+			\check( $this->isNamed(), 'Only named users resolve a personal User page.' );
+			return new \FixtureTitle( NS_USER, str_replace( ' ', '_', $this->name ) );
+		}
+	}
 }
 namespace Wikimedia\ParamValidator {
 	class ParamValidator { public const PARAM_TYPE = 'type'; public const PARAM_DEFAULT = 'default'; }
@@ -122,11 +130,15 @@ namespace Wikimedia\ParamValidator\TypeDef {
 namespace MediaWiki\Api {
 	class ApiMain {
 		public array $data = [];
+		public array $supplied = [];
+		public function getCheck( $name ) { return isset( $this->supplied[$name] ); }
 		public function setCacheMode( $mode ) { \check( $mode === 'private', 'HTTP response cannot be shared across future visibility changes.' ); }
 		public function setCacheMaxAge( $seconds ) { \check( $seconds === 0, 'Do not retain browser snapshots after rights change.' ); }
 	}
 	class ApiBase {
 		public array $params = [];
+		public \MediaWiki\User\User $user;
+		public function getUser() { return $this->user; }
 		public function __construct( private ApiMain $main, private string $action ) {}
 		public function extractRequestParams() { return $this->params; }
 		public function getMain() { return $this->main; }
@@ -221,10 +233,12 @@ namespace {
 	class FixtureDB {
 		public array $ids = [ 10, 20, 30, 40, 50, 60 ];
 		public int $max = 60;
+		public int $scans = 0;
 		public function selectField( $table, $field, $conditions, $caller ) {
 			check( $table === 'page' && $field === 'MAX(page_id)' && $conditions === [ 'page_namespace' => 2 ], 'Watermark is a public page-ID boundary, never an account-table scan.' ); return $this->max;
 		}
 		public function select( $tables, $fields, $where, $caller, $options, $joins ) {
+			$this->scans++;
 			check( $tables === [ 'page', 'tl' => 'templatelinks', 'lt' => 'linktarget' ] && $where['page_namespace'] === 2 && $where['page_is_redirect'] === 0 && $where['lt.lt_namespace'] === 10 && $where['lt.lt_title'] === 'Character_sheet', 'Candidates come only from native canonical template transclusions on User pages.' );
 			check( $options[0] === 'DISTINCT' && $options['ORDER BY'] === 'page_id ASC' && $options['LIMIT'] <= 26 && count( $joins ) === 2, 'Batches have stable keyset order and bounded native joins.' );
 			$after = (int)substr( $where[0], strlen( 'page_id > ' ) ); $until = (int)substr( $where[1], strlen( 'page_id <= ' ) );
@@ -375,6 +389,114 @@ namespace {
 	[ $repo, $db, $pages, $lookup, $permissions, $parser ] = fixtures();
 	$parser->outputs[10]->dependencies = [];
 	check( $repo->getBatch( null, 1 )['players'] === [], 'A stale link-index candidate without current canonical template provenance cannot return handmade DOM lookalikes.' );
+
+	// Class recommendations use only the signed-in user's public schema-1 rows.
+	[ $repo, $db, $pages, $lookup, $permissions, $parser ] = fixtures();
+	$parser->outputs[10]->html = sheet() . sheet() .
+		sheet( [ 'server' => 'Other Realm', 'classes' => 'NEC / SHD / DRU' ] ) .
+		sheet( [ 'name' => 'Incomplete', 'classes' => 'WAR / Unknown' ] ) .
+		sheet( [ 'name' => 'Conflict', 'classes' => 'PAL' ] ) . sheet( [ 'name' => 'Conflict', 'classes' => 'ROG' ] );
+	$parser->outputs[20]->html = sheet( [ 'name' => 'Other Hero', 'classes' => 'BRD' ] );
+	$main = new \MediaWiki\Api\ApiMain(); $api = new \EQLClientData\ApiPlayers( $main, 'eqlplayers', $repo );
+	$api->params = [ 'myclasses' => true, 'limit' => 10 ];
+	foreach ( [ new \MediaWiki\User\User( '' ), new \MediaWiki\User\User( 'Fixture 10', true ), new \MediaWiki\User\User( 'Missing' ) ] as $user ) {
+		$api->user = $user; $api->execute();
+		check( $main->data['eqlplayers'] === [ 'characters' => [] ] && !$parser->calls,
+			'Visitors, temporary accounts and missing profiles never fall back to the directory.' );
+	}
+	$api->user = new \MediaWiki\User\User( 'Fixture 10' );
+	foreach ( [ 'limit' => 10, 'continue' => 'cursor', 'detail' => 'id', 'snapshot' => 'token' ] as $key => $value ) {
+		$main->supplied = [ $key => $value ]; $api->params[$key] = $value;
+		rejects( fn () => $api->execute(), 'badvalue' );
+		unset( $api->params[$key] );
+	}
+	$main->supplied = [ 'myclasses' => '1' ];
+	$api->params = [ 'myclasses' => true, 'limit' => 10 ];
+	$api->execute();
+	check( $parser->calls === 1, 'The default directory limit permits one direct lookup.' );
+	$directory = $repo->getBatch( null, 1 )['players'];
+	check( $main->data['eqlplayers'] === [ 'characters' => [
+		[ 'id' => $directory[0]['id'], 'name' => 'Fixture Hero', 'server' => 'Test Realm', 'classes' => [ 'WAR', 'CLR' ] ],
+		[ 'id' => $directory[1]['id'], 'name' => 'Fixture Hero', 'server' => 'Other Realm', 'classes' => [ 'NEC', 'SHD', 'DRU' ] ]
+	] ] && $directory[0]['id'] !== $directory[1]['id'],
+		'Expose only stable directory IDs, names, servers and distinct valid combinations. Collapse duplicates and omit conflicts.' );
+	$api->user = new \MediaWiki\User\User( 'Fixture 20' ); $api->execute();
+	$characters = $main->data['eqlplayers']['characters'];
+	check( count( $characters ) === 1 && $characters[0]['name'] === 'Other Hero' && $characters[0]['classes'] === [ 'BRD' ],
+		'Switching accounts resolves the new owner even when the prior public profile is cached.' );
+	$permissions->denied[] = 'User:Fixture 20'; $api->execute();
+	check( $main->data['eqlplayers']['characters'] === [], 'Anonymous read permission is required even on the current user’s own profile.' );
+	$permissions->denied = []; $lookup->revisions[120]->public = false; $api->execute();
+	check( $main->data['eqlplayers']['characters'] === [], 'Suppression immediately invalidates a cached class suggestion.' );
+	$lookup->revisions[120]->public = true; $pages->pages[20]->redirect = true; $api->execute();
+	check( $main->data['eqlplayers']['characters'] === [], 'A redirect cannot provide another profile.' );
+	$pages->pages[20]->redirect = false; $pages->pages[20]->title = 'Fixture_20/Subpage';
+	check( $repo->getCharacterClasses( 'Fixture_20/Subpage' ) === [], 'Subpages cannot supply class suggestions.' );
+	$parser->outputs[30]->dependencies = [];
+	check( $repo->getCharacterClasses( 'Fixture_30' ) === [], 'Class suggestions require current Character sheet provenance.' );
+	$parser->onParse = static function ( $page ) use ( $pages ) {
+		$pages->pages[$page->id] = new FixturePage( $page->id, 'Moved', 2, $page->latest );
+	};
+	check( $repo->getCharacterClasses( 'Fixture_40' ) === [], 'Do not return classes after a concurrent move.' );
+
+	// Equipment uses only one anonymous rendering of the signed-in account's
+	// public page. All valid characters share that pass, including alt servers.
+	[ $repo, $db, $pages, $lookup, $permissions, $parser ] = fixtures();
+	$main = new \MediaWiki\Api\ApiMain(); $api = new \EQLClientData\ApiPlayers( $main, 'eqlplayers', $repo );
+	$api->params = [ 'mygear' => true, 'limit' => 10 ];
+	foreach ( [ new \MediaWiki\User\User( '' ), new \MediaWiki\User\User( 'Fixture 10', true ), new \MediaWiki\User\User( 'Missing' ) ] as $user ) {
+		$api->user = $user; $api->execute();
+		check( $main->data['eqlplayers'] === [ 'characters' => [] ] && !$parser->calls, 'No account means no character gear lookup.' );
+	}
+	$api->user = new \MediaWiki\User\User( 'Fixture 10' );
+	foreach ( [ 'limit' => 10, 'continue' => 'cursor', 'detail' => 'id', 'snapshot' => 'token', 'myclasses' => true ] as $key => $value ) {
+		$main->supplied = [ $key => $value ]; $api->params[$key] = $value;
+		rejects( fn () => $api->execute(), 'badvalue' );
+		unset( $api->params[$key] );
+	}
+	$main->supplied = [ 'mygear' => '1' ];
+	$api->params = [ 'mygear' => true, 'limit' => 10 ];
+	$hero = str_replace( [ 'AAs · Human', 'Fixture Relic', '<span class="eql-character-tier">+9</span>' ],
+		[ 'AAs· Dark Elf', 'Relic &amp; Rune', '<a>Wrong Socket</a> HP: 1000' ],
+		sheet( [ 'level' => 60, 'tiers' => [ 0 => '11', 1 => 'missing' ] ] ) );
+	$conflict = sheet( [ 'name' => 'Tied' ] );
+	$parser->outputs[10]->html = $hero . $hero .
+		str_replace( ' · Human', '', sheet( [ 'server' => 'Other Realm', 'level' => '?', 'equipped' => 0 ] ) ) .
+		$conflict . str_replace( 'Fixture Relic', 'A different item', $conflict ) .
+		sheet( [ 'name' => 'Incomplete', 'omitSlot' => 7 ] ) .
+		str_replace( 'Left ear', 'Right ear', sheet( [ 'name' => 'Repeated Slot' ] ) ) .
+		str_replace( 'Fixture Relic', '', sheet( [ 'name' => 'Nameless' ] ) ) .
+		str_replace( 'Fixture Relic', 'Two</a><a>Names', sheet( [ 'name' => 'Ambiguous' ] ) ) .
+		str_replace( '<span class="eql-character-empty">Empty</span>', '', sheet( [ 'name' => 'Unreported' ] ) );
+	$api->execute();
+	$gear = $main->data['eqlplayers']['characters'];
+	check( !$db->scans && $parser->calls === 1 && count( $gear ) === 2, 'One pass, no directory scan. Conflicting, incomplete and malformed slots excluded.' );
+	check( array_keys( $gear[0] ) === [ 'id', 'name', 'server', 'classes', 'level', 'race', 'equipment' ] &&
+		$gear[0]['classes'] === [ 'WAR', 'CLR' ] && $gear[0]['level'] === 60 && $gear[0]['race'] === 'Dark Elf' &&
+		$gear[1]['id'] !== $gear[0]['id'] && $gear[1]['level'] === null && $gear[1]['race'] === null,
+		'Gear exposes only typed comparison metadata, including Kunark level and optional race.' );
+	foreach ( Snapshot::SLOT_LABELS as $index => $label ) {
+		check( $gear[0]['equipment'][$index] === [ 'slot' => $label, 'title' => $index < 2 ? 'Relic & Rune' : null ] &&
+			$gear[1]['equipment'][$index] === [ 'slot' => $label, 'title' => null ],
+			'Only the direct base article enters each slot regardless of tier or socket. Only explicit empties are null.' );
+	}
+	$api->execute();
+	check( $parser->calls === 1 && !$db->scans && $main->data['eqlplayers']['characters'] === $gear, 'Repeated gear lookup reuses bounded snapshot.' );
+	$classes = $repo->getCharacterClasses( 'Fixture_10' );
+	$directory = $repo->getBatch( null, 1 )['players'];
+	check( $classes[0]['id'] === $directory[0]['id'] && $gear[0]['id'] === $directory[0]['id'] && $directory[0]['level'] === null &&
+		!array_column( $classes, 'equipment' ) && !array_column( $directory, 'equipment' ) && !array_column( $directory, 'race' ),
+		'Identities match. The class lookup and public summary keep their original fields and level cutoff after the gear cache is populated.' );
+	$permissions->denied[] = 'User:Fixture 10'; $api->execute();
+	check( !$main->data['eqlplayers']['characters'], 'Gear cache requires current anonymous visibility.' );
+	$permissions->denied = []; $lookup->revisions[110]->public = false; $api->execute();
+	check( !$main->data['eqlplayers']['characters'], 'Suppression invalidates a cached equipment response.' );
+	$api->user = new \MediaWiki\User\User( 'Fixture 20' ); $api->execute();
+	check( $main->data['eqlplayers']['characters'][0]['equipment'][0]['title'] === 'Fixture Relic', 'Switching accounts reads only the new owner.' );
+	$parser->onParse = static function ( $page ) use ( $pages ) {
+		$pages->pages[$page->id] = new FixturePage( $page->id, 'Moved', 2, $page->latest );
+	};
+	check( !$repo->getCharacterClasses( 'Fixture_30', true ), 'A concurrent move invalidates the gear result.' );
 
 	// Lazy details use the same public boundary and exact identity, without a
 	// directory traversal, account lookup, arbitrary source or whole User HTML.

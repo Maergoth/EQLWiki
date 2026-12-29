@@ -20,6 +20,39 @@ final class EqlNpcLootWikitext {
 		return false;
 	}
 
+	/**
+	 * A single top-level literal item card. A drop location's era, a quoted
+	 * example or a nested stat block cannot establish the item's base.
+	 */
+	public static function equipmentCard( string $source ): ?array {
+		$document = self::document( $source, false, false, true );
+		if ( $document === null ) { return null; }
+		$card = null;
+		$eras = [];
+		foreach ( $document['templates'] as $root ) {
+			if ( ( $root['invocationKey'] ?? '' ) === 'Era' ) { $eras[] = $root['parts'][0] ?? ''; }
+			if ( !in_array( $root['name'], [ 'itempage', 'itembox' ], true ) ) { continue; }
+			if ( $card !== null || !in_array( $root['invocationKey'], [ 'Itempage', 'Itembox' ], true ) ) { return null; }
+			$card = $root;
+		}
+		if ( !$card ) { return null; }
+		preg_match_all( '/\[\[\s*Category\s*:\s*([^\[\]|]+)(?:\|[^\[\]]*)?\]\]/i', $document['outline'], $categories );
+		$fields = [];
+		foreach ( $card['parts'] as $part ) {
+			if ( preg_match( '/^\s*(statsblock|notes)\s*=([\s\S]*)$/D', $part, $field ) ) {
+				$fields[$field[1]] = trim( $field[2] );
+			}
+		}
+		if ( !isset( $fields['statsblock'] ) ) { return null; }
+		// An explicit acquisition restriction is a flag, never a candidate to
+		// score. Existing owners still need their actual item's base as a baseline.
+		$notes = trim( preg_replace( '/\{\{[^{}]*\}\}/', ' ', $fields['notes'] ?? '' ) );
+		$unavailable = ( preg_match( '/\bGM[ -]event\b/i', $notes ) && !preg_match( '/\bpossibly\b/i', $notes ) )
+			|| preg_match( '/^(?:This item )?(?:no longer (?:obtainable|available|drops)|unobtainable)(?:[.!]|$)/i', $notes );
+		return [ 'statsBlock' => $fields['statsblock'], 'eras' => array_merge( $eras, $categories[1] ),
+			'unavailable' => $unavailable ];
+	}
+
 	/** Public effect facts only: literal card fields, never inferred item stats. */
 	public static function itemEffects( string $source ): array {
 		$document = self::document( $source );

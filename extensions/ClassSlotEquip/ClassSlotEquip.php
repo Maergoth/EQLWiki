@@ -33,8 +33,16 @@ $wgSpecialPages['ClassSlotEquip'] = array(
 $wgExtensionMessagesFiles['ClassSlotEquip'] = $dir . 'ClassSlotEquip.i18n.php';
 $wgExtensionAliasesFiles['ClassSlotEquip'] = $dir . 'ClassSlotEquip.alias.php';
 
+// Only requested when comparing a signed-in character's gear.
+$wgResourceModules['ext.classSlotEquip.scores'] = [
+	'packageFiles' => [ 'equipment-scores.js' ],
+	'localBasePath' => __DIR__,
+	'remoteExtPath' => 'ClassSlotEquip'
+];
+
 $wgResourceModules['ext.classSlotEquip.builder'] = array(
 	'scripts' => array(
+		'equipment-comparison.js',
 		'classslotequip-builder.js'
 	),
 	'styles' => array(
@@ -43,7 +51,9 @@ $wgResourceModules['ext.classSlotEquip.builder'] = array(
 	'localBasePath' => __DIR__,
 	'remoteExtPath' => 'ClassSlotEquip',
 	'dependencies' => array(
-		'mediawiki.util'
+		'mediawiki.util',
+		'mediawiki.api',
+		'mediawiki.user'
 	),
 );
 

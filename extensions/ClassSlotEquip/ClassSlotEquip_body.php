@@ -933,28 +933,19 @@ class ClassSlotEquip extends SpecialPage {
 		$questOrigin,
 		$purchasedFrom,
 		$slot,
-		$effectsWikitext = ''
+		$effectsWikitext = '',
+		&$damageInfo = null
 	) {
 		$vals = array();
+		$damageInfo = null;
 
 		if ( $this->shouldShowDamageColumn( $slot ) ) {
-			if ( preg_match( '/DMG:\s*(\d+)/i', $statsBlock, $regMatch ) ) {
-				$t1 = $regMatch[1];
-			} else {
-				$t1 = '';
-			}
-
-			if ( preg_match( '/Atk Delay:\s*(\d+)/i', $statsBlock, $regMatch ) ) {
-				$t2 = $regMatch[1];
-			} else {
-				$t2 = '';
-			}
-
-			if ( $t1 && $t2 ) {
-				$vals[] = "<span class='ddb'>(" . sprintf( "%4.2f", $t1 / $t2 ) . ") </span> " . $t1 . " / " . $t2;
-			} else {
-				$vals[] = '';
-			}
+			$damage = preg_match( '/DMG:\s*(\d+)/i', $statsBlock, $match ) ? $match[1] : '';
+			$delay = preg_match( '/Atk Delay:\s*(\d+)/i', $statsBlock, $match ) ? $match[1] : '';
+			$ratio = $damage > 0 && $delay > 0 ? $damage / $delay : null;
+			$damageInfo = array( 'delay' => $delay, 'ratio' => $ratio );
+			$vals[] = $ratio === null ? '' :
+				"<span class='ddb'>(" . sprintf( "%4.2f", $ratio ) . ") </span> $damage / $delay";
 		}
 
 		$vals[] = $effectsWikitext;
@@ -1184,7 +1175,7 @@ class ClassSlotEquip extends SpecialPage {
 		);
 	}
 
-	private function buildEquipmentListWikitext( $classes, $slot, $stat = '', $weaponType = '' ) {
+	private function buildEquipmentListWikitext( $classes, $slot, $stat = '', $weaponType = '', $comparison = null ) {
 		/*
 		 * Equipment builder behavior:
 		 * - Slot is always required.
@@ -1279,6 +1270,8 @@ class ClassSlotEquip extends SpecialPage {
 				$purchasedFrom = 'Purchased';
 			}
 
+			// Rank the whole slot before narrowing the displayed list by stat or skill.
+			$itemId = $comparison ? $comparison->add( $titleText, $statsBlock, $templateText ) : null;
 			$statValues = $this->extractStatValues( $statsBlock );
 			$itemEffects = null;
 
@@ -1306,12 +1299,13 @@ class ClassSlotEquip extends SpecialPage {
 				$questOrigin,
 				$purchasedFrom,
 				$slot,
-				$effectValue['wikitext']
+				$effectValue['wikitext'],
+				$damageInfo
 			);
 
 			$columnKeys = array();
 
-			if ( $this->shouldShowDamageColumn( $slot ) ) {
+			if ( $damageInfo !== null ) {
 				$columnKeys[] = 'DMG';
 			}
 
@@ -1322,9 +1316,10 @@ class ClassSlotEquip extends SpecialPage {
 				$columnKeys[] = $this->getItemLevelSliderStatKey( $statKey );
 			}
 
-			$rowOutput = "\n<tr class='eql-equipment-item-row'>";
+			$rowId = $itemId === null ? '' : " data-eql-base-id='{$itemId}'";
+			$rowOutput = "\n<tr class='eql-equipment-item-row'{$rowId}>";
 			$rowOutput .= "<td class='eql-equipment-item-cell'>{{:" . $titleText . "}}\n</td>";
-			$effectColumnIndex = $this->shouldShowDamageColumn( $slot ) ? 1 : 0;
+			$effectColumnIndex = $damageInfo !== null ? 1 : 0;
 
 			for ( $i = 0; $i < count( $rowVals ); $i++ ) {
 				$columnKey = $columnKeys[$i];
@@ -1345,11 +1340,12 @@ class ClassSlotEquip extends SpecialPage {
 					) . "'";
 				}
 
-				if (
-					$columnKey === 'DMG' &&
-					preg_match( '/Atk Delay:\s*(\d+)/i', $statsBlock, $delayMatch )
-				) {
-					$attributes .= " data-eql-delay='" . $delayMatch[1] . "'";
+				if ( $columnKey === 'DMG' && $damageInfo['delay'] !== '' ) {
+					$attributes .= " data-eql-delay='" . $damageInfo['delay'] . "'";
+					if ( $damageInfo['ratio'] !== null ) {
+						// Preserve the same numeric value as the browser's damage / delay.
+						$attributes .= " data-sort-value='" . json_encode( $damageInfo['ratio'] ) . "'";
+					}
 				}
 
 				if ( count( $cellClasses ) > 0 ) {
@@ -1384,7 +1380,7 @@ class ClassSlotEquip extends SpecialPage {
 		$output .= "\n<tr><th>Name</th>";
 
 		if ( $this->shouldShowDamageColumn( $slot ) ) {
-			$output .= "<th>Damage/Delay</th>";
+			$output .= "<th data-sort-type='number'>Damage/Delay</th>";
 		}
 
 		$output .=
@@ -1461,8 +1457,19 @@ class ClassSlotEquip extends SpecialPage {
 			return;
 		}
 
-		$wikitext = $this->buildEquipmentListWikitext( $classes, $slot, $stat, $weaponType );
+		$comparison = null;
+		if ( $request->getBool( 'compare' ) && $this->getUser()->isNamed() ) {
+			header( 'Cache-Control: private, no-store' );
+			require_once __DIR__ . '/EquipmentComparison.php';
+			$comparison = new EquipmentComparison(
+				\MediaWiki\MediaWikiServices::getInstance()->getLocalServerObjectCache()
+			);
+		}
+		$wikitext = $this->buildEquipmentListWikitext( $classes, $slot, $stat, $weaponType, $comparison );
 		echo $this->parseWikitextToHtml( $wikitext );
+		if ( $comparison && $wikitext !== 'No items found.' ) {
+			echo $comparison->render();
+		}
 	}
 
 	function execute( $par ) {

@@ -84,6 +84,38 @@ visibility and current revisions are checked again before returning cached data.
 A stale token triggers one silent directory renewal per expansion attempt.
 Repeated changes cannot start a refresh loop.
 
+## Equipment By Class comparison
+
+Selecting a **Compare with** character adds a sortable **Upgrade** column after
+Name. The saved class combination and a single matching upload are used when
+available. Choose between multiple characters by name and server. Searches
+can use different classes without changing the saved preference. Choosing
+**No comparison**, searching as a guest or having no usable sheet keeps the
+regular table. The tutorial demonstration also uses the regular table.
+
+Each selected class has equal weight. Calculations use +0 bases independent
+of tier, augments and the slider. Hover a result for the slot, gear replaced
+and stat changes. The best eligible placement wins for paired slots. An empty
+slot displays points. An unknown or ineligible comparison shows a dash.
+Effects, stat caps and buffs are outside the estimate.
+
+Orange marks every outcome at least 95% of the top slot score, including
+keeping the worn item. Required-stat and damage filters never promote an item.
+A virtual weapon grouping cannot prove a slot-wide best and only shows the
+change. Grey means within 5% of your current score in either direction.
+Green starts above 5%, blue at 15% and purple at 35%. Orange takes priority.
+The score for these swaps is separate from the directory's provisional Gear Score.
+
+- `action=eqlplayers&mygear=1` uses only the signed-in user's own root User
+  page and current public dependencies. It returns unambiguous snapshots
+  with name, server, class codes, level, race and all 24 slot titles. Only
+  explicit empty slots have a null title. The separate `myclasses=1` mode
+  omits equipment. Neither mode accepts an arbitrary target account.
+- One `action=eqlcharactereffects` POST with `basegear=1` checks current public
+  versions of at most 24 worn titles per search. This mode returns item bases
+  instead of effects. The default effect lookup stays unchanged. Comparison
+  data stays in page memory. The directory has no added gear fields.
+
 ## Editable provisional Gear Score
 
 This browser-only benchmark weights published whole-character totals. It does
@@ -219,7 +251,7 @@ be reviewed together; a Git push does not itself build a new public dataset.
 Already-published sheets can fill absent effect labels through a bounded POST
 to `action=eqlcharactereffects` (50 unique item titles per batch). The endpoint
 uses current, anonymously readable public item wikitext and the same literal
-effect extractor as the dataset producer. It returns effect metadata only.
+effect extractor as the dataset producer. The default mode returns only effects.
 Dynamic or conflicting item cards are left alone. Browser requests are memoized
 per page; no polling or hover-triggered requests occur. Existing supplied effect
 labels, numeric values and tiers are preserved. No User page is rewritten.
