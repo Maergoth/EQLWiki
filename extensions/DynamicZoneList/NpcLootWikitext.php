@@ -69,7 +69,8 @@ final class EqlNpcLootWikitext {
 	}
 
 	/** Whether the bounded rich card exposes all authored item-card metadata. */
-	public static function itemContributionCard( string $source, ?array $displayLines = null ): array {
+	public static function itemContributionCard( string $source, ?array $displayLines = null, ?array &$acquisitionSources = null ): array {
+		if ( $acquisitionSources !== null ) { $acquisitionSources = []; }
 		$result = [ 'schemaVersion' => 1, 'complete' => false, 'questContext' => false ];
 		$document = self::document( $source );
 		if ( $document === null ) { return $result; }
@@ -95,6 +96,7 @@ final class EqlNpcLootWikitext {
 			$fields[$key] = $field[2];
 			$parameterNames[$key] = trim( $field[1] );
 		}
+		if ( $acquisitionSources !== null ) { $acquisitionSources = self::acquisitionSources( $fields, $parameterNames ); }
 		$result['questContext'] = ( $parameterNames['relatedquests'] ?? '' ) === 'relatedquests' && trim( $fields['relatedquests'] ?? '' ) !== '';
 		$known = [ 'itemname', 'statsblock', 'dropsfrom', 'drops_from', 'lucy_img_id', 'lucy_img_ID', 'icon', 'icon_id',
 			'notes', 'soldby', 'merchant_value', 'recipes', 'relatedquests', 'foraged', 'Neg' ];
@@ -124,6 +126,51 @@ final class EqlNpcLootWikitext {
 		if ( !$lines || count( $lines ) > 16 || ( $displayLines !== null && $lines !== $displayLines ) ) { return $result; }
 		$result['complete'] = true;
 		return $result;
+	}
+
+	/**
+	 * Acquisition hints from literal Itempage fields. Related quests include
+	 * turn-ins. The recipes field lists uses of this item as an ingredient.
+	 * Neither establishes a way to acquire the item.
+	 */
+	private static function acquisitionSources( array $fields, array $names ): array {
+		$sources = [];
+		$related = [];
+		$field = static fn ( string $key ) => ( $names[$key] ?? '' ) === $key ? trim( $fields[$key] ) : '';
+		$sold = $field( 'soldby' );
+		if ( $sold !== '' && self::literalCardContext( $sold ) ) {
+			foreach ( self::structuredSources( $sold, 'normal' ) as $row ) {
+				$sources[] = [ 'kind' => 'vendor', 'name' => $row['npc'], 'wikiTitle' => $row['npc'],
+					'zone' => $row['zone'], 'instance' => $row['instance'] ];
+			}
+		}
+		foreach ( [ 'playercrafted', 'foraged', 'relatedquests' ] as $key ) {
+			$value = $field( $key );
+			if ( $value === '' || strpbrk( $value, '{}<>' ) !== false ) { continue; }
+			foreach ( preg_split( '/\r\n?|\n/', $value ) as $line ) {
+				// Only direct, top-level links. Nested materials and prose are context.
+				$text = preg_replace( '/^\s*\*?\s*/', '', $line );
+				$prefix = $key === 'relatedquests' && preg_match( '/^(?:quest )?reward(?: from| for)?\s*:?\s*(?=\[\[)/i', $text, $m );
+				if ( $prefix ) { $text = substr( $text, strlen( $m[0] ) ); }
+				$link = self::leadingReference( $text, false );
+				if ( !$link ) { continue; }
+				$title = $link['title'];
+				$tail = trim( $link['tail'] );
+				$target = [ 'name' => $title, 'wikiTitle' => $title ];
+				if ( $key === 'relatedquests' ) {
+					if ( ( $prefix && $tail === '' ) || preg_match( '/^(?:[-–—:]\s*(?:quest )?reward|\((?:quest )?reward\))$/iu', $tail ) ) {
+						$sources[] = [ 'kind' => 'quest' ] + $target;
+					} else {
+						$related[] = [ 'kind' => 'related' ] + $target;
+					}
+				} elseif ( $key === 'foraged' && $tail === '' ) {
+					$sources[] = [ 'kind' => 'other', 'name' => 'Foraged', 'zone' => $title, 'wikiTitle' => $title ];
+				} elseif ( $key === 'playercrafted' && preg_match( '/^(?:\(\s*trivial\s*:?\s*\d+\s*\))?$/i', $tail ) ) {
+					$sources[] = [ 'kind' => 'craft' ] + $target;
+				}
+			}
+		}
+		return array_slice( array_values( array_unique( array_merge( $sources, $related ), SORT_REGULAR ) ), 0, 100 );
 	}
 
 	/** Only reviewed literal layout wrappers are allowed inside context fields. */

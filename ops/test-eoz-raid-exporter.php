@@ -318,9 +318,52 @@ $expect( strpos( $source, "'wikiEntitiesComplete' => \$limit === 0" ) !== false,
 ( new ReflectionProperty( $builder, 'lootCounts' ) )->setValue( $builder, new EqlItemLootSourceCounts() );
 $publicRow = (object)[ 'page_namespace' => 0, 'page_title' => 'Synthetic_contextual_card' ];
 $expect( $call( 'buildItemRecord', $factory, $publicRow, [] )['contributionCard']['complete'], true, 'Actual producer proof reads the matching anonymous current revision' );
+$actual = $call( 'buildItemRecord', $factory, $publicRow, [] );
+$expect( $actual['acquisitionSources'], [
+    [ 'kind' => 'other', 'name' => 'Foraged', 'zone' => 'Synthetic Vale', 'wikiTitle' => 'Synthetic Vale' ],
+    [ 'kind' => 'related', 'name' => 'Synthetic quest', 'wikiTitle' => 'Synthetic quest' ],
+], 'Forage information and an unlabeled quest link retain their different meanings' );
+
+$acquire = static function ( string $fields ) use ( $item, $call, $factory, &$fixtures ) {
+    $fixtures['Synthetic sword'] = [ 'text' => str_replace( "\n}}", "\n" . $fields . "\n}}", $item( 'Synthetic sword', '' ) ) ];
+    $row = (object)[ 'page_namespace' => 0, 'page_title' => 'Synthetic_sword' ];
+    return $call( 'buildItemRecord', $factory, $row, [] );
+};
+$structured = $acquire( "|soldby={{ItemWhereTable|{{ItemWhereRow|1=[[Synthetic Vale#Raid_Instance|Display]]|2=[[Merchant|Name]]|3=[[False name]]}}}}\n" .
+    "|relatedquests=* [[Required item]] (turn-in)\n* [[Quest one|One]] (reward)\n* Reward from [[Quest two]]\n* [[Quest one]] (reward)\n" .
+    "|playercrafted=* [[Blacksmithing]] (Trivial: 28)\n** [[Ore]]\n|recipes=* [[Used in another item]]" );
+$expect( $structured['acquisitionSources'], [
+    [ 'kind' => 'vendor', 'name' => 'Merchant', 'wikiTitle' => 'Merchant', 'zone' => 'Synthetic Vale', 'instance' => 'raid' ],
+    [ 'kind' => 'craft', 'name' => 'Blacksmithing', 'wikiTitle' => 'Blacksmithing' ],
+    [ 'kind' => 'quest', 'name' => 'Quest one', 'wikiTitle' => 'Quest one' ],
+    [ 'kind' => 'quest', 'name' => 'Quest two', 'wikiTitle' => 'Quest two' ],
+    [ 'kind' => 'related', 'name' => 'Required item', 'wikiTitle' => 'Required item' ],
+], 'Vendors, crafting and explicit rewards use the link destinations and ignore material links' );
+$expect( $structured['dropSources'], [], 'Acquisition metadata never creates drops' );
+$expect( $structured['contributionCard']['complete'], false, 'New metadata cannot grant quiet-card proof' );
+foreach ( [
+    '|RelatedQuests=[[Wrong case]]',
+    '|relatedquests=[[First]]|relatedquests=[[Second]]',
+    '|relatedquests={{Unknown|[[Nested]]}}',
+    '|relatedquests=[[User:Private]]',
+    '|relatedquests=<nowiki>[[Example]]</nowiki>',
+    '|relatedquests=<!-- [[Hidden]] -->',
+    '|soldby={{ItemWhereRow|[[Two]] [[Zones]]|[[Seller]]}}',
+    '|soldby={{Unknown|{{ItemWhereRow|[[Zone]]|[[Seller]]}}}}',
+    '|recipes=* [[Input recipe]]',
+    '|playercrafted=** [[Ingredient]]',
+    '|foraged=[[Invalid]] is not a source',
+    '|relatedquests=[[First]]}}{{Itempage|relatedquests=[[Second]]',
+] as $field ) {
+    $expect( isset( $acquire( $field )['acquisitionSources'] ), false, 'No acquisition from ambiguous or inactive markup: ' . $field );
+}
+$many = $acquire( '|relatedquests=' . implode( "\n", array_map( static fn ( $n ) => "* [[Related $n]]", range( 1, 150 ) ) ) );
+$expect( count( $many['acquisitionSources'] ), 100, 'Source metadata stays bounded' );
 foreach ( [ 'private' => true, 'hidden' => true, 'publicText' => '{{Itempage|itemname=Different public revision}}' ] as $flag => $value ) {
     $fixtures['Synthetic contextual card'][$flag] = $value;
     $expect( $call( 'buildItemRecord', $factory, $publicRow, [] )['contributionCard']['complete'], false, 'Unreadable, suppressed or mismatched public content cannot grant complete card proof: ' . $flag );
+    $expect( isset( $call( 'buildItemRecord', $factory, $publicRow, [] )['acquisitionSources'] ), false,
+        'Unreadable, suppressed or mismatched public content cannot export source metadata: ' . $flag );
     unset( $fixtures['Synthetic contextual card'][$flag] );
 }
 echo "Raid/presence producer contracts passed: {$checks} synthetic checks.\n";
