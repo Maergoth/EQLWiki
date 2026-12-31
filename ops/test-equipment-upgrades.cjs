@@ -38,6 +38,11 @@ const sheet = { id: '1:0000000000000001', name: 'Example', server: 'Test', class
 	level: 60, race: 'Human' };
 const base = ( hp, slot = 'HEAD' ) => ( { slots: [ slot ], classes: [ 'ALL' ], stats: { HP: hp } } );
 
+function visibleOrder( p ) {
+	return Array.from( p.window.document.querySelectorAll( 'tr.eql-equipment-item-row:not([hidden])' ),
+		tr => tr.querySelector( '.ih a' ).textContent );
+}
+
 async function context( { guest, noSheet, delayed, more, failed } = {} ) {
 	const dom = new JSDOM( '<div id="eql-equipment-trio-builder"></div>', {
 		url: 'https://example.invalid/Equipment_By_Class', runScripts: 'outside-only', pretendToBeVisual: true
@@ -231,13 +236,23 @@ async function run() {
 	for ( const name of [ 'Restricted', 'Unknown', 'TooHigh', 'Future', 'Revamp' ] ) { assert.equal( cell( name ).textContent, '—' ); }
 	const header = window.document.querySelector( 'table.sortable' ).tHead.rows[ 0 ].cells[ 1 ];
 	assert.equal( header.textContent, 'Upgrade' );
-	header.click(); header.click();
-	assert.equal( window.document.querySelector( 'table.sortable' ).tBodies[ 0 ].rows[ 0 ].cells[ 1 ].textContent, '+2%Best in slot' );
+	assert.deepEqual( visibleOrder( p ), [ 'Best', 'Tied', 'Slight', 'Equal', 'Old', 'Lower', 'Restricted', 'TooHigh', 'Unknown' ] );
+	assert.ok( header.classList.contains( 'headerSortDown' ) );
+	header.click();
+	assert.ok( header.classList.contains( 'headerSortUp' ) );
+	assert.ok( visibleOrder( p ).indexOf( 'Lower' ) < visibleOrder( p ).indexOf( 'Best' ) );
+	header.click();
+	assert.equal( visibleOrder( p )[ 0 ], 'Best' );
 	const slider = $( 'list-level-control' ).querySelector( '.ils-slider' );
 	slider.value = slider.max; slider.dispatchEvent( new window.Event( 'input', { bubbles: true } ) );
 	await new Promise( resolve => window.requestAnimationFrame( resolve ) );
 	assert.equal( cell( 'Best' ).textContent, '+2%Best in slot' );
 	await checkEraCycle( p, true );
+	header.previousElementSibling.click();
+	assert.equal( visibleOrder( p )[ 1 ], 'Equal' );
+	window.eqlEraFilter.setMode( 'off' ); await waits();
+	assert.equal( visibleOrder( p )[ 1 ], 'CategoryOnly', 'Era changes preserve a manual Name sort.' );
+	window.eqlEraFilter.setMode( 'on' ); await waits();
 	p.supply( filtered ); $( 'stat' ).value = 'STR'; await p.search();
 	assert.match( cell( 'Tiny' ).textContent, /%$/ );
 	assert.equal( p.calls.filter( x => x === 'eqlcharactereffects' ).length, 2 );
@@ -246,6 +261,7 @@ async function run() {
 	p.supply( fixture( { Test: head( 105 ), Top: head( 200 ), Almost: head( 190 ), Purple: head( 189 ) } ) );
 	$( 'stat' ).value = '';
 	await p.search();
+	assert.deepEqual( visibleOrder( p ), [ 'Top', 'Almost', 'Purple', 'Test' ], 'Every new comparison starts with the biggest upgrade.' );
 	assert.equal( cell( 'Test' ).textContent, '+5%' );
 	assert.ok( cell( 'Test' ).classList.contains( 'eql-gear-sidegrade' ) );
 	assert.ok( cell( 'Almost' ).classList.contains( 'eql-gear-best' ) );
@@ -277,6 +293,7 @@ async function run() {
 	assert.doesNotMatch( JSON.stringify( window.localStorage ), /Example|Old|equipment":|00000001/ );
 	$( 'compare' ).value = ''; await p.search();
 	assert.doesNotMatch( p.calls.at( -1 ), /compare=/ );
+	assert.deepEqual( visibleOrder( p ), visibleOrder( p ).sort(), 'No comparison keeps name order.' );
 	p.close();
 
 	await checkEraSubset();
@@ -285,6 +302,7 @@ async function run() {
 		assert.equal( p.$( 'compare' ), null );
 		assert.match( p.window.document.querySelector( '#eql-gear-upload' ).href, /Eye_of_Zomm_\(Tool\)#Share_a_character$/ );
 		p.$( 'class-a' ).value = 'Wizard'; await p.search();
+		assert.deepEqual( visibleOrder( p ), visibleOrder( p ).sort() );
 		assert.doesNotMatch( p.calls.at( -1 ), /compare=/ );
 		assert.equal( p.calls.length, options.guest ? 1 : 2 );
 		await checkEraCycle( p, false );
@@ -297,6 +315,7 @@ async function run() {
 	await click( 'off' );
 	assert.equal( p.row( 'Future' ).hidden, false );
 	p.finish(); await waits();
+	assert.equal( p.cell( visibleOrder( p )[ 0 ] ).textContent, '+1900%Best in slot' );
 	assert.equal( p.cell( 'Future' ).textContent, '+1900%Best in slot' );
 	assert.equal( p.cell( 'Best' ).textContent, '+2%' );
 	await click( 'on' );
@@ -306,10 +325,40 @@ async function run() {
 	p = await context();
 	const finger = p.equipment.find( e => e.slot === 'Left finger' );
 	p.equipment.find( e => e.slot === 'Head' ).title = null;
+	const ears = p.equipment.filter( e => e.slot.endsWith( ' ear' ) );
+	ears.forEach( e => { e.title = 'Old'; } );
+	// Rogue piercing weapons also have a backstab value, even without an
+	// explicit item field. It must stay out of Ear and Range comparisons.
+	p.$( 'class-b' ).value = 'Rogue';
+	const multi = 'Slot: EAR PRIMARY SECONDARY RANGE<br>Class: ALL<br>Skill: 1H Piercing Atk Delay: 26<br>DMG: ';
+	const weapons = { Old: multi + '5<br>HP: 100', Fang: multi + '10<br>HP: 90',
+		Plain: 'Slot: EAR RANGE<br>Class: ALL<br>HP: 110' };
+	p.supply( fixture( weapons, 'Ear' ) );
+	p.$( 'slot' ).value = 'Ear'; await p.search();
+	assert.equal( p.cell( 'Fang' ).textContent, '-10%' );
+	assert.doesNotMatch( p.cell( 'Fang' ).title, /damage \/ delay|Combined rating/ );
+	ears.forEach( e => { e.title = null; } );
+	const range = p.equipment.find( e => e.slot === 'Range' );
+	range.title = 'Old';
+	p.supply( fixture( weapons, 'Range' ) );
+	p.$( 'slot' ).value = 'Range'; await p.search();
+	assert.deepEqual( visibleOrder( p ), [ 'Plain', 'Old', 'Fang' ] );
+	assert.equal( p.cell( 'Fang' ).textContent, '-10%' );
+	p.$( 'class-c' ).value = 'Ranger'; await p.search();
+	assert.equal( visibleOrder( p )[ 0 ], 'Fang' );
+	assert.match( p.cell( 'Fang' ).title, /damage \/ delay/ );
+	p.$( 'class-c' ).value = '';
+	p.supply( fixture( { Old: multi + '5', Fang: multi + '10' }, 'Range' ) );
+	await p.search();
+	assert.equal( p.cell( 'Fang' ).textContent, '0 pts' );
+	assert.ok( p.cell( 'Fang' ).classList.contains( 'eql-gear-sidegrade' ) );
+	p.$( 'class-b' ).value = 'Cleric';
+	range.title = null;
 	finger.title = 'Old';
 	p.supply( fixture( { Old: 'LORE<br>Slot: FINGER<br>Class: WAR<br>HP: 100',
 		Ring: 'Slot: FINGER<br>Class: WAR<br>HP: 90' }, 'Fingers' ) );
 	p.$( 'slot' ).value = 'Fingers'; await p.search();
+	assert.equal( visibleOrder( p )[ 0 ], 'Ring', 'Open slots start with the biggest point gain.' );
 	assert.match( p.cell( 'Ring' ).title, /Right finger/ );
 	assert.match( p.cell( 'Ring' ).textContent, /81 ptsBest in slot/ );
 	finger.title = null; p.equipment.find( e => e.slot === 'Primary' ).title = 'Old';
