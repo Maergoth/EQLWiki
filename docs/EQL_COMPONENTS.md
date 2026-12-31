@@ -750,7 +750,7 @@ assumption that the skin contains everything.
 | Raid Instance view | A “Raid Instance” heading triggers Normal/Raid section switching, rose-gold styling, and shareable `?raidview=1`. |
 | Blueprint loader import | Loads database source-edit tools; the complete Common.js is not mirrored by the loader snippet. |
 | Skill_Dual_Wield calculator | Page-gated combat/weapon comparison models, class/level caps, and persisted Ambidexterity/Burst toggles. Comments identify provisional skill progression/rounding assumptions; changing the model requires gameplay evidence. |
-| Plane of Sky rewards | Stable item-title identities and migration of old persisted keys; tracked [`sky-rewards.js`](../skins/EQLImmersive/resources/sky-rewards.js) is this section only. Guarded sync replaces the section and preserves the rest of Common.js. |
+| Plane of Sky rewards | Stable item-title identities and migration of old persisted keys; tracked [`sky-rewards.js`](../skins/EQLImmersive/resources/sky-rewards.js) is this section only. Guarded sync replaces the section and preserves the rest of Common.js. The [staging revision reader](../ops/staging-sky-revision.php) uses the local maintenance runner under the [staging deployment lock](../PROJECT.md#plane-of-sky-reward-fields). |
 | Zone_Connection_World | Fixed map viewport and persistent click-to-toggle 2× view. Skin main.js still owns Connections.png lookup/magnifier behavior; these are separate from the 3D Zone Viewer. |
 
 Common.css supplies further mob loot/mobile layouts, homepage fixes, performance
