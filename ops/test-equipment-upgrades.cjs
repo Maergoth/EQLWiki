@@ -327,6 +327,9 @@ async function run() {
 	p.equipment.find( e => e.slot === 'Head' ).title = null;
 	const ears = p.equipment.filter( e => e.slot.endsWith( ' ear' ) );
 	ears.forEach( e => { e.title = 'Old'; } );
+	// Rogue piercing weapons also have a backstab value, even without an
+	// explicit item field. It must stay out of Ear and Range comparisons.
+	p.$( 'class-b' ).value = 'Rogue';
 	const multi = 'Slot: EAR PRIMARY SECONDARY RANGE<br>Class: ALL<br>Skill: 1H Piercing Atk Delay: 26<br>DMG: ';
 	const weapons = { Old: multi + '5<br>HP: 100', Fang: multi + '10<br>HP: 90',
 		Plain: 'Slot: EAR RANGE<br>Class: ALL<br>HP: 110' };
@@ -345,6 +348,7 @@ async function run() {
 	assert.equal( visibleOrder( p )[ 0 ], 'Fang' );
 	assert.match( p.cell( 'Fang' ).title, /damage \/ delay/ );
 	p.$( 'class-c' ).value = '';
+	p.$( 'class-b' ).value = 'Cleric';
 	range.title = null;
 	finger.title = 'Old';
 	p.supply( fixture( { Old: 'LORE<br>Slot: FINGER<br>Class: WAR<br>HP: 100',

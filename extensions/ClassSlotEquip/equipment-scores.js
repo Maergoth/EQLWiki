@@ -1037,9 +1037,10 @@ var haste = (gear) => {
   return Math.max(0, (_b = (_a = gear == null ? void 0 : gear.stats.HASTE) != null ? _a : gear == null ? void 0 : gear.stats.ATTACK_SPEED) != null ? _b : 0);
 };
 var isHand = (id) => id === "primary" || id === "secondary";
-function values(gear, weights, ranged) {
+function values(gear, weights, hands, ranged) {
   const { stats } = gear, result = {};
   for (const [key2, value] of Object.entries(stats)) {
+    if (!hands && key2 === "BACKSTAB_DMG" && stats.DMG > 0) continue;
     if (key2 !== "HASTE" && key2 !== "RATIO" && Number.isFinite(weights[key2]) && weights[key2] && value && Number.isFinite(value)) result[key2] = value;
   }
   if (ranged && stats.DMG > 0 && stats.DELAY > 0 && weights.RATIO) result.RATIO = stats.DMG / stats.DELAY;
@@ -1091,7 +1092,7 @@ function pieceScore(items, weights, retainedHaste, slot, model) {
   const fastest = bestHaste > retainedHaste && items.find((item) => haste(item) === bestHaste);
   for (const item of items) {
     const start = score, weapon = hands && item.stats.DMG > 0 && item.stats.DELAY > 0;
-    const fields = values(item, weights, ranged);
+    const fields = values(item, weights, hands, ranged);
     if (item === fastest && weights.HASTE) fields.HASTE = bestHaste - retainedHaste;
     for (const [key2, value] of Object.entries(fields)) {
       add(key2, value, weights[key2] * value * (weapon && model.melee ? 0.25 : 1));
