@@ -1,5 +1,5 @@
 <?php
-// Install privately beside staging-command.sh and sync-sky-rewards.php.
+// Install privately beside staging-command.sh, staging-sky-revision.php and sync-sky-rewards.php.
 // Keep database-backed reward code current after a staging deploy or refresh.
 umask(0077);
 $state = '/home/eqlwikdq/deploy/EQLWiki-staging';
@@ -17,13 +17,13 @@ if ($settings['root'] !== $root || $settings['wikiDatabase'] !== 'eqlwikdq_stage
 }
 $sha = trim(file_get_contents("$state/current-sha"));
 if (!preg_match('/^[a-f0-9]{40}$/', $sha)) { throw new RuntimeException('Missing valid deployed revision'); }
-$url = $settings['url'] . '/api.php?action=query&prop=revisions&titles=MediaWiki%3ACommon.js&rvprop=ids&format=json&formatversion=2';
-$process = proc_open(['/bin/curl', '--fail', '--silent', '--show-error', '--max-time', '30',
-    '--netrc-file', "$state/health.netrc", $url], [0=>['file','/dev/null','r'], 1=>['pipe','w'], 2=>STDERR], $pipes);
+// Staging Basic Auth covers the site check, not a named MediaWiki API session.
+$process = proc_open([PHP_BINARY, "$root/maintenance/run.php", "$state/staging-sky-revision.php"],
+    [0=>['file','/dev/null','r'], 1=>['pipe','w'], 2=>STDERR], $pipes, $root);
 if (!is_resource($process)) { throw new RuntimeException('Could not query staging script revision'); }
 $data = stream_get_contents($pipes[1]); fclose($pipes[1]);
 if (proc_close($process) !== 0) { throw new RuntimeException('Staging revision query failed'); }
-$revision = json_decode($data, true, 512, JSON_THROW_ON_ERROR)['query']['pages'][0]['revisions'][0]['revid'] ?? null;
+$revision = filter_var(trim($data), FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
 if (!is_int($revision) || $revision <= 0) { throw new RuntimeException('Missing staging Common.js revision'); }
 $backups = "$state/cache/mediawiki/common-script-backups";
 if (!is_dir($backups) && !mkdir($backups, 0700, true)) { throw new RuntimeException('Cannot create private script backups'); }

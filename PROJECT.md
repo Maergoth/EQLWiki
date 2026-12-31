@@ -252,7 +252,15 @@ host directory, then use the target wiki's maintenance runner with `--source`,
 private file). The helper refuses concurrent edits, saves a recovery copy, and
 replaces only this section, preserving all other Common.js code. Apply to staging
 and verify its raw script first; production requires separate owner approval.
-Staging deployment and refresh commands reapply the reviewed reward section from the deployed skin file. Install the reviewed staging command wrapper and sync helper privately before enabling this operation; these host operations remain excluded from application archives.
+Staging deploys and refreshes reapply the reviewed reward section from the
+deployed skin file. Install `ops/staging-sky-revision.php` privately beside
+`staging-command.sh`, `staging-sync-sky-rewards.php` and `sync-sky-rewards.php`.
+The revision reader uses staging's own MediaWiki runner. It rejects a different
+root, database or server. Run the reader first and verify the positive revision
+against staging Common.js before replacing the private wrapper under the
+staging deployment lock with a fresh private backup. The writer still checks
+that revision and backs up any changes. These scripts are excluded from
+application archives. The normal API site health check remains separate.
 
 To run regression checks against a private Common.js snapshot, install pinned
 `jsdom@27.0.0` in an ignored local test directory, put its `node_modules` directory
