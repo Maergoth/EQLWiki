@@ -190,9 +190,48 @@ function parseQuestPage($templateText)
 		return $rowVals;
 }
 
+/**
+ * The zone table is parsed as wikitext after all NPC rows are joined. Never
+ * truncate a table or tag into the next row. Keep prose and simple inline
+ * links, leaving mechanics tables and section headings on the NPC article.
+ */
+private static function npcSummary( string $description ): string {
+	$text = preg_replace( '/<!--.*?(?:-->|$)/s', '', $description );
+	$parts = preg_split( '~(<table\b[^>]*>|</table\s*>|\{\||\|\})~i', $text, -1, PREG_SPLIT_DELIM_CAPTURE );
+	$depth = 0;
+	$prose = '';
+	foreach ( $parts as $index => $part ) {
+		if ( $index % 2 ) {
+			if ( $part === '|}' || str_starts_with( $part, '</' ) ) {
+				$depth = max( 0, $depth - 1 );
+			} else {
+				$depth++;
+			}
+		} elseif ( !$depth ) {
+			$prose .= ' ' . $part;
+		}
+	}
+	$prose = preg_replace( '/^\h*==+.*?==+\h*$/m', ' ', $prose );
+	$prose = preg_replace( '~<br\b[^>]*>|</(?:p|div|li)>~i', ' ', $prose );
+	$prose = trim( preg_replace( '/\s+/u', ' ', strip_tags( $prose ) ) );
+
+	// Preserve complete inline wiki links. When shortening a rich description,
+	// use the link labels and count characters after removing the markup.
+	if ( mb_strlen( $prose ) <= 120 && !preg_match( '/[{}<>]/', $prose ) ) {
+		return $prose;
+	}
+	$prose = preg_replace( '/\[\[(?:[^\[\]|]*\|)?([^\[\]]+)\]\]/u', '$1', $prose );
+	$prose = preg_replace( "/'{2,5}/", '', $prose );
+	$prose = html_entity_decode( $prose, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	if ( mb_strlen( $prose ) > 120 ) {
+		$prose = rtrim( mb_substr( $prose, 0, 119 ) ) . '…';
+	}
+	return wfEscapeWikiText( $prose );
+}
+
 function parseNPCPage($templateText)
 {
-		$maxDescLen = 120;
+		$race = $class = $level = $location = $loot = $desc = '';
 		$maxNumLootItems = 4;
 
     $parms = DynamicZoneList::parseTemplateParameters($templateText);
@@ -224,10 +263,7 @@ function parseNPCPage($templateText)
       }
     }
 		
-		// parse description
-		if (strlen($desc) > $maxDescLen) {
-		  $desc = substr($desc,0,$maxDescLen) . "...";
-		}
+		$desc = self::npcSummary( $desc );
 		
 		// parse loot
 		if (strpos($loot,"None") !== False) {

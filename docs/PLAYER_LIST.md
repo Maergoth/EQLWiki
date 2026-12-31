@@ -111,7 +111,11 @@ can use different classes without changing the saved preference. Choosing
 **No comparison**, searching as a guest or having no usable sheet keeps the
 regular table. The tutorial demonstration also uses the regular table.
 
-Each selected class has equal weight. Calculations use +0 bases independent
+For each stat, the largest class weight contributes 75%, the second 15%
+and the third 10%. One, two or three equal positive weights therefore give
+75%, 90% or 100%. Missing weights count as zero. Only flat mana averages
+the two highest weights. Mana regeneration follows the usual rule.
+Calculations use +0 bases independent
 of tier, augments and the slider. Hover a result for the slot, gear replaced
 and stat changes. The best eligible placement wins for paired slots. An empty
 slot displays points. An unknown or ineligible comparison shows a dash.
