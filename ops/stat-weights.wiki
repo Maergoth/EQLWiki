@@ -1,8 +1,36 @@
-[[Equipment By Class]] and Eye of Zomm use these weights to estimate gear upgrades at '''+0'''. Each number gives the points earned by one unit of a stat. If you choose more than one class, each class counts equally.
+[[Equipment By Class]] and Eye of Zomm use these weights to estimate gear upgrades at '''+0'''. Each number gives the points earned by one unit of a stat.
 
-A change from 80 to 100 points is a '''25% upgrade''' for the equipment you replace. The score leaves out augments, buffs, procs and other effects. Only the highest worn haste counts. Weapon damage divided by delay is scored per full point of ratio.
+A change from 80 to 100 points is a '''25% upgrade''' for the equipment you replace. Only the highest worn haste counts. Each item with one or more listed effects gets a single '''5% bonus''' on its own positive score. This is an estimate of utility. Check the actual spell before swapping. The score excludes augments and buffs.
 
 Orange means the item's score is within 5% of the best eligible result for the slot. An item can qualify even when it offers only a small gain over your current gear.
+
+== How classes combine ==
+Each stat gets its own ranking. The highest class weight contributes '''75%''', the second '''15%''' and the third '''10%'''. Your class order makes no difference. Missing classes count as zero.
+
+Suppose each class that uses a stat gives it a weight of 2. The other classes give it zero.
+* '''One class''' gives 1.5 points (75%).
+* '''Two classes''' give 1.8 points (90%).
+* '''Three classes''' give 2 points (100%).
+
+For example, a build with '''two melee classes and one caster''' gets 90% for a stat the two melee classes value equally if the caster gives it zero. A stat only the caster values gets 75%. When the weights differ, use each actual value. Weights of 2, 1 and 0 give '''1.65 points''' per unit (2 × 0.75 + 1 × 0.15).
+
+=== Mana ===
+'''Flat mana''' uses the average of the two highest mana weights, including zeros. This estimates the importance of mana using the [[Game Mechanics#Multiclass HP and Mana|multiclass mana pool rule]]. Wisdom, Intelligence and mana regeneration follow the usual 75/90/100 rule.
+
+For '''Warrior / Monk / Cleric''', only Cleric contributes to these stats. The build gets '''50%''' of the Cleric weight for mana and '''75%''' of its weights for Wisdom and mana regeneration. These percentages describe gear scores. They do not change how much mana or damage you get in game.
+
+== What counts for your classes ==
+These are '''combat priorities'''. A zero means the class gives that stat no points in this comparison. Other classes in your combination can still give it weight.
+
+* '''Warrior, Monk, Rogue and Berserker''' give no points for Wisdom, Intelligence, mana or mana regeneration. These classes have no [[Game Mechanics|mana pool]] of their own.
+* '''Necromancer, Wizard, Magician and Enchanter''' prioritize spellcasting. Strength and Dexterity score zero for these classes. [[Statistics#Agility (AGI)|Agility]] keeps a small defensive weight of 0.25 for avoidance. The score does not model low-Agility penalties, carrying capacity, tradeskill training or how often a weapon triggers a spell.
+* '''Priests and hybrids''' use their own columns. Wisdom contributes to mana for Cleric, Druid, Shaman, Paladin, Ranger and Beastlord. Intelligence contributes for the four pure casters, Shadow Knight and Bard. See [[Statistics]] and [[Stances & Invocations]] for the roles of these stats.
+
+== Comparing weapons ==
+The '''Damage / delay''' row prices each point of combined [[Skill Dual Wield|weapon rating]] for Primary and Secondary. A one-handed change keeps the other hand when legal. A two-hander replaces both. The rating uses your character level (50 if missing), modeled skill caps and no optional AA bonuses. Compare the same hand placement when checking the calculator, which can also recommend reversing the weapons.
+
+* If any selected class has Dual Wield or Double Attack progression, hand weapons get full rating points and one quarter of their other stat points.
+* Other builds get one quarter of rating points and full stat points. Shields retain full stat points. Weapons in Any slots contribute only passive stats and the effect allowance. Ranged weapons use damage divided by delay.
 
 == Adjusting the weights ==
 Sign in and use '''Edit source''' to change the table. Each saved change affects everyone's future comparisons.
@@ -29,16 +57,16 @@ Sign in and use '''Edit source''' to change the table. Each saved change affects
 | 1 || 0.694 || 0.494 || 0.485 || 0.593 || 0.489 || 0.694 || 0.713 || 0.821 || 0.49 || 0.108 || 0.107 || 0.21 || 0.108 || 0.107 || 0.108 || 0.11
 |-
 ! scope="row" | Strength
-| 1 || 1.749 || 1.412 || 1.641 || 1.74 || 1.184 || 2.263 || 2.048 || 2.396 || 1.524 || 0.431 || 0.429 || 0.656 || 0.324 || 0.323 || 0.329 || 0.329
+| 1 || 1.749 || 1.412 || 1.641 || 1.74 || 1.184 || 2.263 || 2.048 || 2.396 || 1.524 || 0.431 || 0.429 || 0.656 || 0 || 0 || 0 || 0
 |-
 ! scope="row" | Stamina
 | 1 || 2.465 || 2.194 || 2.138 || 1.771 || 1.806 || 1.645 || 1.776 || 1.871 || 1.662 || 1.656 || 1.46 || 1.837 || 1.653 || 1.468 || 1.45 || 1.55
 |-
 ! scope="row" | Agility
-| 1 || 1.659 || 1.517 || 1.529 || 1.404 || 1.399 || 1.613 || 1.911 || 1.291 || 1.63 || 0.864 || 0.871 || 0.976 || 0.772 || 0.756 || 0.769 || 0.87
+| 1 || 1.659 || 1.517 || 1.529 || 1.404 || 1.399 || 1.613 || 1.911 || 1.291 || 1.63 || 0.864 || 0.871 || 0.976 || 0.25 || 0.25 || 0.25 || 0.25
 |-
 ! scope="row" | Dexterity
-| 1 || 1.521 || 1.169 || 1.194 || 2.264 || 1.922 || 2.043 || 1.812 || 1.931 || 1.711 || 0.311 || 0.319 || 0.547 || 0.214 || 0.209 || 0.217 || 0.318
+| 1 || 1.521 || 1.169 || 1.194 || 2.264 || 1.922 || 2.043 || 1.812 || 1.931 || 1.711 || 0.311 || 0.319 || 0.547 || 0 || 0 || 0 || 0
 |-
 ! scope="row" | Wisdom
 | 1 || 0 || 0.999 || 0 || 0.881 || 0 || 0 || 0 || 0 || 1.118 || 1.571 || 1.447 || 1.324 || 0 || 0 || 0 || 0
@@ -101,3 +129,5 @@ The starting values combined class roles with 490 comparable pieces of gear from
 
 == For app developers ==
 [https://eqlwiki.com/api.php?action=eqlstatweights&format=json&formatversion=2 Read the current weights as JSON]. The <code>eqlstatweights</code> response includes the schema version, the revision ID and each class's effective weights. Multipliers are already applied. <code>ATTACK_SPEED</code> mirrors <code>HASTE</code> and counts only once. See [[API Documentation]] for access requirements.
+
+For each stat, sort the weights of the distinct selected classes from highest to lowest as <code>a</code>, <code>b</code> and <code>c</code>, filling missing values with zero. Use <code>(75 × a + 15 × b + 10 × c) / 100</code>. Only <code>MP</code> uses <code>(a + b) / 2</code>. Apply these rules before item-specific adjustments.
