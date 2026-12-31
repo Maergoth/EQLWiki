@@ -543,7 +543,9 @@ real item card on hover or focus at the selected rank. No character choices,
 comparison results or rendered HTML enter the shared index.
 
 The browser loads `ext.classSlotEquip.scores` on demand for signed-in comparisons.
-The shared model lives in Eye of Zomm.
+The shared model lives in Eye of Zomm. Each stat takes 75%, 15% and 10%
+of its three highest class weights in descending order. Missing weights count
+as zero. Only flat mana averages the top two weights.
 The signed-in community can edit the [Stat weights table](https://eqlwiki.com/Stat_weights)
 to tune individual class values or multiply a stat across all classes.
 EQLClientData validates edits to that title and exposes the public effective
@@ -843,6 +845,11 @@ on that template's records. It includes a client's current zone without inventin
 additional map locations; concrete category rows remain intact for dynamic lists.
 The marker does not cross normal/raid template scopes or apply to surrounding prose.
 NPC `categoryZones` separately retains verified concrete zone categories, because
+DynamicZoneList builds a short NPC description before parsing the whole zone
+table. It removes mechanics tables and headings and shortens long descriptions
+as plain text. Full abilities remain on the NPC article. This keeps markup from
+one NPC out of the following rows.
+
 DynamicZoneList's NPC table uses the zone/NPC category intersection even when an
 explicit spawn field names another zone. This is presence evidence for the normal
 dynamic list, not a replacement spawn/stat identity or a raid-membership claim.

@@ -145,7 +145,7 @@ async function checkEraCycle( p, compare ) {
 			assert.equal( cell( 'Best' ).textContent, active ? '+2%Best in slot' : '+2%' );
 			if ( table.querySelector( 'th.headerSortDown' ) ) {
 				const visible = Array.from( table.tBodies[ 0 ].rows ).filter( tr => !tr.hidden );
-				assert.equal( visible[ 0 ].cells[ 1 ].dataset.sortValue, active ? '2' : '1900',
+				assert.ok( Math.abs( Number( visible[ 0 ].cells[ 1 ].dataset.sortValue ) - ( active ? 2 : 1900 ) ) < 1e-7,
 					'The largest visible upgrade stays first after switching to ' + mode );
 			}
 			assert.equal( cell( 'Best' ).classList.contains( 'eql-gear-best' ), active );
@@ -202,6 +202,19 @@ async function checkEraSubset() {
 async function run() {
 	let p = await context();
 	const { $, cell, window } = p;
+	// Exercise the shipped bundle with editor-supplied weights and different class orderings.
+	const testWeights = {
+		WAR: { STR: 2, INT: 0, MP: 0, MANA_REGEN: 0, HP: 1 },
+		MNK: { STR: 2, INT: 0, MP: 0, MANA_REGEN: 0, HP: 1 },
+		WIZ: { STR: 0, INT: 2, MP: 2, MANA_REGEN: 20, HP: 1 },
+		MAG: { MP: 4 }, SHM: { MP: 1 }
+	};
+	const blend = classes => p.engine.rankUpgrades( { classes, slots: [] }, { priorities: testWeights } ).weights;
+	const mixed = blend( [ 'WAR', 'MNK', 'WIZ' ] );
+	assert.deepEqual( { ...mixed }, { STR: 1.8, INT: 1.5, MP: 1, MANA_REGEN: 15, HP: 1 } );
+	assert.deepEqual( mixed, blend( [ 'WIZ', 'WAR', 'MNK', 'WAR' ] ) );
+	assert.equal( blend( [ 'SHM', 'MAG', 'WIZ' ] ).MP, 3 );
+	assert.equal( blend( [ 'WAR', 'MNK' ] ).MP, 0 );
 	assert.equal( window.document.querySelector( '#eql-gear-upload' ), null );
 	assert.equal( $( 'builder-status' ).textContent, '' );
 	assert.doesNotMatch( window.document.body.textContent, /Compared at|Within 5%/ );
@@ -298,7 +311,7 @@ async function run() {
 		Ring: 'Slot: FINGER<br>Class: WAR<br>HP: 90' }, 'Fingers' ) );
 	p.$( 'slot' ).value = 'Fingers'; await p.search();
 	assert.match( p.cell( 'Ring' ).title, /Right finger/ );
-	assert.match( p.cell( 'Ring' ).textContent, /90 ptsBest in slot/ );
+	assert.match( p.cell( 'Ring' ).textContent, /81 ptsBest in slot/ );
 	finger.title = null; p.equipment.find( e => e.slot === 'Primary' ).title = 'Old';
 	p.supply( fixture( {
 		Old: 'Slot: PRIMARY<br>Class: ALL<br>Skill: 1H Blunt Atk Delay: 30<br>DMG: 9',

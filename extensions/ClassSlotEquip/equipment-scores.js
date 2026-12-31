@@ -879,10 +879,10 @@ var UPGRADE_PRIORITIES = Object.freeze({
     AC: 2.458,
     MP: 0.777,
     END: 0.108,
-    STR: 0.324,
+    STR: 0,
     STA: 1.653,
-    AGI: 0.772,
-    DEX: 0.214,
+    AGI: 0.25,
+    DEX: 0,
     WIS: 0,
     INT: 1.257,
     CHA: 0.224,
@@ -908,10 +908,10 @@ var UPGRADE_PRIORITIES = Object.freeze({
     AC: 2.349,
     MP: 1.022,
     END: 0.107,
-    STR: 0.323,
+    STR: 0,
     STA: 1.468,
-    AGI: 0.756,
-    DEX: 0.209,
+    AGI: 0.25,
+    DEX: 0,
     WIS: 0,
     INT: 1.632,
     CHA: 0.113,
@@ -937,10 +937,10 @@ var UPGRADE_PRIORITIES = Object.freeze({
     AC: 2.467,
     MP: 0.891,
     END: 0.108,
-    STR: 0.329,
+    STR: 0,
     STA: 1.45,
-    AGI: 0.769,
-    DEX: 0.217,
+    AGI: 0.25,
+    DEX: 0,
     WIS: 0,
     INT: 1.397,
     CHA: 0.114,
@@ -966,10 +966,10 @@ var UPGRADE_PRIORITIES = Object.freeze({
     AC: 2.675,
     MP: 0.912,
     END: 0.11,
-    STR: 0.329,
+    STR: 0,
     STA: 1.55,
-    AGI: 0.87,
-    DEX: 0.318,
+    AGI: 0.25,
+    DEX: 0,
     WIS: 0,
     INT: 1.283,
     CHA: 1.323,
@@ -1013,10 +1013,12 @@ function validateStatWeights(raw) {
   return Object.freeze({ revisionId: raw.revisionId, weights: Object.freeze(weights) });
 }
 function blendedWeights(classes, priorities = UPGRADE_PRIORITIES) {
-  const selected = [...new Set(classes)].filter((c) => Object.hasOwn(priorities, c));
+  const rows = [...new Set(classes)].filter((c) => Object.hasOwn(priorities, c)).map((c) => priorities[c]);
   const weights = {};
-  for (const cls of selected) for (const [key2, value] of Object.entries(priorities[cls])) {
-    if (key2 !== "ATTACK_SPEED" && Number.isFinite(value)) weights[key2] = (weights[key2] || 0) + value / selected.length;
+  for (const key2 of new Set(rows.flatMap((row) => Object.keys(row)))) {
+    if (key2 === "ATTACK_SPEED") continue;
+    const [first = 0, second = 0, third = 0] = rows.map((row) => row[key2]).filter(Number.isFinite).sort((a, b) => b - a);
+    weights[key2] = key2 === "MP" ? (first + second) / 2 : (75 * first + 15 * second + 10 * third) / 100;
   }
   return weights;
 }
