@@ -348,6 +348,10 @@ async function run() {
 	assert.equal( visibleOrder( p )[ 0 ], 'Fang' );
 	assert.match( p.cell( 'Fang' ).title, /damage \/ delay/ );
 	p.$( 'class-c' ).value = '';
+	p.supply( fixture( { Old: multi + '5', Fang: multi + '10' }, 'Range' ) );
+	await p.search();
+	assert.equal( p.cell( 'Fang' ).textContent, '0 pts' );
+	assert.ok( p.cell( 'Fang' ).classList.contains( 'eql-gear-sidegrade' ) );
 	p.$( 'class-b' ).value = 'Cleric';
 	range.title = null;
 	finger.title = 'Old';

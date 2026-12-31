@@ -1161,7 +1161,10 @@ function rankUpgrades(gear, { locks = [], includeDowngrades = false, priorities 
     for (const row of options) {
       row.best = qualifies(row.gain);
       row.wornBest = bestWorn.has(slot.id);
-      row.band = !row.best && row.percent === null && row.gain < -epsilon ? "downgrade" : upgradeBand(row.percent, row.best, row.open);
+      row.band = upgradeBand(row.percent, row.best, row.open);
+      if (!row.best && !row.open && row.percent === null && row.gain <= epsilon) {
+        row.band = row.gain < -epsilon ? "downgrade" : "sidegrade";
+      }
       rows.push(row);
     }
   }
