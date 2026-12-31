@@ -111,6 +111,10 @@ can use different classes without changing the saved preference. Choosing
 **No comparison**, searching as a guest or having no usable sheet keeps the
 regular table. The tutorial demonstration also uses the regular table.
 
+Each comparison starts with the largest upgrade. Equipped gear counts as
+zero, followed by downgrades and then items with no score. Select a column
+heading to reorder the results. Changing era keeps your chosen order.
+
 For each stat, the largest class weight contributes 75%, the second 15%
 and the third 10%. One, two or three equal positive weights therefore give
 75%, 90% or 100%. Missing weights count as zero. Only flat mana averages
@@ -128,7 +132,9 @@ at the character's level (50 if unknown), the selected hand and no optional
 AA bonuses. A two-hander replaces both items. For builds with Dual Wield or
 Double Attack progression, the rating uses the blended Damage / delay weight
 and other weapon stats earn a quarter of their normal points. Other builds
-apply the quarter weight to rating instead. Each item with a listed effect
+apply the quarter weight to rating instead. In Range, only builds with Ranger
+score damage divided by delay. Other slots ignore damage even if the item
+also fits a hand. Each item with a listed effect
 adds 5% of its own positive score once. Actual spell power, stat caps and
 buffs are outside the estimate.
 

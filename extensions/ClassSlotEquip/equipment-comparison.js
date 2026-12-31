@@ -230,6 +230,11 @@ var eqlEquipmentComparison = ( function () {
 			tr.cells[ 0 ].after( cell );
 			cells.push( { cell: cell, name: name } );
 		} );
+		// Initialize before wikipage.content attaches the default sorter.
+		// Its saved sort list follows manual header changes on later era switches.
+		var order = {};
+		order[ header.cellIndex ] = 'desc';
+		window.jQuery( table ).tablesorter( { sortList: [ order ] } );
 		view.rerank = function () {
 			if ( !data.sameUser() || !table.isConnected ) { return; }
 			var next = winnersForView();
@@ -350,7 +355,7 @@ var eqlEquipmentComparison = ( function () {
 					{ timeout: 3000, cache: false } ) ).then( function ( response ) {
 					return response && response.eqlstatweights;
 				} ).catch( function () { return null; } );
-				return Promise.all( [ request, mw.loader.using( moduleName ), settings ] ).then( function ( values ) {
+				return Promise.all( [ request, mw.loader.using( [ moduleName, 'jquery.tablesorter' ] ), settings ] ).then( function ( values ) {
 					if ( !env.sameUser() || select.value !== profile.id ) { return null; }
 					var engine = mw.loader.require( moduleName );
 					return { profile: profile, worn: values[ 0 ], engine: engine, policy: engine.validateStatWeights( values[ 2 ] ), sameUser: env.sameUser,
