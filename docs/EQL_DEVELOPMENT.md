@@ -358,6 +358,15 @@ confirm upgrade scaling for Backstab and Accuracy on melee/ranged weapons, but
 do not specify these formulas. These slider changes run in the filesystem
 ResourceLoader module and require no database-template publication.
 
+## Zone NPC summaries
+
+Run `php ops/test-dynamic-zone-summaries.php` and
+`php ops/test-dynamic-zone-admission.php`. Verify the Chardok NPC table has
+one seven-cell row per listed NPC, with no nested tables. Grand Advisor
+Zum`uul should show the short description, and Grand Herbalist should remain
+a separate row. Check the full Gate mechanics on the NPC article. Reparse
+the affected zone after deployment if its prior output is cached.
+
 ## Equipment scoring
 
 The wiki bundles the browser-only ranking functions from a reviewed local
@@ -393,6 +402,12 @@ node ops/test-equipment-class-defaults.cjs
 node ops/test-equipment-ratio-sort.cjs
 node ops/test-equipment-upgrades.cjs
 ```
+
+For equal positive weights, one, two and three benefiting classes yield 75%,
+90% and 100%. Test the separate mana rule with Warrior / Monk / Cleric.
+Only the Cleric contributes, so Wisdom and mana regeneration use 75% of the
+Cleric value and flat mana uses 50%. Reordering the classes must preserve
+the result. The article remains the source of individual weights.
 
 The PHP fixtures model item edits and visibility using synthetic data.
 The jsdom checks cover account changes, numeric sorting, virtual filters,
