@@ -543,6 +543,10 @@ real item card on hover or focus at the selected rank. No character choices,
 comparison results or rendered HTML enter the shared index.
 
 The browser loads `ext.classSlotEquip.scores` on demand for signed-in comparisons.
+It initializes the Upgrade column in descending numeric order before the
+content hook runs. Era changes preserve the current column and direction.
+Only Primary and Secondary use combined weapon rating. Only Ranger builds
+score damage divided by delay in Range. All other slots ignore weapon damage.
 The shared model lives in Eye of Zomm. Each stat takes 75%, 15% and 10%
 of its three highest class weights in descending order. Missing weights count
 as zero. Only flat mana averages the top two weights.

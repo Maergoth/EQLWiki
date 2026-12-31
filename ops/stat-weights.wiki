@@ -30,7 +30,9 @@ These are '''combat priorities'''. A zero means the class gives that stat no poi
 The '''Damage / delay''' row prices each point of combined [[Skill Dual Wield|weapon rating]] for Primary and Secondary. A one-handed change keeps the other hand when legal. A two-hander replaces both. The rating uses your character level (50 if missing), modeled skill caps and no optional AA bonuses. Compare the same hand placement when checking the calculator, which can also recommend reversing the weapons.
 
 * If any selected class has Dual Wield or Double Attack progression, hand weapons get full rating points and one quarter of their other stat points.
-* Other builds get one quarter of rating points and full stat points. Shields retain full stat points. Weapons in Any slots contribute only passive stats and the effect allowance. Ranged weapons use damage divided by delay.
+* Other builds get one quarter of hand rating points and full stat points. Shields retain full stat points.
+* In '''Range''', damage divided by delay counts only if your classes include '''Ranger'''. This applies to both the equipped item and its replacement.
+* All other slots, including '''Ear''' and '''Any''', count only passive stats and the effect allowance. For example, [[Fang of the Wolf]] earns no damage points as an earring, even though it also fits in either hand.
 
 == Adjusting the weights ==
 Sign in and use '''Edit source''' to change the table. Each saved change affects everyone's future comparisons.

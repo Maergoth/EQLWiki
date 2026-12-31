@@ -412,6 +412,10 @@ the result. The article remains the source of individual weights.
 The PHP fixtures model item edits and visibility using synthetic data.
 The jsdom checks cover account changes, numeric sorting, virtual filters,
 empty and paired positions, two-handed replacements and slider independence.
+Check that a comparison opens with the largest numeric upgrade first and that
+a manual sort survives an era toggle. Compare a multi-slot weapon in an ear,
+in a hand and in Range. Only the Range comparison should start counting
+damage divided by delay when adding Ranger to a melee build.
 For a staging check, try an account with several characters and an account
 without a sheet. Search twice after changing one item page. Check the current
 base on both sides of the swap. A comparison should use one sheet lookup on
