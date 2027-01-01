@@ -781,6 +781,23 @@
 			return currentIndex;
 		}
 
+		if ( !list && ( String( mw.config.get( 'skin' ) ).toLowerCase() === 'eqlimmersive' || document.body.classList.contains( 'skin-eqlimmersive' ) ) &&
+			mw.config.get( 'wgAction' ) === 'view' && !mw.config.get( 'wgDiffNewId' ) &&
+			mw.config.get( 'wgRevisionId' ) === mw.config.get( 'wgCurRevisionId' ) &&
+			mw.config.get( 'wgNamespaceNumber' ) === 0 && !$itemtop.closest( '.hb, .eql-tutorial' ).length ) {
+			var title = $itemtop.find( '.itemtitle' ).first().text().trim() || mw.config.get( 'wgTitle' );
+			if ( title && /\bSlot\s*:/i.test( $itemdata.text() ) ) {
+				$wrapper.addClass( 'ils-equip-frame' );
+				$sliderWrap.addClass( 'ils-equippable' );
+				$( '<button type="button" class="ils-equip">Equip</button>' ).on( 'click', function () {
+					var state = levelStates[ getCurrentIndex() ];
+					if ( window.eqlOpenCharacter ) {
+						window.eqlOpenCharacter( { item: title, tier: state.full, fraction: state.fraction, from: 'slider' } );
+					}
+				} ).appendTo( $sliderWrap );
+			}
+		}
+
 		$amplified.on( 'change', function () {
 			setSliderIndex( currentIndex, false );
 		} );

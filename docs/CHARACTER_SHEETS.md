@@ -9,6 +9,9 @@ shows its supplied tier-specific stat card, reviewed rich metadata/effect links
 and clickable known Exaltations. Socketed Exaltations show their name and effect
 only; their numeric stats, tier and unrelated equipment metadata are omitted.
 The stylized **View Other Players** link below equipment opens `Player_List`.
+The [character builder](CHARACTER_EDITOR.md) adds owner controls on the current
+User page, plus Equip from a level slider or completed equipment task. Choose
+**Walkthrough** to replay setup or **Add character** for another sheet.
 An optional achievement export appears below the equipment and statistics.
 The left side contains an optional public Character screenshot. Without one,
 the red **Add an image** box opens the normal wiki upload page with its PNG
@@ -39,8 +42,9 @@ browser module makes no account-state or storage writes. A
 memoized, bounded public effect-metadata lookup fills absent effects in old
 snapshots without changing supplied values. See [Player List](PLAYER_LIST.md)
 for its directory, effect-enrichment and public-read safeguards.
-The desktop app owns reviewed, revision-guarded own User-page upserts; templates never
-write pages. A new snapshot updates that character's managed block and preserves
+The desktop app and the separate owner editor use explicit saves and revision
+checks on the owner's User page. Templates never write pages. A new desktop
+snapshot updates that character's managed block and preserves
 other characters and the owner's unrelated User-page text. Old User_talk blocks
 stay unchanged; saved attempts are destination-bound and require a fresh review
 when moving to the User page.

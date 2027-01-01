@@ -49,8 +49,9 @@ Major custom skin behavior:
   defaults select Right in landscape and Bottom in portrait or square windows.
   Anonymous choices last 24 hours from selection in a host-only cookie, with a
   timestamped per-tab sessionStorage fallback; reads do not renew the deadline.
-  The 300px right column plus 32px gap needs 1000px of content width and falls below the card
-  on narrow windows, shrinking to the available width below 300px. Both grids
+  The 300px right column fits rows down to 800px after menu space. `contribute.css`
+  reduces padding and the gap, reflows home and mob grids and contains wide tables.
+  Narrower rows move the unit below the article. Both grids
   are outside `main#content` and scroll normally;
   neither grid is sticky. Exact staging origin and article guards preserve login/noindex.
   Blank staging settings give synthetic grid previews. Explicit `multiplex-layouts`
@@ -458,6 +459,14 @@ skip this lookup.
 `spell-effect-hover.js` parses SpellHoverLink lazily;
 `merchant-spell-hover.js` hydrates merchant spells together. Keep tooltip markup
 and API output aligned when changing a template or a parser.
+
+The [character builder](CHARACTER_EDITOR.md) starts in the skin's
+`character-launcher.js` on the owner's current root User page, an explicit
+ItemLevelSlider Equip action or a checked equipment task. The on-demand
+`skins.EQLImmersive.characterEditor` module uses the current revision,
+bounded equipment lookups and the shared scaling engine. It previews a public
+edit and preserves unrelated page text. Eye of Zomm links carry draft selections.
+The Player List snapshot and detail readers both recognize tier 11.
 
 Interactive player snapshots use the reviewed `Template:Character_sheet` and
 `Template:Character_sheet_item` database sources under `ops/`, plus the existing

@@ -167,6 +167,11 @@
             "scripts": [ "resources/copy-waypoints.js" ],
             "styles": [ "resources/copy-waypoints.css" ]
         },
+        "skins.EQLImmersive.characterEditor": {
+            "scripts": [ "resources/character-model.js", "resources/character-editor.js" ],
+            "styles": [ "resources/character-editor.css" ],
+            "dependencies": [ "mediawiki.util", "mediawiki.api", "ext.itemLevelSlider" ]
+        },
         "skins.EQLImmersive.characterSheet": {
             "scripts": [ "resources/character-sheet.js" ],
             "styles": [ "resources/character-sheet.css" ],
@@ -291,6 +296,7 @@
                 "resources/upload-converter.js",
                 "resources/upload-purge.js",
                 "resources/upload-links.js",
+                "resources/character-launcher.js",
                 "resources/todo-store.js",
                 "resources/todo-gear.js",
                 "resources/todo.js",

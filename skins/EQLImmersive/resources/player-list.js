@@ -158,7 +158,7 @@
         detailArray( data.equipment, 24 ).forEach( function ( slot ) {
             if ( !slot || known.indexOf( slot.slot ) < 0 || slots.has( slot.slot ) ) { throw new Error( 'Invalid detail slot' ); } slots.add( slot.slot );
             var item = slot.item; if ( item === null ) { return; }
-            if ( !item || item.tier !== null && ( !Number.isInteger( item.tier ) || item.tier < 0 || item.tier > 10 ) || item.href !== null && !localDetailUrl( item.href ) ) { throw new Error( 'Invalid detail item' ); }
+            if ( !item || item.tier !== null && ( !Number.isInteger( item.tier ) || item.tier < 0 || item.tier > 11 ) || item.href !== null && !localDetailUrl( item.href ) ) { throw new Error( 'Invalid detail item' ); }
             detailText( item.title, 300 ); detailArray( item.statLines, 64 ).forEach( function ( line ) { detailText( line, 8192 ); } ); detailLines( item.details );
             if ( item.icon !== null ) { detailImage( item.icon ); detailText( item.icon.alt, 300 ); }
             var sockets = new Set(); detailArray( item.augments, 8 ).forEach( function ( augment ) {

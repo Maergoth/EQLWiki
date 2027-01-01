@@ -954,6 +954,49 @@ test( 'Numbered choices are X Off, 1 Bottom, 2 Right; stored layout semantics st
     assert.equal( radios[ 2 ].getAttribute( 'aria-label' ), 'Style 2: Right sidebar' );
     noProvider( page ); page.close();
 } );
+test( 'Right reclaims article space after a fill, including a pinned menu, down to 800 available pixels', async () => {
+    const viewport = { width: 1280, height: 900, contentWidth: 916 };
+    const page = visit( { ...multiplexVisit, viewport, cookie: cookieName + '=' + preference( 'side' ) } );
+    await settle();
+    const row = page.w.document.querySelector( '.mw-content-container' );
+    const unit = page.w.document.querySelector( 'ins.adsbygoogle' );
+    const beside = () => row.classList.contains( 'eql-ad-side-wide' );
+    const main = row.querySelector( 'main' ).outerHTML;
+    assert.equal( beside(), false, 'The pending unit leaves the article at full width.' );
+    unit.dataset.adStatus = 'filled'; await settle();
+    assert.equal( beside(), true );
+    const originalUnit = unit.outerHTML;
+    // The menu changes available space without a viewport resize.
+    for ( const width of [ 799, 800, 801, 916, 999, 1000, 1192, 680, 916 ] ) {
+        viewport.contentWidth = width;
+        page.resizeAnchors(); await settle();
+        assert.equal( beside(), width >= 800, 'Available width ' + width );
+        assert.equal( page.selected(), 'side' );
+        assert.equal( unit.outerHTML, originalUnit );
+        assert.equal( row.querySelector( 'main' ).outerHTML, main );
+    }
+    page.adSize( unit, 0, 0 ); assert.equal( beside(), false );
+    page.adSize( unit, 300, 250 ); assert.equal( beside(), true );
+    unit.dataset.adStatus = 'unfilled'; await settle();
+    assert.equal( beside(), false );
+    assert.equal( page.w.adsbygoogle.length, 1 );
+    page.close();
+} );
+test( 'Compact preview releases the column for Bottom and Off without changing the article', async () => {
+    const page = visit( { ...staging, config: { preview: true, manual: true, multiplex: true },
+        viewport: { width: 1024, height: 860, contentWidth: 976 }, cookie: cookieName + '=' + preference( 'off' ) } );
+    await settle();
+    const row = page.w.document.querySelector( '.mw-content-container' ), main = row.querySelector( 'main' );
+    const before = main.outerHTML;
+    for ( const mode of [ 'side', 'anchor', 'side', 'off' ] ) {
+        page.choose( mode ); await settle();
+        assert.equal( row.classList.contains( 'eql-ad-side-wide' ), mode === 'side' );
+        assert.equal( row.querySelector( '#eql-ad-sidebar' ).hidden, mode !== 'side' );
+        assert.equal( main.outerHTML, before );
+        noProvider( page );
+    }
+    page.close();
+} );
 test( 'Each Multiplex mode requests one separate responsive unit outside the article card without sticky sizing', async () => {
     for ( const mode of [ 'side', 'anchor' ] ) {
         const page = visit( { ...multiplexVisit, cookie: cookieName + '=' + preference( mode ), viewport: { width: 1080, height: 1920, touch: 2 } } );

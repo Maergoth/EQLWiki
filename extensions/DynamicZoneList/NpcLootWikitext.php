@@ -49,6 +49,9 @@ final class EqlNpcLootWikitext {
 			if ( preg_match( '/^\s*(statsblock|notes)\s*=([\s\S]*)$/D', $part, $field ) ) {
 				$fields[$field[1]] = trim( $field[2] );
 			}
+			if ( preg_match( '/^\s*(?:lucy_img_id|icon_id|icon)\s*=\s*(\d{1,8})\s*$/iD', $part, $icon ) ) {
+				$fields['iconId'] = isset( $fields['iconId'] ) ? '' : $icon[1];
+			}
 		}
 		if ( !isset( $fields['statsblock'] ) ) { return null; }
 		// An explicit acquisition restriction is a flag, never a candidate to
@@ -57,7 +60,7 @@ final class EqlNpcLootWikitext {
 		$unavailable = ( preg_match( '/\bGM[ -]event\b/i', $notes ) && !preg_match( '/\bpossibly\b/i', $notes ) )
 			|| preg_match( '/^(?:This item )?(?:no longer (?:obtainable|available|drops)|unobtainable)(?:[.!]|$)/i', $notes );
 		return [ 'statsBlock' => $fields['statsblock'], 'eras' => array_merge( $eras, $categories[1] ),
-			'unavailable' => $unavailable ];
+			'unavailable' => $unavailable, 'iconId' => $fields['iconId'] ?? '' ];
 	}
 
 	/** Public effect facts only: literal card fields, never inferred item stats. */

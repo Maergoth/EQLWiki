@@ -216,9 +216,9 @@
 			start();
 		}
 		function sidebarRoom() {
-			// A non-sticky grid can use portrait/tablet space too, while keeping
-			// at least 668px for the article before its own padding.
-			return !!content && content.getBoundingClientRect().width >= 1000;
+			// Measure after the pinned menu takes its share. Compact gutters in
+			// contribute.css still fit a full item card beside the 300px unit.
+			return !!content && content.getBoundingClientRect().width >= 800;
 		}
 		function positionBanner() {
 			var main = document.querySelector( 'main#content' );
