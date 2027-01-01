@@ -106,6 +106,7 @@ async function visit( options = {} ) {
     if ( options.beforeInit ) { options.beforeInit( w.document ); }
     if ( options.noDialog ) { w.HTMLDialogElement = undefined; }
     if ( !options.noStore ) { w.eval( source( 'todo-store.js' ) ); }
+    w.eval( source( 'todo-gear.js' ) );
     w.eval( source( 'todo.js' ) );
     const tick = async () => {
         for ( let i = 0; i < 3; i++ ) { await new Promise( resolve => setTimeout( resolve, 0 ) ); }
@@ -402,7 +403,62 @@ async function main() {
         'A rejected draft remains downloadable even when another tab removes its source entry' );
     page.close();
 
-    console.log( 'Synthetic to-do UI confirmation, identity, rich text, progress, persistence, rejected-draft recovery, unload, checklist, and paste security checks pass.' );
+    page = await visit();
+    const table = page.doc.createElement( 'table' );
+    table.dataset.eqlCharacter = 'Example';
+    const values = [ [ 'Bow', -12 ], [ 'Sword', 20 ], [ 'Quest', null ], [ 'Knife', 105 ] ];
+    table.innerHTML = '<tr><th>Name</th><th>Upgrade</th><th>Drops From</th></tr>' +
+        values.map( ( [ name, n ] ) => '<tr class="eql-equipment-item-row"><td class="eql-equipment-item-cell">' +
+            '<span class="ih"><a>' + name + '</a></span></td><td class="eql-gear-gain" ' +
+            ( n === null ? '' : 'data-eql-slot="Right ear" data-eql-unit="percent" data-sort-value="' + n + '"' ) +
+            '></td><td>Quested</td></tr>' ).join( '' );
+    page.doc.body.append( table );
+    let reads = 0;
+    page.w.fetch = async url => {
+        reads++;
+        if ( url.includes( 'Quest' ) ) { throw new Error( 'offline' ); }
+        return { ok: true, text: async () => '<img src="/images/f/f1/Item_500.png" onerror="bad()">' +
+            '<div class="mw-heading"><h2 id="Drops_From"></h2></div><p><a title="Zone">Z</a></p>' +
+            '<ul><li><a title="One">A</a></li><li><a title="One">B</a></li><li><a title="Two">C</a></li></ul>' +
+            '<h2>Sold by</h2><ul><li><a title="Vendor">D</a></li></ul>' };
+    };
+    const bind = () => page.w.mw.hook( 'eql.equipmentResults' ).fire( table, 'Ear' );
+    bind(); bind(); await page.tick();
+    assert.equal( reads, 0 );
+    const controls = table.querySelectorAll( '.eql-track-gear' );
+    assert.equal( controls.length, 4 );
+    page.store.add( {title:'Sword',notes:'<p>Keep this note.</p>'} );
+    page.store.add( {title:'Personal reminder',task:true} );
+    controls.forEach( control => page.click( control ) );
+    await page.tick();
+    assert.equal( reads, 4 );
+    assert.equal( controls[1].getAttribute( 'aria-pressed' ), 'true' );
+    page.click( '#eql-todo-toggle' ); await page.tick();
+    const titles = () => Array.from( page.doc.querySelectorAll( '.eql-gear-info > a' ), a => a.textContent );
+    assert.deepEqual( titles(), [ 'Knife', 'Sword', 'Bow', 'Quest' ] );
+    assert.equal( page.doc.querySelector( '.eql-gear-slot' ).textContent, 'Right ear · Example' );
+    assert.equal( page.doc.querySelector( '.eql-saved-gain' ).textContent, '+105%' );
+    assert.equal( page.doc.querySelector( '.eql-gear-art img' ).getAttribute( 'src' ), '/images/f/f1/Item_500.png' );
+    assert.equal( page.doc.querySelector( '.eql-gear-art [onerror]' ), null );
+    assert.deepEqual( Array.from( page.doc.querySelectorAll( '.eql-saved-piece:first-child .eql-gear-source a' ), a => a.textContent ), [ 'One', 'Two' ] );
+    assert.equal( page.doc.querySelector( '.eql-saved-piece:last-child .eql-gear-source' ).textContent, 'Quested' );
+    assert.equal( page.doc.querySelector( 'span.eql-todo-source' ).textContent, 'Personal reminder' );
+    const editor = page.doc.querySelector( '.eql-todo-notes' );
+    page.doc.querySelector( '.eql-saved-piece input' ).click();
+    assert.deepEqual( titles(), [ 'Sword', 'Bow', 'Quest', 'Knife' ] );
+    page.click( '.eql-gear-remove' );
+    assert.equal( controls[1].getAttribute( 'aria-pressed' ), 'false' );
+    assert.equal( editor, page.doc.querySelector( '.eql-todo-notes' ) );
+    assert.equal( editor.textContent, 'Keep this note.' );
+    await page.store.flush();
+    const savedGear = page.snapshot();
+    page.close();
+    page = await visit( { local: savedGear } );
+    page.click( '#eql-todo-toggle' ); await page.tick();
+    assert.deepEqual( titles(), [ 'Bow', 'Quest', 'Knife' ] );
+    assert.ok( page.doc.querySelector( '.eql-saved-piece:last-child input' ).checked );
+    page.close();
+    console.log( 'Synthetic to-do notes, progress, account isolation, equipment, drop sources, completion, reload and recovery checks pass.' );
 }
 
 main().catch( error => { console.error( error ); process.exitCode = 1; } );

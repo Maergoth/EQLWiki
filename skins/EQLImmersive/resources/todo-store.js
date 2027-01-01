@@ -85,6 +85,24 @@
 		return value;
 	}
 
+	// A gear target is a saved comparison, independent of any page notes.
+	function normalizeGear( gear ) {
+		if ( !gear || !Array.isArray( gear.drops ) || gear.drops.length > 8 ||
+			( gear.icon && !/^\/images\/[0-9a-f]\/[0-9a-f]{2}\/Item_[0-9]{1,8}\.png$/.test( gear.icon ) ) ||
+			( gear.percent !== null && !Number.isFinite( gear.percent ) ) ||
+			( gear.points !== null && !Number.isFinite( gear.points ) ) ) {
+			throw fail( 'invalid', 'This equipment entry is not valid.' );
+		}
+		return {
+			slot: textField( gear.slot, 128, true ),
+			character: textField( gear.character, 128, false ),
+			percent: gear.percent, points: gear.points, equipped: gear.equipped === true,
+			best: gear.best === true, icon: textField( gear.icon, 64, false ),
+			drops: gear.drops.map( function ( name ) { return textField( name, 255, true ); } ),
+			more: gear.more === true, source: textField( gear.source, 180, false )
+		};
+	}
+
 	function normalizeEntry( input ) {
 		if ( !input || typeof input !== 'object' || Array.isArray( input ) ) {
 			throw fail( 'invalid', 'This to-do entry is not valid.' );
@@ -107,13 +125,25 @@
 			}
 		} );
 		var progress = input.progress === undefined ? ( input.done ? 100 : 0 ) : Math.round( input.progress );
-		return {
+		if ( input.gear !== undefined ) {
+			var gear = normalizeGear( input.gear );
+			return {
+				id: 'gear:' + [ title, gear.slot, gear.character ].map( encodeURIComponent ).join( '#' ),
+				title: title, gear: gear, done: progress === 100, progress: progress
+			};
+		}
+		var entry = {
 			id: encodeURIComponent( title ) + '#' + encodeURIComponent( section ),
 			title: title, section: section, sectionTitle: sectionTitle,
 			// Notes remain inert strings here; the UI sanitizes before HTML insertion.
 			notes: notes, progress: progress, slider: input.slider === true,
 			done: progress === 100, collapsed: input.collapsed === true
 		};
+		if ( input.task === true ) {
+			entry.task = true;
+			entry.id = 'task:' + encodeURIComponent( title );
+		}
+		return entry;
 	}
 
 	function serialize( candidate ) {
@@ -214,6 +244,25 @@
 			throw error;
 		} );
 		return initialPromise;
+	}
+
+	// The desktop app and other devices can update the option between visits.
+	// Only replace an idle, clean model. A local edit still owns its baseline.
+	function refresh() {
+		if ( !loaded || !account || dirty || conflict ) { return load(); }
+		var start = revision;
+		return readAccountValue().then( function ( value ) {
+			if ( start === revision && !dirty && !conflict ) {
+				items = parse( value );
+				baseline = value;
+				revision++;
+				setStatus( 'saved' );
+			}
+			return snapshot();
+		} ).catch( function ( error ) {
+			setStatus( 'error', 'Could not refresh the account list. Retry to check for changes.' );
+			throw error;
+		} );
 	}
 
 	function scheduleSave( delay ) {
@@ -335,7 +384,8 @@
 
 	window.EQLTodoStore = {
 		ready: load,
-		retry: function () { return loaded ? flush() : load(); },
+		refresh: refresh,
+		retry: function () { return dirty ? flush() : refresh(); },
 		flush: flush,
 		getItems: function () { return clone( items ); },
 		getStatus: status,
@@ -367,6 +417,11 @@
 				throw fail( 'missing', 'This entry is no longer in your to-do list.' );
 			}
 			var next = Object.assign( {}, original );
+			if ( original.gear && patch.details ) {
+				next.gear = Object.assign( {}, original.gear, {
+					icon: patch.details.icon, drops: patch.details.drops, more: patch.details.more
+				} );
+			}
 			[ 'notes', 'progress', 'slider', 'done', 'collapsed' ].forEach( function ( key ) {
 				if ( Object.prototype.hasOwnProperty.call( patch, key ) ) {
 					next[ key ] = patch[ key ];
