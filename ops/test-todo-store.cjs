@@ -192,6 +192,29 @@ async function test( name, callback ) {
         assert.equal( f.store.getStatus().account, true );
     } );
 
+    await test( 'clean reopen receives desktop edits and preserves local drafts on conflicts', async () => {
+        const f = visit( { config: { wgUserId: 7, wgUserName: 'Synthetic User' } } );
+        await f.store.ready();
+        f.accountOptions[OPTION] = encode( [ { title: 'Reminder', task: true } ] );
+        await f.store.refresh();
+        const entry = f.store.getItems()[0];
+        assert.equal( entry.id, 'task:Reminder' );
+        f.store.update( entry.id, { notes:'My note' } );
+        f.accountOptions[OPTION] = encode( [ { title:'New addition' } ] );
+        await f.store.refresh();
+        assert.equal( f.store.getItems()[0].notes, 'My note' );
+        await assert.rejects( f.store.flush(), { code:'conflict' } );
+        assert.equal( f.writes.length, 0 );
+    } );
+
+    await test( 'invalid equipment never overwrites a saved list', async () => {
+        const gear = { slot:'Primary', character:'', percent:null, points:null,
+            drops:[], source:'', icon:'https://example.invalid/track.png' };
+        const f = visit( { local: { [ KEY ]: encode( [ { title:'Blade', gear } ] ) } } );
+        await assert.rejects( f.store.ready(), { code:'invalid' } );
+        assert.equal( f.localWrites.length, 0 );
+    } );
+
     await test( 'account without a saved option starts empty without importing anonymous entries', async () => {
         const f = visit( { config: { wgUserId: 7, wgUserName: 'Synthetic User' },
             local: { [ KEY ]: encode( [ { title: 'Anonymous only' } ] ) } } );

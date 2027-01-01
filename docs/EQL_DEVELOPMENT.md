@@ -567,6 +567,12 @@ editor switching still works. Add a page and a section, cancel confirmation,
 edit rich notes/nested checkboxes, move progress to/from 100 and reload. Check
 anonymous/account separation and a failed save without discarding its draft.
 Synthetic API/DOM tests do not establish a live account save or browser layout.
+Also try a comparison and an ordinary Equipment By Class search. Track two
+items and confirm the icon, slot, saved score, drop links and checkbox survive
+reopening. Check the two columns on desktop and the Equipment tab at phone
+width. Search, manual sorting, era changes and the example in the tutorial
+must not write any list changes. Verify a clean account reopen picks up
+external changes while a dirty draft keeps its original baseline.
 Normal application deployment loads these registered skin modules; no database
 interface-page sync or schema update is needed. Staging database refreshes can
 replace account preference lists.

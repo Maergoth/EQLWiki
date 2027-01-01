@@ -350,7 +350,7 @@
 		}
 	}
 
-	function scheduleEnhancements( results ) {
+	function scheduleEnhancements( results, slot ) {
 		// One pass per response. The slider is loaded with this module.
 		if ( window.eqlEquipmentListSlider ) {
 			window.eqlEquipmentListSlider( results.querySelector( 'table.eoTable' ),
@@ -360,9 +360,12 @@
 			mw.hook( 'wikipage.content' ).fire( jQuery( results ) );
 		}
 		initSortableTables( results );
+		if ( slot && mw.hook ) {
+			mw.hook( 'eql.equipmentResults' ).fire( results.querySelector( 'table.eoTable' ), slot );
+		}
 	}
 
-	function loadResults( comparison ) {
+	function loadResults( comparison, preview ) {
 		var state = getState();
 		var results = document.getElementById( 'eql-equipment-builder-results' );
 		var selectedClasses = getSelectedClasses( state );
@@ -441,7 +444,7 @@
 				results.classList.add( 'eql-equipment-builder-results-ready' );
 				delete results.dataset.eqlLoading;
 				setStatus( '', false );
-				if ( !comparisonData ) { scheduleEnhancements( results ); return; }
+				if ( !comparisonData ) { scheduleEnhancements( results, preview ? null : state.slot ); return; }
 				return comparisonData.then( function ( data ) {
 					if ( requestId !== requestSequence ) { return; }
 					try {
@@ -449,7 +452,7 @@
 					} catch ( e ) {
 						setStatus( 'Equipment loaded. Comparison unavailable.', true );
 					}
-					scheduleEnhancements( results );
+					scheduleEnhancements( results, state.slot );
 				} );
 			} )
 			.catch( function ( error ) {
@@ -661,7 +664,7 @@
 		root.addEventListener( 'eql-tutorial-search', function ( event ) {
 			if ( results.childElementCount || searchButton.disabled || !event.detail || !event.detail.signal ) { return; }
 			var message = status.textContent;
-			loadResults();
+			loadResults( null, true );
 			event.detail.signal.addEventListener( 'abort', function () {
 				cancelActiveSearch();
 				resetListLevelControl();
