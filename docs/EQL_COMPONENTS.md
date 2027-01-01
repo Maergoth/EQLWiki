@@ -49,8 +49,9 @@ Major custom skin behavior:
   defaults select Right in landscape and Bottom in portrait or square windows.
   Anonymous choices last 24 hours from selection in a host-only cookie, with a
   timestamped per-tab sessionStorage fallback; reads do not renew the deadline.
-  The 300px right column plus 32px gap needs 1000px of content width and falls below the card
-  on narrow windows, shrinking to the available width below 300px. Both grids
+  The 300px right column fits rows down to 800px after menu space. `contribute.css`
+  reduces padding and the gap, reflows home and mob grids and contains wide tables.
+  Narrower rows move the unit below the article. Both grids
   are outside `main#content` and scroll normally;
   neither grid is sticky. Exact staging origin and article guards preserve login/noindex.
   Blank staging settings give synthetic grid previews. Explicit `multiplex-layouts`
