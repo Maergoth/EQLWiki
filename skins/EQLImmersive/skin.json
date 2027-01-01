@@ -294,6 +294,7 @@
                 "resources/upload-purge.js",
                 "resources/upload-links.js",
                 "resources/todo-store.js",
+                "resources/todo-gear.js",
                 "resources/todo.js",
                 "resources/tutorial-launcher.js",
                 "resources/selection-search.js"

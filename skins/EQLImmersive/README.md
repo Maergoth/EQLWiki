@@ -162,6 +162,20 @@ including edits made while a previous save is still running. Failures keep draft
 visible with retry and a navigation warning. The backup button downloads the current draft
 as JSON, including oversized notes; it does not publish notes as wiki pages.
 
+The sword checkbox in Equipment By Class toggles a saved comparison in the
+Equipment panel. On small screens use the Equipment tab. Search restores
+checked rows. Only adding a target requests the item's rendered article for
+its icon and linked drop sources. If unavailable, the search source remains.
+Saved percentages describe the chosen character and placement when added.
+Open targets sort by descending percent, then point-only and unscored targets.
+Checking off a target moves it below open targets. The normal page entry and
+its notes remain independent.
+
+The same version 1 list can contain a `gear` snapshot or a `task: true`
+personal reminder from Eye of Zomm. Gear is unique by title, slot and character.
+Reopening a clean signed-in list refreshes it. Edits in progress keep their
+existing baseline. Browser-only and desktop-only lists stay separate.
+
 Limits are 100 entries, 16,000 note characters per entry and 60,000 UTF-8 bytes
 per list. Exceeding them reports an error without truncating existing saved data.
 A fresh baseline check blocks known concurrent changes and preserves the draft
