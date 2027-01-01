@@ -30,8 +30,9 @@ final class EquipmentBase {
 		'BACKSTAB' => 'BACKSTAB_DMG', 'BACKSTAB_DAMAGE' => 'BACKSTAB_DMG',
 	];
 
-	public static function fromPage( string $source ): ?array {
+	public static function fromPage( string $source, ?string &$iconId = null ): ?array {
 		$card = EqlNpcLootWikitext::equipmentCard( $source );
+		$iconId = $card['iconId'] ?? '';
 		if ( !$card ) { return null; }
 		$base = self::parse( $card['statsBlock'], $card['eras'], $card['unavailable'] );
 		// A focus effect may be separate from the main stat block.

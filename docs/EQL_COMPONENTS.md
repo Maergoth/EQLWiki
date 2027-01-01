@@ -484,6 +484,14 @@ skip this lookup.
 `merchant-spell-hover.js` hydrates merchant spells together. Keep tooltip markup
 and API output aligned when changing a template or a parser.
 
+The [character builder](CHARACTER_EDITOR.md) starts in the skin's
+`character-launcher.js` on the owner's current root User page, an explicit
+ItemLevelSlider Equip action or a checked equipment task. The on-demand
+`skins.EQLImmersive.characterEditor` module uses the current revision,
+bounded equipment lookups and the shared scaling engine. It previews a public
+edit and preserves unrelated page text. Eye of Zomm links carry draft selections.
+The Player List snapshot and detail readers both recognize tier 11.
+
 Interactive player snapshots use the reviewed `Template:Character_sheet` and
 `Template:Character_sheet_item` database sources under `ops/`, plus the existing
 skin's `skins.EQLImmersive.characterSheet` module. A ParserAfterParse hook adds

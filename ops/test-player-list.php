@@ -305,7 +305,9 @@ namespace {
 	}
 	check( Snapshot::extract( sheet( [ 'totals' => [ 'HP' => '-3', 'Primary DPS' => '12.25' ] ] ) )[0]['stats']['primary_dps'] === 12.25, 'Finite decimal observed values remain numeric.' );
 	check( Snapshot::extract( sheet( [ 'extraPairs' => '<div><dt>HP</dt><dd>9999</dd></div>' ] ) )[0]['stats']['hp'] === null, 'Conflicting duplicate labels never choose an arbitrary winner.' );
-	foreach ( [ 'missing', '11', '-1', '3 *', '?' ] as $tier ) {
+	check( Snapshot::extract( sheet( [ 'tiers' => [ 0 => '11', 1 => '10' ] ] ) )[0]['totalTier'] === 21,
+		'The item slider and Eye of Zomm support tier eleven.' );
+	foreach ( [ 'missing', '12', '-1', '3 *', '?' ] as $tier ) {
 		$unknown = Snapshot::extract( sheet( [ 'tiers' => [ 0 => $tier ] ] ) )[0];
 		check( $unknown['totalTier'] === null && $unknown['equippedSlots'] === 2 && $unknown['tieredSlots'] === 1, 'Unknown/invalid equipped tier never silently becomes zero.' );
 	}

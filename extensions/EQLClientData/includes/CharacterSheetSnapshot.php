@@ -194,7 +194,7 @@ final class CharacterSheetSnapshot {
 					}
 				}
 				$tier = self::one( $xpath, './span[' . self::hasClass( 'eql-character-tier' ) . ']', $cards[0] );
-				$value = $tier && preg_match( '/^\+(0|[1-9]|10)$/D', self::text( $tier ), $match ) ? (int)$match[1] : null;
+				$value = $tier && preg_match( '/^\+(0|[1-9]|10|11)$/D', self::text( $tier ), $match ) ? (int)$match[1] : null;
 				if ( $value !== null ) {
 					$tiered++;
 					$total += $value;

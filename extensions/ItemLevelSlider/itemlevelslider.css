@@ -1,5 +1,35 @@
 /* ItemLevelSlider styles */
 
+.ils-slider-container.ils-equippable {
+	--ils-label-w: 66px;
+	--ils-slider-w: 96px;
+	--ils-level-w: 64px;
+	--ils-pct-w: 66px;
+	gap: 5px;
+	flex-wrap: wrap;
+}
+.ils-item-wrapper.ils-equip-frame { max-width: 100%; container-type: inline-size; }
+.ils-equip-frame > :is(.itemtopbg, .itembg, .itembotbg) { max-width: 100%; background-size: 100% auto; }
+@container (max-width: 430px) {
+	.ils-slider-container.ils-equippable { --ils-slider-w: 68px; --ils-label-w: 0px; }
+	.ils-equippable .ils-slider-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container (max-width: 350px) {
+	.ils-equippable .ils-level-pct { display: none; }
+	.ils-slider-container.ils-equippable { --ils-slider-w: 55px; gap: 3px; }
+}
+.ils-equippable button.ils-equip {
+	margin-left: auto;
+	padding: 4px 10px;
+	font: bold 13px Arial, sans-serif;
+	background: #322918;
+	color: #ffdf91;
+	border: 1px solid #947139;
+	border-radius: 5px;
+	cursor: pointer;
+}
+.ils-equippable button.ils-equip:hover, .ils-equippable button.ils-equip:focus-visible { background: #594119; color: #fff3ce; }
+
 /* Wrapper that constrains the entire item box + slider to item box width */
 .ils-item-wrapper {
 	width: 451px;

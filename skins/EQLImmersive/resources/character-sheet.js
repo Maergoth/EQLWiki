@@ -38,12 +38,20 @@
             activeItem = item;
         }
         flyout.hidden = false;
+        flyout.style.maxHeight = '';
         var bounds = item.getBoundingClientRect(), width = flyout.offsetWidth,
             height = flyout.offsetHeight, gap = 10;
-        var left = bounds.right + gap;
+        var left = bounds.right + gap, top = bounds.top;
         if ( left + width > window.innerWidth - gap ) { left = bounds.left - width - gap; }
+        // On a phone, a horizontally clamped flyout would cover the tapped icon.
+        if ( left < gap ) {
+            var below = window.innerHeight - bounds.bottom - 2 * gap, above = bounds.top - 2 * gap;
+            flyout.style.maxHeight = Math.max( 60, above, below ) + 'px';
+            height = flyout.offsetHeight;
+            top = below >= above ? bounds.bottom + gap : bounds.top - gap - height;
+        }
         flyout.style.left = Math.max( gap, Math.min( left, window.innerWidth - width - gap ) ) + 'px';
-        flyout.style.top = Math.max( gap, Math.min( bounds.top, window.innerHeight - height - gap ) ) + 'px';
+        flyout.style.top = Math.max( gap, Math.min( top, window.innerHeight - height - gap ) ) + 'px';
     }
     function localUrl( value ) {
         if ( typeof value !== 'string' || !value.trim() ) { return null; }

@@ -100,7 +100,7 @@ namespace {
 		"SV MAGIC: +3 SV.Void: 2<br>Attack: 7 Haste: 18%<br>Accuracy: 2.5%<br>Mana Regen: 1<br>" .
 		"Class: ALL except BST WAR<br>Race: ALL EXCEPT DWF<br>Required level of 32<br>" .
 		"Effect: [[Synthetic effect|Click: HP: 999]] (Worn, Req Level: 53)<br>WT: 1.0 Size: MEDIUM";
-	$card = "{{Itempage|itemname=Synthetic Needle|statsblock=$block|notes={{Era|Velious}} HP: 500|dropsfrom=Example}}";
+	$card = "{{Itempage|itemname=Synthetic Needle|lucy_img_ID=0421|statsblock=$block|notes={{Era|Velious}} HP: 500|dropsfrom=Example}}";
 	$article = "{{Era|Kunark}}\n$card\n<!--[[Category:Luclin Era]]-->";
 	$base = EquipmentBase::fromPage( $article );
 	$check( EquipmentBase::fromBlock( $block, $article ) === $base, 'Table and worn base use identical public card data.' );
@@ -176,7 +176,7 @@ namespace {
 	$check( $api->getAllowedParams()['basegear']['type'] === 'boolean' && $api->mustBePosted() &&
 		$api->cacheMode === 'private', 'Base lookup is optional, POST-only and private.' );
 	$check( $api->result['eqlcharactereffects']['items'] === [ [
-		'title' => 'Synthetic Needle', 'revisionId' => 123, 'base' => $base,
+		'title' => 'Synthetic Needle', 'revisionId' => 123, 'base' => $base, 'iconId' => '0421',
 	] ], 'One compact current readable item, no raw effects or character fields.' );
 	$check( \MediaWiki\MediaWikiServices::$reads === [ 'Synthetic Needle', 'Ambiguous', 'Suppressed', 'Nonwikitext', 'Missing' ],
 		'Only permitted, deduplicated article titles reach revision lookup.' );

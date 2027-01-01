@@ -39,9 +39,10 @@ final class ApiCharacterEffects extends ApiBase {
 			if ( !$content instanceof WikitextContent ) { continue; }
 			$row = [ 'title' => $title->getText(), 'revisionId' => $revision->getId() ];
 			if ( $baseGear ) {
-				$base = \EquipmentBase::fromPage( $content->getText() );
+				$base = \EquipmentBase::fromPage( $content->getText(), $iconId );
 				if ( $base === null ) { continue; }
 				$row['base'] = $base;
+				if ( $iconId !== '' ) { $row['iconId'] = $iconId; }
 			} else {
 				$row['effects'] = \EqlNpcLootWikitext::itemEffects( $content->getText() );
 			}
