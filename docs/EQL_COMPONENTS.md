@@ -46,8 +46,9 @@ Major custom skin behavior:
 - `resources/ads.js`, the footer X/1/2 radio group, and `includes/Ads.php` own
   optional ad layouts: X Off, 1 horizontal Multiplex grid after the complete
   content card, 2 vertical grid on the right. Both scroll normally outside
-  `main#content`; the 300px right column plus 32px gap needs 1000px of content
-  width and falls below the article on narrower windows. Google controls the
+  `main#content`; the 300px right column fits from 800px of usable space.
+  Its gap and article padding taper on narrower pages. Below that width the ad
+  follows the article. Wide tables can scroll locally. Google controls the
   real tile count and height; one selected unit is requested per document.
   In-page units mount only after the Google loader succeeds; blocked, failed or
   still-loading scripts leave no panel. Pending Multiplex units stay measurable
@@ -483,6 +484,14 @@ skip this lookup.
 `spell-effect-hover.js` parses SpellHoverLink lazily;
 `merchant-spell-hover.js` hydrates merchant spells together. Keep tooltip markup
 and API output aligned when changing a template or a parser.
+
+The [character builder](CHARACTER_EDITOR.md) starts in the skin's
+`character-launcher.js` on the owner's current root User page, an explicit
+ItemLevelSlider Equip action or a checked equipment task. The on-demand
+`skins.EQLImmersive.characterEditor` module uses the current revision,
+bounded equipment lookups and the shared scaling engine. It previews a public
+edit and preserves unrelated page text. Eye of Zomm links carry draft selections.
+The Player List snapshot and detail readers both recognize tier 11.
 
 Interactive player snapshots use the reviewed `Template:Character_sheet` and
 `Template:Character_sheet_item` database sources under `ops/`, plus the existing

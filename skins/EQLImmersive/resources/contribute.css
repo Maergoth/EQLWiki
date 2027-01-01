@@ -243,11 +243,68 @@ body.skin-eqlimmersive #eql-ad-sidebar .eql-ad-preview {
 body.skin-eqlimmersive .mw-content-container.eql-ad-side-wide,
 body.skin-eqlimmersive.page-Main_Page .mw-content-container.eql-ad-side-wide {
 	display: grid !important; grid-template-columns: minmax(0, 1fr) 300px;
-	column-gap: 32px; align-items: start;
+	column-gap: clamp(16px, 8% - 48px, 32px); align-items: start;
 }
 body.skin-eqlimmersive .eql-ad-side-wide > main#content { grid-column: 1; grid-row: 1; min-width: 0; width: auto !important; }
 body.skin-eqlimmersive .eql-ad-side-wide > #eql-ad-sidebar { grid-column: 2; grid-row: 1; margin: 24px 0 0; }
 body.skin-eqlimmersive .eql-ad-side-wide > :not(main):not(#eql-ad-sidebar) { grid-column: 1 / -1; }
+/* Taper the gap and padding over the last 200px before the 800px cutoff.
+   The article keeps room for a 451px item card beside the 300px unit. */
+body.skin-eqlimmersive.page-Main_Page .mw-content-container.eql-ad-side-wide {
+	padding-inline: clamp(0px, 16% - 128px, 2rem) !important;
+}
+body.skin-eqlimmersive:not(.page-Main_Page) .eql-ad-side-wide > main#content {
+	padding-inline: clamp(12px, 11% - 41px, 2rem) !important;
+}
+/* Keep large data tables readable by giving each its own horizontal scroll.
+   Nested widget tables keep their existing layout. */
+body.skin-eqlimmersive .eql-ad-side-wide .mw-parser-output > table:is(.wikitable, .sortable, .eoTable, .eoTable2, .eoTable3) {
+	display: block;
+	width: fit-content;
+	max-width: 100%;
+	overflow-x: auto !important;
+}
+/* Position authored item previews against the article so a scroller cannot
+   clip them. Keep the natural vertical position directly below the item. */
+body.skin-eqlimmersive .eql-ad-side-wide .mw-parser-output:has(> table .hbdiv) {
+	position: relative;
+}
+body.skin-eqlimmersive .eql-ad-side-wide .mw-parser-output > table:is(.wikitable, .sortable, .eoTable, .eoTable2, .eoTable3) .hbdiv:hover {
+	position: static;
+	anchor-name: --eql-table-hover;
+}
+body.skin-eqlimmersive .eql-ad-side-wide .mw-parser-output > table:is(.wikitable, .sortable, .eoTable, .eoTable2, .eoTable3) .hbdiv:hover > span.hb {
+	top: auto;
+	left: 0;
+	left: clamp(0px, anchor(--eql-table-hover left), 100% - 451px);
+}
+/* A pinned menu and the ad can leave considerably less space than viewport
+   breakpoints suggest. Adapt these grids to the space they actually have. */
+body.skin-eqlimmersive .eql-ad-side-wide :is(.eql-mobpage, .eql-home) {
+	container: eql-ad-article / inline-size;
+}
+@container eql-ad-article (max-width: 1240px) {
+	body.skin-eqlimmersive.page-Main_Page .eql-ad-side-wide .eql-immersive-card-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+@container eql-ad-article (max-width: 960px) {
+	body.skin-eqlimmersive .eql-ad-side-wide .eql-mobpage-hero {
+		grid-template-columns: minmax(250px, .42fr) minmax(0, .58fr);
+		grid-template-areas: "stats media" "loot loot";
+	}
+}
+@container eql-ad-article (max-width: 640px) {
+	body.skin-eqlimmersive.page-Main_Page .eql-ad-side-wide .eql-immersive-card-grid,
+	body.skin-eqlimmersive .eql-ad-side-wide .eql-mobpage-info-grid,
+	body.skin-eqlimmersive .eql-ad-side-wide :is(.eql-mobpage-hero-loot, .eql-mobpage-loot, .eql-mobpage-common-loot) > ul {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	body.skin-eqlimmersive .eql-ad-side-wide .eql-mobpage-hero {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-areas: "stats" "media" "loot";
+	}
+}
 /* Pending or cosmetically blocked Multiplex units remain measurable below the
    article. Only our empty chrome is removed; never hide or clip Google's unit. */
 body.skin-eqlimmersive #eql-ad-sidebar.eql-ad-awaiting-result,

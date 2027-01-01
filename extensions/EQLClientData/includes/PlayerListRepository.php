@@ -151,7 +151,7 @@ final class PlayerListRepository {
 		$rows = array_values( array_filter( $snapshot['rows'], static fn ( $row ) => self::characterId( $page->getId(), $row ) === $id ) );
 		if ( count( $rows ) !== 1 ) { throw new RuntimeException( 'eqlplayers-detail-unavailable' ); }
 		if ( !empty( $rows[0]['snapshotConflict'] ) ) { throw new RuntimeException( 'eqlplayers-detail-conflict' ); }
-		$key = $this->cache->makeKey( 'eqlplayerdetail', 'schema1-v2', $id, $token );
+		$key = $this->cache->makeKey( 'eqlplayerdetail', 'schema1-v3', $id, $token );
 		$detail = $this->cache->get( $key );
 		if ( !is_array( $detail ) ) {
 			$rendered = $this->snapshots( $page, $maxLevel, true );
@@ -179,7 +179,7 @@ final class PlayerListRepository {
 		}
 		// Only the account-scoped gear request projects slot labels and titles.
 		// Never serve its rows from the directory cache or the reverse.
-		$schema = $withGear ? 'schema1-gear-v1' : 'schema1-v3';
+		$schema = $withGear ? 'schema1-gear-v2' : 'schema1-v4';
 		$key = $this->cache->makeKey( 'eqlplayers', $schema, $page->getId(), $page->getLatest(), $page->getTouched(), $maxLevel );
 		$cached = $this->cache->get( $key );
 		if ( !$withHtml && is_array( $cached ) && isset( $cached['rows'], $cached['dependencies'], $cached['snapshotToken'] ) &&

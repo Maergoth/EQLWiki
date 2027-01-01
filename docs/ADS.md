@@ -137,12 +137,14 @@ blank during staging review.
 
 ## Grid placement and per-reader provider selection
 
-Right's aside is a sibling of `main#content` in `.mw-content-container`. Once
-Google reports a filled or optimized Multiplex unit with visible, positive outer geometry, and with
-at least 1000 CSS pixels available, the container reserves a 300px right column
-and 32px gap, leaving at least 668px for the article before its own padding.
-This ordinary column can also fit a sufficiently wide portrait/tablet window.
-Below that threshold it stays after the article. Pending units also stay there
+Right's aside is a sibling of `main#content` in `.mw-content-container`. A filled
+or optimized Multiplex unit with visible, positive outer geometry gets its own
+300px column when the row has at least 800 CSS pixels after accounting for the
+pinned menu and page gutters. Between 1000 and 800px the gap narrows from 32
+to 16px and the article gives up some padding, leaving room for a full 451px
+item card. Named mob and home grids adapt to their remaining width. Wide article
+tables scroll horizontally and item cards open outside the table scroller.
+Below 800px the same unit stays after the article. Pending units also stay there
 at the same 300px maximum width, so opening the column does not resize the ad.
 The layout change is unanimated. Multiplex does not use the
 legacy sticky rule, even on desktop. Only one selected unit is requested per
@@ -456,7 +458,9 @@ requests: Off must make no Google ad request. Use synthetic
 provider responses for local lifecycle tests; never generate artificial clicks
 or impressions against a live publisher as routine verification.
 In staging's synthetic preview mode, scroll a long article to its final links,
-check both sides of the 1000px column threshold plus 320px/375px widths, keyboard selection and Off, and
+check 799px, 800px and 1000px of available width, pin and unpin the menu and
+verify the article and ad stay separate. Check a named mob, Main Page and a
+zone table with item previews. Check 320px/375px widths, keyboard selection and Off, and
 the unobstructed utility footer. Verify there is no Google script, iframe,
 request, or `adsbygoogle` unit. With explicit staging provider configuration,
 confirm synthetic placeholders stay absent and an Off preference makes no provider
