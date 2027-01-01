@@ -3,6 +3,7 @@
 	'use strict';
 	var store = window.EQLTodoStore;
 	var panel, list, status, count, retry, toggle, opener;
+	var gearView, showEquipment;
 	var saving = false;
 	var ready = false;
 	var lastModel = '';
@@ -56,8 +57,12 @@
 		status.classList.toggle( 'eql-todo-error', !!error );
 	}
 
+	function pageModel( items ) {
+		return JSON.stringify( items.filter( function ( item ) { return !item.gear; } ) );
+	}
+
 	function mutate( fn ) {
-		try { saving = true; fn(); lastModel = JSON.stringify( store.getItems() ); return true; }
+		try { saving = true; fn(); lastModel = pageModel( store.getItems() ); return true; }
 		catch ( error ) { message( error.message, true ); return false; }
 		finally { saving = false; }
 	}
@@ -69,7 +74,8 @@
 		message( draft ? draft.error : state.message || fallback[ state.state ], !!draft || state.state === 'error' );
 		retry.hidden = !state.retry;
 		panel.classList.toggle( 'eql-todo-unavailable', !state.canWrite );
-		list.querySelectorAll( 'button, input' ).forEach( function ( node ) { node.disabled = !state.canWrite; } );
+		panel.querySelectorAll( '.eql-todo-items button, .eql-todo-items input, .eql-saved-gear button, .eql-saved-gear input' )
+			.forEach( function ( node ) { node.disabled = !state.canWrite; } );
 		list.querySelectorAll( '.eql-todo-notes' ).forEach( function ( node ) { node.contentEditable = state.canWrite ? 'true' : 'false'; } );
 	}
 
@@ -93,9 +99,11 @@
 		var details = element( 'details' );
 		details.open = !item.collapsed;
 		var summary = element( 'summary' );
-		var link = element( 'a', 'eql-todo-source', labelFor( item ) );
-		link.href = mw.util.getUrl( item.title ) + ( item.section ? '#' + encodeURIComponent( item.section ) : '' );
-		link.addEventListener( 'click', function ( event ) { event.stopPropagation(); } );
+		var link = element( item.task ? 'span' : 'a', 'eql-todo-source', labelFor( item ) );
+		if ( !item.task ) {
+			link.href = mw.util.getUrl( item.title ) + ( item.section ? '#' + encodeURIComponent( item.section ) : '' );
+			link.addEventListener( 'click', function ( event ) { event.stopPropagation(); } );
+		}
 		summary.appendChild( link );
 		details.appendChild( summary );
 		var content = element( 'div', 'eql-todo-entry-content' );
@@ -128,7 +136,7 @@
 				saving = true;
 				store.update( item.id, { notes: html } );
 				delete drafts[ item.id ];
-				lastModel = JSON.stringify( store.getItems() );
+				lastModel = pageModel( store.getItems() );
 			} catch ( error ) { drafts[ item.id ] = { item: item, html: html, error: error.message + ' These notes are unsaved; shorten them or download a backup.' }; }
 			finally { saving = false; updateStatus(); }
 		}
@@ -199,19 +207,29 @@
 	}
 
 	function render() {
-		list.replaceChildren();
 		var items = store.getItems();
-		if ( !items.length ) { list.appendChild( element( 'li', 'eql-todo-empty', 'Click a page title or section heading to add your first item.' ) ); }
-		items.forEach( function ( item ) { list.appendChild( entryView( item ) ); } );
-		lastModel = JSON.stringify( items );
+		var pages = items.filter( function ( item ) { return !item.gear; } );
+		list.replaceChildren();
+		if ( !pages.length ) { list.appendChild( element( 'li', 'eql-todo-empty', 'Click a page title or section heading to add your first item.' ) ); }
+		pages.forEach( function ( item ) { list.appendChild( entryView( item ) ); } );
+		if ( gearView ) { gearView.draw( items ); }
+		lastModel = pageModel( items );
 		updateCount(); updateStatus();
 	}
 
-	function open( source ) {
+	function open( source, equipment ) {
 		opener = source || toggle;
 		if ( !panel.open ) { panel.showModal(); toggle.setAttribute( 'aria-expanded', 'true' ); }
 		message( 'Loading todo list…' );
-		return store.ready().then( function () { ready = true; render(); } ).catch( updateStatus );
+		ready = false;
+		return store.refresh().then( function ( snapshot ) {
+			ready = true;
+			if ( showEquipment ) {
+				showEquipment( !!equipment || ( opener === toggle && snapshot.items.length > 0 &&
+					snapshot.items.every( function ( item ) { return item.gear; } ) ) );
+			}
+			render();
+		} ).catch( updateStatus );
 	}
 
 	function add( title, section, sectionTitle, source ) {
@@ -261,7 +279,7 @@
 		var header = element( 'div', 'eql-todo-panel-header' );
 		var title = element( 'h2', '', 'Todo list' ); title.id = 'eql-todo-title';
 		header.append( title, button( 'Close', '', function () { panel.close(); } ) );
-		var help = element( 'p', 'eql-todo-help', 'Add pages or sections by clicking their titles. Each entry links to its source. Notes are private to your list.' );
+		var help = element( 'p', 'eql-todo-help', 'Your notes are private.' );
 		count = element( 'p', 'eql-todo-count' );
 		status = element( 'p', 'eql-todo-status' ); status.setAttribute( 'role', 'status' );
 		retry = button( 'Retry saving / loading', '', function () { store.retry().then( function () { ready = true; render(); } ).catch( updateStatus ); } ); retry.hidden = true;
@@ -275,7 +293,29 @@
 			link.href = url; link.download = 'eql-todo-backup.json'; link.click(); setTimeout( function () { URL.revokeObjectURL( url ); }, 1000 );
 		} );
 		list = element( 'ul', 'eql-todo-items' ); list.id = 'eql-todo-items';
-		panel.append( header, help, count, status, retry, exportDraft, list ); document.body.appendChild( panel );
+		var body = element( 'div', 'eql-todo-columns' );
+		var pages = element( 'section', 'eql-todo-pages' );
+		pages.append( element( 'h3', '', 'Pages & sections' ), help, list );
+		body.appendChild( pages );
+		panel.appendChild( header );
+		if ( window.EQLTodoGear ) {
+			gearView = window.EQLTodoGear( store, open, mutate );
+			body.appendChild( gearView.section );
+			var tabs = element( 'div', 'eql-todo-tabs' );
+			var pageTab = button( 'Pages & sections', '', function () { showEquipment( false ); } );
+			var gearTab = button( 'Equipment', '', function () { showEquipment( true ); } );
+			tabs.append( pageTab, gearTab );
+			panel.appendChild( tabs );
+			showEquipment = function ( equipment ) {
+				body.classList.toggle( 'show-equipment', equipment );
+				pageTab.setAttribute( 'aria-pressed', String( !equipment ) );
+				gearTab.setAttribute( 'aria-pressed', String( equipment ) );
+			};
+			showEquipment( false );
+		}
+		var footer = element( 'div', 'eql-todo-footer' );
+		footer.append( count, status, retry, exportDraft );
+		panel.append( body, footer ); document.body.appendChild( panel );
 		// Reuse the actual controls without opening the user's list or copying its contents.
 		panel.addEventListener( 'eql-tutorial-example', function ( event ) {
 			var sample = element( 'ul', 'eql-todo-items' );
@@ -288,11 +328,13 @@
 		toggle.setAttribute( 'aria-controls', panel.id );
 		panel.addEventListener( 'close', function () { toggle.setAttribute( 'aria-expanded', 'false' ); if ( opener && opener.isConnected ) { opener.focus(); } } );
 		toggle.addEventListener( 'click', function () { open( toggle ); } );
-		store.subscribe( function () {
+		store.subscribe( function ( snapshot ) {
 			if ( panel.open ) {
+				if ( ready && gearView ) { gearView.draw( snapshot.items ); }
+				if ( ready ) { updateCount(); }
 				updateStatus();
 				// Status-only autosave events must preserve the active editor and caret.
-				if ( ready && !saving && !store.getStatus().dirty && lastModel !== JSON.stringify( store.getItems() ) ) { render(); }
+				if ( ready && !saving && !snapshot.status.dirty && lastModel !== pageModel( snapshot.items ) ) { render(); }
 			}
 		} );
 		window.addEventListener( 'beforeunload', function ( event ) {

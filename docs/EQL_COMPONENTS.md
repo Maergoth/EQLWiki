@@ -226,7 +226,10 @@ Major custom skin behavior:
   `userjs-eql-todo-v1` account option and separate wiki-scoped anonymous storage;
   autosaves wait two seconds after the last change, including changes made
   during an in-flight save. It never imports anonymous lists into an account
-  or touches Common.js buckets.
+  or touches Common.js buckets. `todo-gear.js` binds the sword control on
+  `eql.equipmentResults` after an explicit search. It saves a gear snapshot
+  in that same list. Clean account lists refresh on open for Eye of Zomm
+  changes. Personal tasks appear as text and never become article links.
   See the [skin guide](../skins/EQLImmersive/README.md#header-and-personal-todo-list)
   for limits, draft recovery and concurrent-write limitations. Watchlist remains
   in the user menu; only its direct header shortcut is replaced.

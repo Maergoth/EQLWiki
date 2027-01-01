@@ -159,6 +159,8 @@ var eqlEquipmentComparison = ( function () {
 
 	function showGain( cell, row, engine ) {
 		var value = document.createElement( 'span' );
+		delete cell.dataset.eqlSlot;
+		delete cell.dataset.eqlUnit;
 		if ( !row ) {
 			cell.textContent = '—';
 			cell.title = 'No eligible swap or missing base stats';
@@ -166,6 +168,8 @@ var eqlEquipmentComparison = ( function () {
 			return;
 		}
 		var percent = row.percent;
+		cell.dataset.eqlSlot = row.slot.label;
+		cell.dataset.eqlUnit = row.worn ? 'equipped' : ( percent === null ? 'points' : 'percent' );
 		var number = percent === null ? signed( row.gain ) + ' pts' :
 			percent && Math.abs( percent ) < 0.1 ? ( percent < 0 ? '−' : '+' ) + '<0.1%' : signed( percent ) + '%';
 		value.textContent = row.worn ? 'Equipped' : number;
@@ -209,6 +213,7 @@ var eqlEquipmentComparison = ( function () {
 				view.active ? view.excluded : new Set() );
 		}
 		var winners = winnersForView();
+		table.dataset.eqlCharacter = data.profile.name;
 		var link = document.getElementById( 'eql-gear-weights' );
 		if ( link ) {
 			link.title = data.policy ? 'Using Stat weights revision ' + data.policy.revisionId :
