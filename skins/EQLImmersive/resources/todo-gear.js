@@ -252,6 +252,9 @@
 				check.addEventListener( 'change', function () {
 					if ( mutate( function () { store.update( item.id, { done: check.checked } ); } ) ) {
 						checkboxes.get( item.id ).focus();
+						if ( check.checked && window.eqlOpenCharacter ) {
+							window.eqlOpenCharacter( { item: item.title, name: gear.character, slot: gear.slot, from: 'todo' } );
+						}
 					} else { check.checked = item.done; }
 				} );
 				var icon = element( 'span', 'eql-gear-art' );

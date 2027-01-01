@@ -129,7 +129,7 @@ final class CharacterSheetDetail {
 		if ( !$name || !$inspect ) { throw new RuntimeException( 'eqlplayers-detail-unavailable' ); }
 		$link = self::one( $xpath, './a', $name );
 		$tierNode = self::one( $xpath, './span[' . self::hasClass( 'eql-character-tier' ) . ']', $card );
-		$tier = $tierNode && preg_match( '/^\+(0|[1-9]|10)$/D', self::text( $tierNode ), $match ) ? (int)$match[1] : null;
+		$tier = $tierNode && preg_match( '/^\+(0|[1-9]|10|11)$/D', self::text( $tierNode ), $match ) ? (int)$match[1] : null;
 		$icons = $xpath->query( './span[' . self::hasClass( 'eql-character-item-icon' ) . ']//img', $card );
 		$stats = self::one( $xpath, './div[' . self::hasClass( 'eql-character-item-stats' ) . ']', $inspect );
 		$details = self::one( $xpath, './div[' . self::hasClass( 'eql-character-item-details' ) . ']', $inspect );

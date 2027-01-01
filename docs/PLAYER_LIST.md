@@ -1,5 +1,11 @@
 # Player List and character effect presentation
 
+The [character builder](CHARACTER_EDITOR.md) creates public three-class
+snapshots using the same template as Eye of Zomm. Tier totals and item details
+accept +0 through +11. XP within a tier does not change its integer contribution.
+The optional base gear response includes the literal numeric `iconId` when
+available. Character totals remain explicitly reported values.
+
 `Player_List` browses the current public `Template:Character_sheet` snapshots
 on root `User:` pages. It is a player-reported directory: rankings compare the
 published readings, not a game-server verification of characters or equipment.
