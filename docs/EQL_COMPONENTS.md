@@ -46,8 +46,9 @@ Major custom skin behavior:
 - `resources/ads.js`, the footer X/1/2 radio group, and `includes/Ads.php` own
   optional ad layouts: X Off, 1 horizontal Multiplex grid after the complete
   content card, 2 vertical grid on the right. Both scroll normally outside
-  `main#content`; the 300px right column plus 32px gap needs 1000px of content
-  width and falls below the article on narrower windows. Google controls the
+  `main#content`; the 300px right column fits from 800px of usable space.
+  Its gap and article padding taper on narrower pages. Below that width the ad
+  follows the article. Wide tables can scroll locally. Google controls the
   real tile count and height; one selected unit is requested per document.
   In-page units mount only after the Google loader succeeds; blocked, failed or
   still-loading scripts leave no panel. Pending Multiplex units stay measurable
